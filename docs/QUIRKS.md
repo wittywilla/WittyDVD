@@ -4,7 +4,7 @@ What odd DVD-Video discs do with the format, and how WittyDVD's reading and titl
 each. It's for people working on the engine. How titles are scored is in
 [TITLE-HEURISTICS.md](TITLE-HEURISTICS.md). What the format can do in the first place (commands,
 stills, highlights, sub-pictures) is in the server's
-[DVD quirks](https://github.com/wittywilla/WittyMediaServer/blob/master/docs/DVD-QUIRKS.md).
+[DVD quirks](https://github.com/wittywilla/WittyMediaServer/blob/v0.9.0-alpha/docs/DVD-QUIRKS.md).
 
 - [How this was checked](#how-this-was-checked)
 - [Decryption](#decryption)
