@@ -9,6 +9,7 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net"
 	"net/http"
@@ -179,13 +180,18 @@ func (d *Dual) Mux() http.Handler {
 	return mux
 }
 
+// errNoHostYet: the server hasn't said where its host API is yet.
+var errNoHostYet = errors.New("the server hasn't said where its host API is yet")
+
 // hostLater is the host API as the server last said where it is.
 type hostLater struct{ d *Dual }
 
 func (h hostLater) Do(ctx context.Context, on host.On, method, path string, body, out any) error {
 	c := h.d.hostClient()
 	if c == nil {
-		return host.ErrNoHost
+		// Every 0.9 server says where its host API is as it starts the service; until it has, a
+		// call can't be made.
+		return errNoHostYet
 	}
 	return c.Do(ctx, on, method, path, body, out)
 }
