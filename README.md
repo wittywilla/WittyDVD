@@ -40,7 +40,7 @@ How to use it is in **Help** inside WittyMediaServer: see DVDs. How titles are r
 
 ## How to get it
 
-An admin adds it from the module store inside WittyMediaServer: **Settings → Modules**, then **Browse the store**, then **Add** beside WittyDVD. This version is built for module API 6 and fits WittyMediaServer 0.9.0-alpha through 0.9.x, as its `module.json` says. It works with nothing older: the server takes modules made for its own series only. How modules work is in the server's [docs/MODULES.md](https://github.com/wittywilla/WittyMediaServer/blob/master/docs/MODULES.md) and [docs/MODULES-API5.md](https://github.com/wittywilla/WittyMediaServer/blob/master/docs/MODULES-API5.md).
+An admin adds it from the module store inside WittyMediaServer: **Settings → Module store**, then **Browse**, then **Install** on WittyDVD. This version is built for module API 6 and fits WittyMediaServer 0.9.0-alpha through 0.9.x, as its `module.json` says. It is for 0.9 servers: a server takes modules made for its own series only, so servers 0.8.x keep the 0.5.x line. How modules work is in the server's [docs/MODULES.md](https://github.com/wittywilla/WittyMediaServer/blob/v0.9.0-alpha/docs/MODULES.md) and [docs/MODULES-API5.md](https://github.com/wittywilla/WittyMediaServer/blob/v0.9.0-alpha/docs/MODULES-API5.md).
 
 ## What it needs
 
@@ -65,7 +65,7 @@ On macOS and FreeBSD the server has no sandbox for a module's helper: it gets a 
 
 ## Its part of every app
 
-A DVD's page in every WittyMediaServer app comes from this module's own `sdui.json` (module API 5), kept equal to
+A DVD's page in every WittyMediaServer app comes from this module's own `sdui.json` (module API 6), kept equal to
 `UI()` in `sdui.go` by a test, so any app that draws the server's interface shows it in every look with no code of
 its own. Between the title's header and its cast, in this order, each section left out when it has nothing to show:
 
@@ -82,7 +82,7 @@ its own. Between the title's header and its cast, in this order, each section le
 | Diagnosis | What was wrong with this copy and what was mended, and for an administrator **Check this disc** |
 
 Each section's source takes the page's title and answers for a DVD only. The module's service answers them (module
-API 5, package `api`), asking the server's host API for what only the server keeps and checks: this module's ranking,
+API 6, package `api`), asking the server's host API for what only the server keeps and checks: this module's ranking,
 read by its helper and checked by the server, and an administrator's choice of film. The names given to its titles are
 its own, in its own database. Their rows run its own commands (`wittydvd.choose`, `wittydvd.clearChoice`, `wittydvd.rank`),
 which are its routes under `/api/modules/wittydvd/discs/{id}`. **The player is each app's own:** playing the disc, its
@@ -147,7 +147,7 @@ To use it as a library, `wittydvd.Open` opens an image or folder, and `wittydvd.
 
 `wittydvdplayer/` is the same engine as a program of its own for WittyMediaPlayer, with its own `go.mod` and manifest.
 
-**Working on a Mac?** Start with WittyMediaServer's [MAC-START-HERE.md](https://github.com/wittywilla/WittyMediaServer/blob/v0.8.1-alpha/MAC-START-HERE.md): what to install, what to clone, and every Mac task in order: this module's is item 7.1 (wittywilla/WittyMediaServer#571).
+**Working on a Mac?** Start with WittyMediaServer's [MAC-START-HERE.md](https://github.com/wittywilla/WittyMediaServer/blob/v0.9.0-alpha/MAC-START-HERE.md): what to install, what to clone, and every Mac task in order: this module's is item 7.1 (wittywilla/WittyMediaServer#571).
 
 ## Licence
 
