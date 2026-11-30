@@ -1,11 +1,12 @@
 {
   "id": "wittydvdplayer",
   "name": "WittyDVD for WittyMediaPlayer",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "repo": "wittywilla/WittyDVD",
   "delivery": "helper",
   "entry": "wittydvd-player",
-  "api": 5,
+  "api": 6,
   "minServer": "0.1.0",
-  "maxServer": "0.1.x"
+  "maxServer": "0.1.x",
+  "status": "stable"
 }

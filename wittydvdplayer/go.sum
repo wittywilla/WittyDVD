@@ -1,6 +1,6 @@
-github.com/wittywilla/wittydisc v0.3.2 h1:g1O03ky7Lcc8B/zT30Y/QdGOkonpb6354cKIWbxw5Bc=
-github.com/wittywilla/wittydisc v0.3.2/go.mod h1:qQE6MC1dQtG9GjYNBJNkOt9p2M5FBQ3VqV3k4CMCfLQ=
-github.com/wittywilla/wittydvd v0.5.1 h1:wbktWqs4ReY+R7PBCHhgJUzR2u8LCFDEWBXs3YQ3K6Y=
-github.com/wittywilla/wittydvd v0.5.1/go.mod h1:USQM3jQLApxPbsJgJfinz/qfhbSvwHaDm5cYJwIxxPk=
-github.com/wittywilla/wittymodule v0.5.4 h1:6twJRfowxf8wGZBotJSk8Em2jj5ktUVxlN99aNcPsyI=
-github.com/wittywilla/wittymodule v0.5.4/go.mod h1:s4SONzwSeE/5v+HbhiO4H2CaIOxZpjS187rwwQY0kj8=
+github.com/wittywilla/wittydisc v0.4.0 h1:MtqDnlPhl21JKMqsPWAc/ZXwXYiWgsO+pj1+HRoEV2U=
+github.com/wittywilla/wittydisc v0.4.0/go.mod h1:qQE6MC1dQtG9GjYNBJNkOt9p2M5FBQ3VqV3k4CMCfLQ=
+github.com/wittywilla/wittydvd v0.6.0 h1:XtLLSONXoVh7yagELHgY5uSO8Lzej0Z4dWqBPR/+nWo=
+github.com/wittywilla/wittydvd v0.6.0/go.mod h1:qOtvchlU3Cp1j7s1HEItLEghB/coNYrSkPhu/SWPjfE=
+github.com/wittywilla/wittymodule v0.6.0 h1:RDs/xyNId2A2euEiaU5aTDnAofrqk+0bZNPACufzJL0=
+github.com/wittywilla/wittymodule v0.6.0/go.mod h1:s4SONzwSeE/5v+HbhiO4H2CaIOxZpjS187rwwQY0kj8=
