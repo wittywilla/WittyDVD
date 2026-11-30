@@ -3,6 +3,10 @@
 What changed in WittyDVD, newest first. What changed before it had a repository of its own is in the
 [WittyMediaServer changelog](https://github.com/wittywilla/WittyMediaServer/blob/master/CHANGELOG.md).
 
+## wittydvdplayer 0.5.0
+
+- The player module declares module API 6 and says it is stable, so WittyMediaPlayer on WittyModule 0.6.0 uses it. Built on wittydvd 0.6.0, WittyModule 0.6.0 and WittyDisc 0.4.0. Its `minServer` and `maxServer` are still the versions of WittyMediaPlayer it fits (0.1.0 to 0.1.x). Encrypted discs are refused as before.
+
 ## 0.6.0
 
 ### What's new
