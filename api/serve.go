@@ -33,7 +33,7 @@ const DataEnv = "WITTYMODULE_DATA"
 //
 //   - a helper with one open disc, as it always was (Helper), started for each disc played or
 //     ranked, and never given a network;
-//   - the module's service (module API 5): the server's first call is then service.MethodStart,
+//   - the module's service (module API 6): the server's first call is then service.MethodStart,
 //     with where its host API is. It listens on this machine only, with a secret of its own, for
 //     the routes the server passes on, and answers the SDUI and lifecycle calls. It reads no disc.
 //

@@ -16,7 +16,7 @@ import (
 )
 
 // The names people gave a disc's titles and chapters are this module's own: a database in its data
-// folder (WITTYMODULE_DATA), starting empty (module API 5: no import from the server's old column).
+// folder (WITTYMODULE_DATA), starting empty (since module API 5: no import from the server's old column).
 
 // DataFormat is this database's form, as module.json's dataFormat says.
 const DataFormat = 1
