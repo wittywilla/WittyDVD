@@ -28,7 +28,7 @@ const (
 	SourceRefusal  = ModuleID + ".refusal"
 )
 
-// UI is WittyDVD's part of every app (module API 5, WittyMediaServer docs/SDUI-MODULES.md), written
+// UI is WittyDVD's part of every app (module API 6, WittyMediaServer docs/SDUI-MODULES.md), written
 // to sdui.json beside module.json: a DVD's sections on its page, in every look (Design 2's
 // "discpage", "whytitle" and "discrefuse" boards), the TV apps' among them, and the commands its
 // rows run (choosing the film, ranking again), each one of its own routes. The player, with the

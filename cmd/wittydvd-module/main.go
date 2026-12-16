@@ -19,7 +19,7 @@
 // Command wittydvd-module is WittyDVD as a helper process, one for each open disc, so
 // a new version of the engine can reach a server without a new server. See WittyModule
 // for the protocol and package wire for what is said over it. Started as WittyDVD's service
-// (module API 5), the same program answers its routes and SDUI sources instead, and opens no
+// (module API 6), the same program answers its routes and SDUI sources instead, and opens no
 // disc (package api).
 package main
 

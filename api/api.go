@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-// Package api is a disc module's own HTTP API and SDUI sources (module API 5): a disc's page, why
+// Package api is a disc module's own HTTP API and SDUI sources (module API 6): a disc's page, why
 // a title is its film and the choice of another, the names given to its titles and chapters, and
 // its sections on a title's page in every app. WittyMediaServer passes the routes on at
 // /api/modules/<module>/... once it has checked who may call them (integration.json).
