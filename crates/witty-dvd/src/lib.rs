@@ -8,9 +8,16 @@
 //!
 //! The module (`wittydvd`) and WittyMediaPlayer both use it.
 
+pub mod consistency;
+pub mod ifo;
 pub mod navpack;
-pub mod shared_leaf;
 pub mod spu;
+pub mod tables;
+pub mod vm;
 
+pub use consistency::*;
+pub use ifo::*;
 pub use navpack::*;
 pub use spu::*;
+pub use tables::*;
+pub use vm::*;

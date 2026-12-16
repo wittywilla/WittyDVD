@@ -5,7 +5,7 @@
 //! information (DSI), and a scanner that walks MPEG program stream packs and pulls out NAV packs
 //! and complete sub-picture units.
 
-use crate::shared_leaf::{Command, SECTOR};
+use crate::{ifo::SECTOR, vm::Command};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
