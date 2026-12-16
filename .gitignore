@@ -9,3 +9,6 @@ go.work.sum
 .dev-modules
 *.test
 *.prof
+
+# Rust
+target/

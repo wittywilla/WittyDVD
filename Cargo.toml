@@ -1,0 +1,32 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.10.0"
+edition = "2024"
+rust-version = "1.95"
+license = "AGPL-3.0-or-later"
+repository = "https://github.com/wittywilla/WittyDVD"
+publish = false
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+witty-isofs = { git = "https://github.com/wittywilla/WittyDisc", rev = "2a671c52e04b36616b937ef504a794effb1e8e80" }
+witty-disc-session = { git = "https://github.com/wittywilla/WittyDisc", rev = "2a671c52e04b36616b937ef504a794effb1e8e80" }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+# Small programs start faster and use less memory.
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
