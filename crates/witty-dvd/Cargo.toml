@@ -16,8 +16,8 @@ testkit = []
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
-witty-isofs.workspace = true
-witty-disc-session.workspace = true
+# witty-isofs.workspace = true
+# witty-disc-session.workspace = true
 
 [lints]
 workspace = true

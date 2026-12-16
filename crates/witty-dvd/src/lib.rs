@@ -7,3 +7,10 @@
 //! no `unsafe`; it never decrypts anything, and a scrambled disc is refused.
 //!
 //! The module (`wittydvd`) and WittyMediaPlayer both use it.
+
+pub mod navpack;
+pub mod shared_leaf;
+pub mod spu;
+
+pub use navpack::*;
+pub use spu::*;
