@@ -10,17 +10,30 @@
 
 pub mod consistency;
 pub mod ifo;
+pub mod interleave;
+pub mod menu;
 pub mod nav;
 pub mod navpack;
+pub mod open;
+pub mod paths;
+pub mod runs;
 pub mod spu;
+pub mod subtitles;
 pub mod tables;
+#[cfg(any(test, feature = "testkit"))]
+pub mod testkit;
 pub mod vm;
 
 pub use consistency::*;
 pub use ifo::*;
+pub use interleave::*;
+pub use menu::*;
 pub use nav::*;
 pub use navpack::*;
+pub use open::*;
+pub use runs::*;
 pub use spu::*;
+pub use subtitles::*;
 pub use tables::*;
 pub use vm::*;
 // Both vm and nav have a `StepKind`: the root name is the navigator's (the VM's is `vm::StepKind`).

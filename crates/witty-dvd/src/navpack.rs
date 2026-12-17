@@ -168,16 +168,16 @@ pub struct DSI {
     pub no_video_ahead: bool,
 }
 
-const DSI_NEXT_VIDEO: usize = 0xea; // VOBU_SRI: next VOBU with video
+pub(crate) const DSI_NEXT_VIDEO: usize = 0xea; // VOBU_SRI: next VOBU with video
 
 /// A PES packet pulled out of a pack.
-struct Packet<'a> {
-    id: u8,
+pub(crate) struct Packet<'a> {
+    pub(crate) id: u8,
     /// substream id for 0xbd/0xbf, else -1
-    sub: i32,
-    data: &'a [u8],
+    pub(crate) sub: i32,
+    pub(crate) data: &'a [u8],
     /// -1 when absent
-    pts: i64,
+    pub(crate) pts: i64,
 }
 
 /// Reads a 33-bit presentation time stamp from its five-byte PES form.
@@ -207,7 +207,7 @@ pub fn pack_scrambled(pack: &[u8]) -> bool {
     false
 }
 
-fn pack_packets(pack: &[u8]) -> Vec<Packet<'_>> {
+pub(crate) fn pack_packets(pack: &[u8]) -> Vec<Packet<'_>> {
     let mut out = Vec::new();
     if pack.len() < 14 || be32(pack, 0) != PACK_START || pack[4] & 0xc0 != 0x40 {
         return out;
@@ -257,21 +257,21 @@ fn parse_look(b: &[u8]) -> Look {
     Look { color: nibbles(b.get(0..2).unwrap_or(&[])), contrast: nibbles(b.get(2..4).unwrap_or(&[])) }
 }
 
-const PCI_HLISS: usize = 0x60;
-const PCI_HLISPTM: usize = 0x62;
-const PCI_HLIEPTM: usize = 0x66;
-const PCI_BTNSEPTM: usize = 0x6a;
-const PCI_BTNMD: usize = 0x6e;
-const PCI_BTNOFN: usize = 0x70;
-const PCI_BTNNS: usize = 0x71;
-const PCI_NSLBTNNS: usize = 0x72;
-const PCI_FOSLBTNN: usize = 0x74;
-const PCI_FOACBTNN: usize = 0x75;
-const PCI_BTNCOLIT: usize = 0x76;
-const PCI_BTNIT: usize = 0x8e;
-const BTN_SIZE: usize = 18;
-const MAX_BUTTONS: usize = 36;
-const PCI_MIN: usize = PCI_BTNIT + MAX_BUTTONS * BTN_SIZE;
+pub(crate) const PCI_HLISS: usize = 0x60;
+pub(crate) const PCI_HLISPTM: usize = 0x62;
+pub(crate) const PCI_HLIEPTM: usize = 0x66;
+pub(crate) const PCI_BTNSEPTM: usize = 0x6a;
+pub(crate) const PCI_BTNMD: usize = 0x6e;
+pub(crate) const PCI_BTNOFN: usize = 0x70;
+pub(crate) const PCI_BTNNS: usize = 0x71;
+pub(crate) const PCI_NSLBTNNS: usize = 0x72;
+pub(crate) const PCI_FOSLBTNN: usize = 0x74;
+pub(crate) const PCI_FOACBTNN: usize = 0x75;
+pub(crate) const PCI_BTNCOLIT: usize = 0x76;
+pub(crate) const PCI_BTNIT: usize = 0x8e;
+pub(crate) const BTN_SIZE: usize = 18;
+pub(crate) const MAX_BUTTONS: usize = 36;
+pub(crate) const PCI_MIN: usize = PCI_BTNIT + MAX_BUTTONS * BTN_SIZE;
 
 /// ParsePCI parses a PCI substream payload.
 pub fn parse_pci(b: &[u8]) -> Option<PCI> {
