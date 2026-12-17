@@ -29,6 +29,8 @@ pub struct Rows<'a> {
     pub who: Who,
     /// What the source was asked.
     pub req: &'a SourceRequest,
+    /// What every play address adds from the disc's own settings (`&fx=on`), or "".
+    pub play_extra: &'a str,
 }
 
 type Row = Map<String, Value>;
@@ -121,7 +123,7 @@ fn class_words(class: &str) -> &'static str {
 
 impl Rows<'_> {
     fn play(&self, q: &str) -> String {
-        format!("{PLAY}{}?mode={q}", self.item)
+        format!("{PLAY}{}?mode={q}{}", self.item, self.play_extra)
     }
 
     /// What Play plays: the chosen title, or else the engine's pick.

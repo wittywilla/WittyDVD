@@ -946,6 +946,158 @@
           }
         }
       }
+    },
+    "/views/disc-settings/{item}": {
+      "get": {
+        "operationId": "discSettingsDialog",
+        "summary": "The Disc settings dialog: its fields, their choices and the saved values.",
+        "description": "Anyone who may see the disc. An item that isn't this module's disc answers 404. The menu start is only among the choices for a disc that has menus.",
+        "parameters": [
+          {
+            "name": "item",
+            "in": "path",
+            "required": true,
+            "description": "The disc's item id.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The dialog's fields and values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscDialog"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-witty-auth": "user"
+      },
+      "put": {
+        "operationId": "discSettingsSave",
+        "summary": "Saves a disc's settings: content (empty, movie or tv), playMode (empty, menu or title), insertFx (empty, on or off).",
+        "description": "Administrators only (403 otherwise). A choice that isn't one, or menus on a disc with none, answers 422.",
+        "parameters": [
+          {
+            "name": "item",
+            "in": "path",
+            "required": true,
+            "description": "The disc's item id.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What was kept.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscSettings"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiscSettings"
+              }
+            }
+          }
+        },
+        "x-witty-auth": "admin"
+      }
+    },
+    "/views/disc-names/{item}": {
+      "get": {
+        "operationId": "discNamesDialog",
+        "summary": "The Name titles and scenes dialog: the film, its scenes, the bonus titles and the saved names.",
+        "description": "Anyone who may see the disc. An item that isn't this module's disc answers 404.",
+        "parameters": [
+          {
+            "name": "item",
+            "in": "path",
+            "required": true,
+            "description": "The disc's item id.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The dialog's fields and values.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscDialog"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-witty-auth": "user"
+      },
+      "put": {
+        "operationId": "discNamesSave",
+        "summary": "Saves a disc's names: titles by number and chapters by title and number. Empty names are dropped and their placeholders stay.",
+        "description": "Administrators only (403 otherwise). A number a disc can't have, or a name over 200 characters, answers 422.",
+        "parameters": [
+          {
+            "name": "item",
+            "in": "path",
+            "required": true,
+            "description": "The disc's item id.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What was kept.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscNames"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiscNames"
+              }
+            }
+          }
+        },
+        "x-witty-auth": "admin"
+      }
     }
   },
   "components": {
@@ -1984,6 +2136,71 @@
             }
           }
         }
+      },
+      "DiscDialog": {
+        "type": "object",
+        "description": "A per-disc dialog: its fields and their values, as WittyDisc's views draw them.",
+        "additionalProperties": true
+      },
+      "DiscSettings": {
+        "type": "object",
+        "description": "A disc's own settings. An empty string is the server's default.",
+        "properties": {
+          "content": {
+            "type": "string",
+            "enum": [
+              "",
+              "movie",
+              "tv"
+            ],
+            "description": "Automatic (from the name), a film or a show."
+          },
+          "playMode": {
+            "type": "string",
+            "enum": [
+              "",
+              "menu",
+              "title"
+            ],
+            "description": "What Play starts with: the disc's menu or the film."
+          },
+          "insertFx": {
+            "type": "string",
+            "enum": [
+              "",
+              "on",
+              "off"
+            ],
+            "description": "Whether the disc-insert animation is shown."
+          }
+        },
+        "additionalProperties": false
+      },
+      "DiscNames": {
+        "type": "object",
+        "description": "An administrator's names for a disc's titles and chapters.",
+        "properties": {
+          "titles": {
+            "type": "object",
+            "description": "Title names by title number.",
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          "chapters": {
+            "type": "object",
+            "description": "Chapter names by title number, then chapter number.",
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "maxLength": 200
+              }
+            }
+          }
+        },
+        "additionalProperties": false
       }
     }
   }

@@ -62,9 +62,22 @@ pub async fn answer<S: Server, E: Engine>(s: &S, e: &E, source: &str, req: &Sour
     if let Some(c) = &choice {
         info = info.with_main(c.ttn);
     }
+    let extra = play_extra(s, &id).await?;
     let labels = store::labels(s, &id).await?;
     if let Some(p) = info.page.as_mut() {
         labels.apply(p);
     }
-    Ok(sections::answer(&Rows { source, item: &id, info: &info, labels: &labels, choice: choice.as_ref(), who, req }))
+    Ok(sections::answer(&Rows { source, item: &id, info: &info, labels: &labels, choice: choice.as_ref(), who, req, play_extra: &extra }))
+}
+
+/// What a disc's play addresses add from its own settings (WittyDisc's per-disc dialog): `&fx=on` or
+/// `&fx=off` when the insert animation was set for this disc. Each row keeps its own `mode` (the film, a chapter,
+/// a menu), so the disc's start mode is not taken from here.
+pub async fn play_extra<S: Server>(s: &S, item: &str) -> Result<String, Problem> {
+    let settings: witty_disc_routes::DiscSettings = match s.stored(&witty_disc_routes::settings_key(item)).await? {
+        Some(v) => serde_json::from_value(v).unwrap_or_default(),
+        None => Default::default(),
+    };
+    let q = witty_disc_routes::play_query(&settings);
+    Ok(q.split('&').filter(|p| p.starts_with("fx=")).map(|p| format!("&{p}")).collect())
 }

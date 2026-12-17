@@ -175,8 +175,16 @@ confirmed with the SDUI session (it passes `witty check --strict`).
 - A parental version opens with `OpenRequest.parental` (0 to 8), which witty-disc-routes holds to the module's
   limit (`parental_level`). `POST /discs/{item}/play` answers the level to pass.
 
-## WittyDisc 47aae25, SDK sdk/sdui-0.10 bc41817
+## WittyDisc 47aae25, then 861938d; SDK sdk/witty-0.10 bc41817
 
 - `witty` is now `rev = "bc41817"`, spelled the same as `witty-disc-routes` spells it. Cargo.lock has one WittyModule rev.
 - DSC-026: the rows that play go to `/play/disc/wittydvd/{item}` and carry `playRoute`. The film's row adds `t` when the
   source is asked with one. Test: `tests::play_goes_to_the_disc_player`.
+- WittyDisc 861938d adds the per-disc dialogs (`/views/disc-settings/{item}`, `/views/disc-names/{item}`), mounted with
+  the routes and listed in `api.json`: GET for users, PUT for administrators. Their bodies have named schemas
+  (`DiscDialog`, `DiscSettings`, `DiscNames`) because `witty check` wants `$ref`s. Every play address adds the
+  disc's own `fx=` (`sources::play_extra`, test `tests::play_addresses_take_the_discs_own_animation_setting`).
+  Each row keeps its own `mode`, so the disc's start mode is used only by the server's play cards.
+- Chapter names live in two stores for now: WittyDVD's own Labels (`putLabels`, used by the page and the chapter
+  pictures) and WittyDisc's `disc-names` dialog. I've asked rust-discs to pick one; the shared one is my pick.
+  `manifest_fragment` (the views' apps) is not merged yet, as asked.

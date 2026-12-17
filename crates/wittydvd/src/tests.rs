@@ -439,11 +439,15 @@ fn the_manifest_matches_the_program() {
             "get /discs/{item}/analysis",
             "get /discs/{item}/guide",
             "get /discs/{item}/thumb/{ttn}/{n}",
+            "get /views/disc-names/{item}",
+            "get /views/disc-settings/{item}",
             "post /discs/{item}/analysis",
             "post /discs/{item}/check",
             "post /discs/{item}/play",
             "put /discs/{item}/choice",
-            "put /discs/{item}/labels"
+            "put /discs/{item}/labels",
+            "put /views/disc-names/{item}",
+            "put /views/disc-settings/{item}"
         ]
     );
     // The settings are the ones the program reads.
@@ -481,7 +485,7 @@ fn rows_of(info: &DiscInfo, labels: &Labels, choice: Option<&Choice>, who: Who, 
     if let Some(p) = info.page.as_mut() {
         labels.apply(p);
     }
-    let r = Rows { source, item: "7", info: &info, labels, choice, who, req: &req };
+    let r = Rows { source, item: "7", info: &info, labels, choice, who, req: &req, play_extra: "" };
     sections::answer(&r).items.into_iter().map(|m| json!(m)).collect()
 }
 
@@ -490,7 +494,7 @@ fn rows_from(info: &DiscInfo, source: &str, t: Value) -> Vec<Value> {
     let req =
         SourceRequest { params: BTreeMap::from([("item".into(), json!("7")), ("t".into(), t)]), limit: Some(5000), ..Default::default() };
     let none = Labels::default();
-    let r = Rows { source, item: "7", info, labels: &none, choice: None, who: VIEWER, req: &req };
+    let r = Rows { source, item: "7", info, labels: &none, choice: None, who: VIEWER, req: &req, play_extra: "" };
     sections::answer(&r).items.into_iter().map(|m| json!(m)).collect()
 }
 
@@ -527,6 +531,35 @@ fn play_goes_to_the_disc_player() {
     for none in [json!(0), json!(-5), json!("soon"), json!(null)] {
         assert_eq!(rows_from(&info, "wittydvd.feature", none)[0]["playRoute"], "/play/disc/wittydvd/7?mode=title");
     }
+}
+
+// The disc's own insert-animation setting (WittyDisc's per-disc dialog) goes into every play address.
+#[tokio::test]
+async fn play_addresses_take_the_discs_own_animation_setting() {
+    let s = Fake::default();
+    assert_eq!(crate::sources::play_extra(&s, "7").await.unwrap(), "");
+    s.store.lock().unwrap().insert(witty_disc_routes::settings_key("7"), json!({"playMode": "menu", "insertFx": "off"}));
+    let extra = crate::sources::play_extra(&s, "7").await.unwrap();
+    // The start mode stays each row's own.
+    assert_eq!(extra, "&fx=off");
+    let info = Fixed::info(Want { page: true });
+    let req = SourceRequest { params: BTreeMap::from([("item".into(), json!("7"))]), limit: Some(5000), ..Default::default() };
+    let none = Labels::default();
+    let r = Rows {
+        source: "wittydvd.feature",
+        item: "7",
+        info: &info,
+        labels: &none,
+        choice: None,
+        who: VIEWER,
+        req: &req,
+        play_extra: &extra,
+    };
+    let f: Vec<Value> = sections::answer(&r).items.into_iter().map(|m| json!(m)).collect();
+    assert_eq!(f[0]["route"], "/play/disc/wittydvd/7?mode=title&fx=off");
+    assert_eq!(f[0]["playRoute"], f[0]["route"]);
+    // Another disc's settings are its own.
+    assert_eq!(crate::sources::play_extra(&s, "8").await.unwrap(), "");
 }
 
 const ADMIN: Who = Who { id: 1, admin: true };
@@ -569,7 +602,7 @@ fn sources() {
     assert!(why.iter().any(|r| op(r) == "wittydvd.clearChoice"), "{why:?}");
     // Paging.
     let req = SourceRequest { limit: Some(1), ..Default::default() };
-    let r = Rows { source: "wittydvd.why", item: "7", info: &info, labels: &none, choice: None, who: ADMIN, req: &req };
+    let r = Rows { source: "wittydvd.why", item: "7", info: &info, labels: &none, choice: None, who: ADMIN, req: &req, play_extra: "" };
     let a = sections::answer(&r);
     assert!(a.items.len() == 1 && a.next.as_deref() == Some("1") && a.total.is_some_and(|t| t >= 3));
 }
