@@ -80,3 +80,63 @@ impl Engine for Real<'_> {
         Err(not_wired(&format!("The section {}", r.source)))
     }
 }
+
+/// What the module tells `witty-disc-routes`: its discs, its engine's opener, how its settings become a
+/// session's preferences, how a title's bytes become a stream, and the limits (16 open, 4 per account, a disc
+/// left alone for 30 minutes is closed).
+pub fn disc_routes() -> witty::web::Router {
+    witty_disc_routes::routes(witty_disc_routes::Config {
+        module: "wittydvd",
+        kinds: &["dvd-iso", "dvd-folder"],
+        opener: opener(),
+        prefs: std::sync::Arc::new(session_prefs),
+        streamer: std::sync::Arc::new(HostStream),
+        limits: witty_disc_routes::Limits::default(),
+    })
+}
+
+/// The module's settings as a session's preferences (the viewer's own choices of language and screen are
+/// laid over them by the routes).
+pub fn session_prefs(s: &witty::host::Settings) -> witty_disc_session::Prefs {
+    let p = crate::prefs::Prefs::from_values(&s.values);
+    witty_disc_session::Prefs {
+        menu_language: p.menu_language,
+        audio_language: p.audio_language,
+        subtitle_language: p.subtitle_language,
+        low_power: p.low_power,
+        wide: true,
+        dvd_region: i64::from(p.region),
+        dvd_parental: i64::from(p.parental),
+        country: p.country,
+        ..Default::default()
+    }
+}
+
+/// The opener of the module's engine: it refuses every disc until the engine is ported.
+pub fn opener() -> witty_disc_session::Opener {
+    // PORT-TODO(engine): open the disc with `witty_dvd` (Go: `dvdsession.Open`, internal/dvdsession/session.go)
+    // and give back its session; the disc arrives as a `DiscFs` made by `reader::open_item`/`witty_disc_routes::host_disc`.
+    std::sync::Arc::new(|_disc, _drive, _prefs| {
+        Err(Box::new(witty_disc_session::RefusalError {
+            code: witty_disc_session::CODE_UNREADABLE.into(),
+            message: "The DVD engine isn't ported yet, so this disc can't be opened.".into(),
+        }))
+    })
+}
+
+/// Makes a title's bytes into a stream through the host's `transcode`.
+struct HostStream;
+
+impl witty_disc_routes::Streamer for HostStream {
+    fn stream<'a>(
+        &'a self,
+        _cx: &'a Cx,
+        _item: &'a str,
+        _media: &'a witty_disc_session::Media,
+        _opts: witty_disc_routes::StreamOptions,
+    ) -> std::pin::Pin<Box<dyn Future<Output = Result<witty_disc_routes::Stream, Problem>> + Send + 'a>> {
+        // PORT-TODO(engine): waiting for sdk/host-tv: `transcode` with `media` (a DiscMedia mirroring `Media`),
+        // `audio`, `aspect`, `maxHeight` and `start`; answer `Stream { url, token: media.token }`.
+        Box::pin(async { Err(Problem::new(501, "WD0502", "Streaming discs isn't wired in yet", "waiting for the host's transcode of disc media")) })
+    }
+}

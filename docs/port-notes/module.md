@@ -1,0 +1,107 @@
+# The module side of the port (crate `wittydvd`)
+
+WittyDVD on module API 7: the `witty` crate, `witty.json`, `api.json`, `settings.json`, `screens.json`. The disc
+engine (`crates/witty-dvd`) is not called yet: every place that needs it is in `engine_glue.rs`, marked
+`PORT-TODO(engine)`, and answers 501 with the code `WD0501`. The routes are generic over `host::Server` and
+`engine_glue::Engine`, so they are complete and tested with stand-ins.
+
+## Routes
+
+| Route (under `/api/modules/wittydvd`) | operationId | Auth | Go origin | Rust test |
+|---|---|---|---|---|
+| `GET /discs/{item}` | getDisc | user | `api.handlePage` (DVD-001) | `page_with_its_names`, `an_encrypted_disc_is_refused_and_a_missing_engine_says_so` |
+| `GET /discs/{item}/analysis` | getAnalysis | user | `api.handleAnalysis` (DVD-002) | `analysis_and_choice` |
+| `POST /discs/{item}/analysis` | rankDisc | admin, body 4 KB | `api.handleRank` (DVD-003) | `analysis_and_choice`, `bodies_are_limited` |
+| `PUT /discs/{item}/choice` | chooseFilm | admin, body 4 KB | `api.handleChoose` (DVD-004) | `analysis_and_choice` |
+| `DELETE /discs/{item}/choice` | clearChoice | admin | `api.handleChoose` (DVD-005) | `analysis_and_choice` |
+| `PUT /discs/{item}/labels` | putLabels | admin, body 256 KB | `api.handleLabels` (DVD-006) | `page_with_its_names`, `labels_clean` |
+| the nine sources `wittydvd.refusal ... copy` (`uiSource`) | none | the host's, as the person | `api.Items` (DVD-008..016) | `sources_answer_for_dvds_the_person_may_see` |
+| `POST /discs/{item}/sessions`, `GET/DELETE /sessions/{sid}`, `POST /sessions/{sid}/action`, `GET /sessions/{sid}/art/...`, `/sound/{id}`, `/subs`, `/subpic/{key}`, `/bdj`, `/bdj/frame` | from the contract | user | server `api_dvd.go`, `api_disc.go` (BIM-197..215, RT1-160..) | WittyDisc's `witty-disc-routes` tests |
+
+The Go `GET /libbluray` is Blu-ray's and is not ported. Who may call a route is the host's to enforce
+(`x-witty-auth`); each handler checks again (`routes::admin`).
+
+Disc sessions, their limits (16 open, 4 per account, the one left alone longest makes way, idle sessions swept
+out, no timer while nothing is open) and the session routes are `witty-disc-routes`' (WittyDisc rev 7072cff),
+mounted in `routes::router` through `engine_glue::disc_routes`. BIM-211, `TestOpeningADiscOnlyEvictsYourOwnFirst`
+and `TestSweepOnlyWhileDiscsAreOpen` are covered there by `witty-disc-routes: tests::opening_a_disc_only_evicts_your_own_first`,
+`sweep_only_while_discs_are_open`, `the_fifth_disc_of_an_account_closes_its_oldest` and
+`protected_discs_are_refused_plainly`. This crate has no sessions code and no session tests.
+
+## Go test to Rust test
+
+| Go | Rust |
+|---|---|
+| `api.TestLabelsClean` | `labels_clean` |
+| `api.TestPageWithItsNames` | `page_with_its_names` |
+| `api.TestAnalysisAndChoice` | `analysis_and_choice` |
+| `api.TestSources` | `sources_answer_for_dvds_the_person_may_see` (rows themselves: PORT-TODO(engine)) |
+| `api.TestCommands` | `the_manifest_matches_the_program` (the commands are `screens.json`'s, calling `chooseFilm`, `clearChoice`, `rankDisc`) |
+| `api.TestDual` | `data_goes_with_the_module_only_when_not_kept` (the helper/service split is gone; what is left is that uninstall removes the module's data only when the administrator doesn't keep it) |
+| `disckey.TestKeyFollowsTheDisc` | `key_follows_the_disc` |
+| `disckey.TestCacheIsBounded` | `cache_is_bounded` |
+| `sdui_test.go` (sdui matches manifest) | `the_manifest_matches_the_program` (sources declared in `screens.json`) |
+| `dvdsession.TestOpeningADiscOnlyEvictsYourOwnFirst`, `TestSweepOnlyWhileDiscsAreOpen` | WittyDisc `witty-disc-routes` (above) |
+| new | `the_reader_reads_by_range`, `an_items_files_are_a_disc`, `settings_are_read_in_range`, `bodies_are_limited` |
+
+## Decisions
+
+- **Store.** Names (`labels/<item>`) and the chosen film (`choice/<item>`, `{ttn, by}`) are in the host's store,
+  as the module (`host_as_module`), since they are for everyone. In 0.9 the choice was a column of the server's
+  item and the names a SQLite file; nothing is carried over (alpha). An item that is removed
+  (`library.item.removed`) takes its entries; an uninstall with `removeData` takes all of them.
+- **Choosing a film** is checked against the engine's candidates when the engine answers; while it can't, the
+  choice is kept and the 501 is the answer. The page's film follows the choice (`routes::with_choice`).
+- **Disc key.** `disckey::of(path)` is the 0.9 key for a local path (tested as before). A host item has no
+  modified time, so `disckey::of_item` uses the item, a `changed` stamp and each file's number, name and size.
+- **Reader** (`reader.rs`): `Reader<F: Fetch>` implements `witty_disc_fs::Image`; `HostFile` fetches a range
+  with `readItemFile` and a `Range` header (a host that ignores Range is accepted only for small files);
+  `open_with`/`open_item` give a `DiscFs` through `from_listed`. The engine is synchronous, so it runs in
+  `spawn_blocking` and each read takes `Handle::block_on` for one request (at most 1 MiB); the main runtime is
+  single-threaded and keeps driving the request. (`witty_disc_routes::host_disc` does the same for the sessions.)
+- **Settings** (`settings.json`): `dvdRegion` 0..8, `dvdParental` 0..8, `discCountry`, `menuLanguage` (`en`),
+  `audioLanguage`, `subtitleLanguage`, `lowPower`. All server scope: 0.9 kept them as the server's settings
+  (not per profile). Quality, max height, audio codec and aspect are the transcoder's; start mode, insert
+  animation, drive sounds and forced subtitles are the apps' own viewing preferences.
+- **Process:** on demand, idle stop 2m, 48 MB, 0.5 CPU. Permissions: `media.read`, `transcode`, `store`,
+  `library.read`, `data` (required by `data.format`).
+- **Single-threaded runtime** as WittyStats. `witty` is pinned to `cb738b9`, the revision `witty-disc-routes`
+  builds on, so there is one `Cx` type.
+- `item_removed` and `uninstall` are module handlers; there are no jobs.
+
+## The per-item page in API 7
+
+A title's page is a built-in SDUI page. The module's sections are `inserts` into the built-in `detail` page
+(`"page": "detail", "before": "credits"`) in `screens.json`, as `sdui.json` had them, each a List or Shelf
+whose `source` is `wittydvd.<name>` with `item: "$item"`. The host answers each by calling the module's
+`uiSource` (`POST /v1/ui/sources/{source}`), registered with `Module::source(name, handler)`; the request's
+`params.item` is the item; the handler answers `SourceAnswer { items, next, total }` for DVDs the person may
+see and nothing otherwise. The commands (`wittydvd.choose`, `clearChoice`, `rank`) name the module's own
+operation by `call` (`chooseFilm`, `clearChoice`, `rankDisc`). `GET /discs/{item}` is the JSON page for
+anything that wants the disc's titles at once (apps and the player). The WittyPhotos port uses the same pieces
+(`sources.rs`, `screens.json`) but its own `pages`; the schema's text says inserts are for built-in pages and
+names `home`, but 0.9 inserted into `detail` and the 0.10 schema does not restrict the page id. To be
+confirmed with the SDUI session (it passes `witty check --strict`).
+
+## PORT-TODO list
+
+- `PORT-TODO(engine)` in `engine_glue.rs`: `Real::disc` (open the item's disc via `reader::open_item`, read it
+  with `witty_dvd`, rank it, build the page; cache under `disckey::of_item`), `Real::rank_again`,
+  `Real::rows` (the nine sections, `api/sources.go`), `opener()` (refuses every disc now), `HostStream`
+  (host transcode with `media`, waiting for `sdk/host-tv`).
+- `PORT-TODO(cli)` in `cli.rs`: `info`, `rank`, `walk`, `crawl`, `render`, `pgc`, `disc`, `dump`. Only `version`,
+  `--version`, `-v` work.
+- No `PORT-TODO(disc-routes)` is left: the routes are mounted.
+
+## SDK gaps and notes
+
+- `transcode` with byte ranges / `media`, `audio`, `aspect`, `maxHeight`, `still`: waiting for `sdk/host-tv`
+  (not an open gap). The local request struct is not needed: `witty-disc-routes`' `Streamer` carries it.
+- `declares.logTopics` is a list of ids only: the labels and descriptions of `nav` (Navigation) and `menus`
+  (Menus and buttons) are in `docs/description.md` instead.
+- `api.json` has no field for a route's time limit (2 min page, 5 min analysis) or body limit; the body limits
+  are enforced in the handlers (`read_json`, 413 `WM3003`), the time limits are only in the descriptions.
+- `witty check` rejects `oneOf`/`anyOf`, nullable types, `$ref` parameters, non-`$ref` response schemas and an
+  `enum` without a `type` in `api.json`, so `api.json` folds the contract's unions into open objects and hoists
+  inline response schemas (`...Answer`). The contract file stays the exact definition.
+- The module has to pin `witty` to the revision of `witty-disc-routes` (two revisions are two `Cx` types).

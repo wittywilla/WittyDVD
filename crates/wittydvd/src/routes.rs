@@ -102,7 +102,7 @@ pub fn with_choice(page: &mut Page, choice: Option<&Choice>) {
     }
 }
 
-/// GET /discs/{id}: the disc's page: the film first, with its chapters, then bonus features, then shortcuts
+/// GET /discs/{item}: the disc's page: the film first, with its chapters, then bonus features, then shortcuts
 /// into the disc's menus, with why the film is the film.
 pub async fn do_page<S: Server, E: Engine>(s: &S, e: &E, id: &str) -> Result<Json<Value>, Problem> {
     who(s)?;
@@ -137,7 +137,7 @@ pub async fn do_page<S: Server, E: Engine>(s: &S, e: &E, id: &str) -> Result<Jso
     Ok(Json(out))
 }
 
-/// GET /discs/{id}/analysis: anyone who may see the disc may read it; who chose is told to administrators only.
+/// GET /discs/{item}/analysis: anyone who may see the disc may read it; who chose is told to administrators only.
 pub async fn do_analysis<S: Server, E: Engine>(s: &S, e: &E, id: &str) -> Result<Json<Analysis>, Problem> {
     let w = who(s)?;
     let item = disc(s, id).await?;
@@ -145,7 +145,7 @@ pub async fn do_analysis<S: Server, E: Engine>(s: &S, e: &E, id: &str) -> Result
     Ok(Json(analysis(&info, store::choice(s, id).await?.as_ref(), w)))
 }
 
-/// What POST /discs/{id}/analysis may say.
+/// What POST /discs/{item}/analysis may say.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RankBody {
@@ -154,7 +154,7 @@ pub struct RankBody {
     pub second_opinion: bool,
 }
 
-/// POST /discs/{id}/analysis: works the ranking out again. Administrators only.
+/// POST /discs/{item}/analysis: works the ranking out again. Administrators only.
 pub async fn do_rank<S: Server, E: Engine>(s: &S, e: &E, id: &str, _body: RankBody) -> Result<Json<Analysis>, Problem> {
     let w = admin(s)?;
     let item = disc(s, id).await?;
@@ -162,14 +162,14 @@ pub async fn do_rank<S: Server, E: Engine>(s: &S, e: &E, id: &str, _body: RankBo
     Ok(Json(analysis(&info, store::choice(s, id).await?.as_ref(), w)))
 }
 
-/// What PUT /discs/{id}/choice says.
+/// What PUT /discs/{item}/choice says.
 #[derive(Debug, Deserialize)]
 pub struct ChooseBody {
     /// The title that is the film.
     pub ttn: Option<i64>,
 }
 
-/// PUT /discs/{id}/choice {"ttn": n}: n is the disc's film, for everyone. Administrators only.
+/// PUT /discs/{item}/choice {"ttn": n}: n is the disc's film, for everyone. Administrators only.
 pub async fn do_choose<S: Server, E: Engine>(s: &S, e: &E, id: &str, body: ChooseBody) -> Result<Json<Analysis>, Problem> {
     let w = admin(s)?;
     let ttn = body.ttn.filter(|t| *t >= 0).ok_or_else(|| Problem::mismatch("Say which title: ttn."))?;
@@ -188,7 +188,7 @@ pub async fn do_choose<S: Server, E: Engine>(s: &S, e: &E, id: &str, body: Choos
     Ok(Json(analysis(&info?, Some(&choice), w)))
 }
 
-/// DELETE /discs/{id}/choice: the engine's pick is the film again. Administrators only.
+/// DELETE /discs/{item}/choice: the engine's pick is the film again. Administrators only.
 pub async fn do_clear_choice<S: Server, E: Engine>(s: &S, e: &E, id: &str) -> Result<Json<Analysis>, Problem> {
     let w = admin(s)?;
     let item = disc(s, id).await?;
@@ -197,7 +197,7 @@ pub async fn do_clear_choice<S: Server, E: Engine>(s: &S, e: &E, id: &str) -> Re
     Ok(Json(analysis(&info, None, w)))
 }
 
-/// PUT /discs/{id}/labels: the names of a disc's titles and chapters, for everyone. Administrators only.
+/// PUT /discs/{item}/labels: the names of a disc's titles and chapters, for everyone. Administrators only.
 pub async fn do_labels<S: Server>(s: &S, id: &str, body: Labels) -> Result<Json<Labels>, Problem> {
     admin(s)?;
     // The disc has to be one this person may see, and this module's.
@@ -231,13 +231,11 @@ async fn put_labels(cx: Cx, Path(id): Path<String>, body: Body) -> Result<Json<L
 
 /// The routes of `api.json`.
 pub fn router() -> Router {
-    // PORT-TODO(disc-routes): merge `witty_disc_routes::router(opener)` here, with WittyDVD's own `Opener`
-    // (reader::open_item for the disc, prefs::Prefs from the module's settings, the host's transcode for the
-    // stream). It serves open, get, action, close, menu overlay/highlight/effect, sound, still, subs and sub,
-    // with the 16 open / 4 per account limits and the idle sweep.
-    Router::new()
-        .route("/discs/{id}", get(get_page))
-        .route("/discs/{id}/analysis", get(get_analysis).merge(post(post_analysis)))
-        .route("/discs/{id}/choice", put(put_choice).merge(delete(delete_choice)))
-        .route("/discs/{id}/labels", put(put_labels))
+    // The disc sessions (open, presentation, action, close, menu pictures and sounds, subtitles) and their
+    // limits are `witty-disc-routes`', mounted with WittyDVD's own opener and streamer (engine_glue.rs).
+    crate::engine_glue::disc_routes()
+        .route("/discs/{item}", get(get_page))
+        .route("/discs/{item}/analysis", get(get_analysis).merge(post(post_analysis)))
+        .route("/discs/{item}/choice", put(put_choice).merge(delete(delete_choice)))
+        .route("/discs/{item}/labels", put(put_labels))
 }

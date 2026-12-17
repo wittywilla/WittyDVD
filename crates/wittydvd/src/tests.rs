@@ -437,12 +437,12 @@ fn the_manifest_matches_the_program() {
     assert_eq!(
         seen,
         [
-            "delete /discs/{id}/choice",
-            "get /discs/{id}",
-            "get /discs/{id}/analysis",
-            "post /discs/{id}/analysis",
-            "put /discs/{id}/choice",
-            "put /discs/{id}/labels"
+            "delete /discs/{item}/choice",
+            "get /discs/{item}",
+            "get /discs/{item}/analysis",
+            "post /discs/{item}/analysis",
+            "put /discs/{item}/choice",
+            "put /discs/{item}/labels"
         ]
     );
     // The settings are the ones the program reads.
