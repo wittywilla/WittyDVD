@@ -1,0 +1,1848 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "WittyDVD",
+    "version": "1.0.0",
+    "description": "A DVD's page, why a title is its film, an administrator's choice of film, and the names given to titles and chapters; and the disc sessions (open, presentation, actions, subtitles, overlays, close) that witty-disc-routes serves (contract/disc-playback.openapi.json in WittyDisc)."
+  },
+  "paths": {
+    "/discs/{item}/sessions": {
+      "post": {
+        "operationId": "openDisc",
+        "summary": "Open an item's disc for the person asking, and start it.",
+        "description": "At most 16 discs are open on the server and 4 per account: the person's own oldest, or else the one left alone longest, makes way. A disc left alone 30 minutes is closed. A copy-protected disc is refused with 403 and the viewer's words in detail.",
+        "parameters": [
+          {
+            "name": "item",
+            "in": "path",
+            "required": true,
+            "description": "The item: a DVD or Blu-ray image or folder.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The session, what to show first and the disc.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Answer"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-witty-auth": "user"
+      }
+    },
+    "/sessions/{sid}": {
+      "get": {
+        "operationId": "getDiscSession",
+        "summary": "What to show now.",
+        "parameters": [
+          {
+            "name": "sid",
+            "in": "path",
+            "required": true,
+            "description": "The session's id.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What to show now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Answer"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-witty-auth": "user"
+      },
+      "delete": {
+        "operationId": "closeDiscSession",
+        "summary": "Close the disc.",
+        "parameters": [
+          {
+            "name": "sid",
+            "in": "path",
+            "required": true,
+            "description": "The session's id.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Closed, or already gone.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CloseDiscSessionAnswer"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-witty-auth": "user"
+      }
+    },
+    "/sessions/{sid}/action": {
+      "post": {
+        "operationId": "discAction",
+        "summary": "A key, a button, a menu, a chapter, a track or a pointer tap.",
+        "parameters": [
+          {
+            "name": "sid",
+            "in": "path",
+            "required": true,
+            "description": "The session's id.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Action"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What to show now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Answer"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-witty-auth": "user"
+      }
+    },
+    "/sessions/{sid}/art/{art}/{kind}/{n}": {
+      "get": {
+        "operationId": "discArt",
+        "summary": "A menu picture: its overlay, a button's highlight (frame f of an animated one) or a picture of its opening effect.",
+        "parameters": [
+          {
+            "name": "sid",
+            "in": "path",
+            "required": true,
+            "description": "The session's id.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "art",
+            "in": "path",
+            "required": true,
+            "description": "The menu's art key.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "description": "overlay, highlight or effect.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "n",
+            "in": "path",
+            "required": true,
+            "description": "The button or effect picture; may end in .png.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "f",
+            "in": "query",
+            "required": false,
+            "description": "The frame of an animated highlight.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The picture.",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "contentMediaType": "image/png"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-witty-auth": "user"
+      }
+    },
+    "/sessions/{sid}/sound/{id}": {
+      "get": {
+        "operationId": "discSound",
+        "summary": "A menu's button sound.",
+        "parameters": [
+          {
+            "name": "sid",
+            "in": "path",
+            "required": true,
+            "description": "The session's id.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The sound; may end in .wav.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The sound.",
+            "content": {
+              "audio/wav": {
+                "schema": {
+                  "type": "string",
+                  "contentMediaType": "audio/wav"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-witty-auth": "user"
+      }
+    },
+    "/sessions/{sid}/subs": {
+      "get": {
+        "operationId": "discSubtitles",
+        "summary": "Subtitles that aren't in the stream, for a window of time (at most ten minutes).",
+        "parameters": [
+          {
+            "name": "sid",
+            "in": "path",
+            "required": true,
+            "description": "The session's id.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "ttn",
+            "in": "query",
+            "required": false,
+            "description": "The title.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "stream",
+            "in": "query",
+            "required": false,
+            "description": "The subtitle stream.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "description": "From, in seconds.",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "description": "To, in seconds.",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The subtitles.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscSubtitlesAnswer"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-witty-auth": "user"
+      }
+    },
+    "/sessions/{sid}/subpic/{key}": {
+      "get": {
+        "operationId": "discSubPicture",
+        "summary": "A subtitle's picture.",
+        "parameters": [
+          {
+            "name": "sid",
+            "in": "path",
+            "required": true,
+            "description": "The session's id.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "description": "The subtitle's pic key; may end in .png.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The picture.",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "contentMediaType": "image/png"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-witty-auth": "user"
+      }
+    },
+    "/sessions/{sid}/bdj": {
+      "get": {
+        "operationId": "discJavaPoll",
+        "summary": "Waits up to 8 seconds for a Blu-ray's Java applications to change something.",
+        "parameters": [
+          {
+            "name": "sid",
+            "in": "path",
+            "required": true,
+            "description": "The session's id.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "description": "The last change seen.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What changed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BdjPoll"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-witty-auth": "user"
+      }
+    },
+    "/sessions/{sid}/bdj/frame": {
+      "get": {
+        "operationId": "discJavaFrame",
+        "summary": "The Java applications' graphics now.",
+        "parameters": [
+          {
+            "name": "sid",
+            "in": "path",
+            "required": true,
+            "description": "The session's id.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The picture.",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "contentMediaType": "image/png"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-witty-auth": "user"
+      }
+    },
+    "/discs/{item}": {
+      "get": {
+        "operationId": "getDisc",
+        "summary": "A disc's page: the film first with its chapters, then bonus features, then shortcuts into the disc's menus, with why the film is the film.",
+        "description": "Takes up to 2 minutes the first time a disc is read. An encrypted disc is refused with 403. A disc that isn't a DVD, or that the person may not see, is a 404.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "item",
+            "in": "path",
+            "required": true,
+            "description": "The disc's item.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscPage"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "501": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/discs/{item}/analysis": {
+      "get": {
+        "operationId": "getAnalysis",
+        "summary": "Why a title is the film, for anyone who may see the disc.",
+        "description": "Takes up to 5 minutes the first time. Who chose is told to administrators only.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "item",
+            "in": "path",
+            "required": true,
+            "description": "The disc's item.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Analysis"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "501": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "operationId": "rankDisc",
+        "summary": "Works the ranking out again. Administrators only.",
+        "description": "Body up to 4 KB; takes up to 5 minutes.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "item",
+            "in": "path",
+            "required": true,
+            "description": "The disc's item.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RankRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Analysis"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "501": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/discs/{item}/choice": {
+      "put": {
+        "operationId": "chooseFilm",
+        "summary": "Makes a title the disc's film, for everyone. Administrators only.",
+        "description": "Body up to 4 KB. A title the disc doesn't have is refused with 400.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "item",
+            "in": "path",
+            "required": true,
+            "description": "The disc's item.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChooseRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Analysis"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "501": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "clearChoice",
+        "summary": "Forgets the chosen film: the engine's pick is the film again. Administrators only.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "item",
+            "in": "path",
+            "required": true,
+            "description": "The disc's item.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Analysis"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "501": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/discs/{item}/labels": {
+      "put": {
+        "operationId": "putLabels",
+        "summary": "The names of a disc's titles and chapters, for everyone. Administrators only.",
+        "description": "Body up to 256 KB. Empty names remove; names are at most 200 characters and belong to numbered titles and chapters.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "item",
+            "in": "path",
+            "required": true,
+            "description": "The disc's item.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Labels"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Labels"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/discs/{item}/thumb/{ttn}/{n}": {
+      "get": {
+        "operationId": "discChapterPicture",
+        "summary": "A picture of a title's chapter, from its first moment: for the seek bar and a disc page's scenes.",
+        "description": "Anyone who may see the item. A copy-protected disc, a title or chapter that isn't there, or an item that isn't this module's disc answers 404. Pictures are made one at a time, so a slow machine is never asked for many at once.",
+        "parameters": [
+          {
+            "name": "item",
+            "in": "path",
+            "required": true,
+            "description": "The disc's item id.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "ttn",
+            "in": "path",
+            "required": true,
+            "description": "The title number, from 1.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "n",
+            "in": "path",
+            "required": true,
+            "description": "The chapter number, from 1; may end in .jpg.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The picture.",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "contentMediaType": "image/jpeg"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-witty-auth": "user"
+      }
+    },
+    "/discs/{item}/guide": {
+      "get": {
+        "operationId": "getGuide",
+        "summary": "What the engine would play and what else can be asked for, by id.",
+        "description": "The film the engine picked, other cuts and angles, episodes, play-all and the other titles; each with the id to ask for it by (POST play). Takes up to 5 minutes the first time.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "item",
+            "in": "path",
+            "required": true,
+            "description": "The disc's item.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Guide"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/discs/{item}/play": {
+      "post": {
+        "operationId": "playChoice",
+        "summary": "How to open the disc for one of the guide's choices.",
+        "description": "Answers where to start and the camera angle and parental level to set first. Open the session (POST /discs/{item}/sessions) with the start and the angle; the parental level is set once the session is open. Body up to 4 KB.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "item",
+            "in": "path",
+            "required": true,
+            "description": "The disc's item.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlayRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlayAnswer"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "responses": {
+      "Problem": {
+        "description": "A problem.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "Problem": {
+        "type": "object",
+        "required": [
+          "title",
+          "status",
+          "code"
+        ],
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "fix": {
+            "type": "string"
+          }
+        }
+      },
+      "Labels": {
+        "type": "object",
+        "properties": {
+          "titles": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 800
+            }
+          },
+          "chapters": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "maxLength": 800
+              }
+            }
+          }
+        }
+      },
+      "RankRequest": {
+        "type": "object",
+        "description": "Nothing is asked: the ranking is worked out again.",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "ChooseRequest": {
+        "type": "object",
+        "required": [
+          "ttn"
+        ],
+        "properties": {
+          "ttn": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "Chapter": {
+        "type": "object",
+        "properties": {
+          "n": {
+            "type": "integer"
+          },
+          "start": {
+            "type": "number"
+          },
+          "label": {
+            "type": "string"
+          }
+        }
+      },
+      "Title": {
+        "type": "object",
+        "properties": {
+          "ttn": {
+            "type": "integer"
+          },
+          "label": {
+            "type": "string"
+          },
+          "durationSec": {
+            "type": "number"
+          },
+          "chapters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Chapter"
+            }
+          },
+          "audio": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "subtitles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "angles": {
+            "type": "integer"
+          },
+          "wide": {
+            "type": "boolean"
+          }
+        }
+      },
+      "DiscPage": {
+        "type": "object",
+        "required": [
+          "main",
+          "extras",
+          "menus",
+          "rank"
+        ],
+        "properties": {
+          "main": {
+            "type": "object",
+            "description": "The film, a Title, or null. It is null when there is none.",
+            "additionalProperties": true
+          },
+          "extras": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Title"
+            }
+          },
+          "menus": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiscMenu"
+            }
+          },
+          "hidden": {
+            "type": "integer",
+            "description": "How many titles were left out as decoys."
+          },
+          "rank": {
+            "type": "object",
+            "description": "Why the film is the film: why, confidence, level, engineMain, decoys and chosen; or null. It is null when there is none.",
+            "additionalProperties": true
+          },
+          "episodes": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "versions": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        }
+      },
+      "Analysis": {
+        "type": "object",
+        "required": [
+          "kind",
+          "ranked",
+          "pending",
+          "main",
+          "engineMain",
+          "chosen",
+          "rank",
+          "canChoose",
+          "protected"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "ranked": {
+            "type": "boolean"
+          },
+          "pending": {
+            "type": "boolean"
+          },
+          "main": {
+            "type": "integer",
+            "description": "What Play plays."
+          },
+          "engineMain": {
+            "type": "integer"
+          },
+          "chosen": {
+            "type": "object",
+            "description": "The administrator's choice, {ttn, by}, or null. It is null when there is none.",
+            "additionalProperties": true
+          },
+          "chosenBy": {
+            "type": "string"
+          },
+          "rank": {
+            "type": "object",
+            "description": "The kept ranking, or null. It is null when there is none.",
+            "additionalProperties": true
+          },
+          "canChoose": {
+            "type": "boolean"
+          },
+          "rankError": {
+            "type": "string"
+          },
+          "protected": {
+            "type": "boolean"
+          }
+        }
+      },
+      "OpenRequest": {
+        "type": "object",
+        "properties": {
+          "start": {
+            "$ref": "#/components/schemas/Start"
+          },
+          "menuLanguage": {
+            "type": "string"
+          },
+          "audioLanguage": {
+            "type": "string"
+          },
+          "subtitleLanguage": {
+            "type": "string"
+          },
+          "wide": {
+            "type": "boolean"
+          },
+          "angle": {
+            "type": "integer"
+          },
+          "ignoreLocks": {
+            "type": "boolean",
+            "description": "The viewer turned off the disc's locks. Left out, the session obeys them: a forbidden action changes nothing and the presentation's reason says why."
+          }
+        }
+      },
+      "Start": {
+        "type": "object",
+        "additionalProperties": true,
+        "description": "One of: ?, ?, ?, ?, ?."
+      },
+      "Answer": {
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "string"
+          },
+          "presentation": {
+            "$ref": "#/components/schemas/Presentation"
+          },
+          "stream": {
+            "$ref": "#/components/schemas/Stream"
+          },
+          "info": {
+            "$ref": "#/components/schemas/Info"
+          },
+          "chapterNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Names of the playing title's chapters, in order, when the module has any (an administrator's labels). Empty names are unnamed chapters. Absent when there are none."
+          }
+        },
+        "required": [
+          "sessionId",
+          "presentation"
+        ]
+      },
+      "Stream": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "Where to play it: a path from the server root, starting with /. The host makes it; the module passes it on unchanged."
+          },
+          "token": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "token"
+        ]
+      },
+      "Info": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "mainTitle": {
+            "type": "integer"
+          },
+          "titles": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "n": {
+                  "type": "integer"
+                },
+                "durationSec": {
+                  "type": "number"
+                },
+                "chapters": {
+                  "type": "integer"
+                },
+                "main": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "hasMenus": {
+            "type": "boolean"
+          },
+          "stereo3d": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Presentation": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "menu",
+              "title",
+              "stop"
+            ]
+          },
+          "serial": {
+            "type": "integer"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "media": {
+            "$ref": "#/components/schemas/Media"
+          },
+          "menu": {
+            "$ref": "#/components/schemas/DiscMenu"
+          },
+          "title": {
+            "$ref": "#/components/schemas/TitleView"
+          },
+          "protected": {
+            "type": "boolean"
+          },
+          "timerSec": {
+            "type": "number"
+          },
+          "pause": {
+            "type": "boolean"
+          },
+          "bdj": {
+            "type": "object",
+            "properties": {
+              "video": {
+                "type": "array",
+                "items": {
+                  "type": "integer"
+                }
+              },
+              "pointer": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "required": [
+          "kind",
+          "serial"
+        ]
+      },
+      "Media": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "clip",
+              "none"
+            ]
+          },
+          "token": {
+            "type": "string"
+          },
+          "container": {
+            "enum": [
+              "mpeg",
+              "mpegts"
+            ]
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "extents": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              }
+            }
+          },
+          "segments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "bytes": {
+                  "type": "integer"
+                },
+                "startSec": {
+                  "type": "number"
+                },
+                "durationSec": {
+                  "type": "number"
+                },
+                "basePts": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "video": {
+            "type": "integer"
+          },
+          "audio": {
+            "type": "integer"
+          },
+          "audioFirst": {
+            "type": "boolean"
+          },
+          "frontOnly": {
+            "type": "boolean"
+          },
+          "loop": {
+            "type": "boolean"
+          },
+          "durationSec": {
+            "type": "number"
+          },
+          "stillSec": {
+            "type": "number"
+          },
+          "deinterlace": {
+            "type": "boolean"
+          },
+          "aspect": {
+            "type": "string"
+          },
+          "startSec": {
+            "type": "number"
+          },
+          "startOffset": {
+            "type": "integer"
+          },
+          "startAt": {
+            "type": "number"
+          },
+          "startPts": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "TitleView": {
+        "type": "object",
+        "properties": {
+          "ttn": {
+            "type": "integer"
+          },
+          "chapter": {
+            "type": "integer"
+          },
+          "durationSec": {
+            "type": "number"
+          },
+          "startSec": {
+            "type": "number"
+          },
+          "chapters": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "audio": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Track"
+            }
+          },
+          "subtitles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Track"
+            }
+          },
+          "audioStream": {
+            "type": "integer"
+          },
+          "subtitleStream": {
+            "type": "integer"
+          },
+          "frameW": {
+            "type": "integer"
+          },
+          "frameH": {
+            "type": "integer"
+          },
+          "aspect": {
+            "type": "string"
+          },
+          "forcedStream": {
+            "type": "integer"
+          },
+          "angle": {
+            "type": "integer"
+          },
+          "angles": {
+            "type": "integer"
+          },
+          "locks": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "seek",
+                "chapter",
+                "skip",
+                "pause",
+                "audio",
+                "subtitle",
+                "angle"
+              ]
+            }
+          },
+          "palette": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "Track": {
+        "type": "object",
+        "properties": {
+          "n": {
+            "type": "integer"
+          },
+          "language": {
+            "type": "string"
+          },
+          "codec": {
+            "type": "string"
+          },
+          "channels": {
+            "type": "integer"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "external": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SubEvent": {
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "number"
+          },
+          "end": {
+            "type": "number"
+          },
+          "x": {
+            "type": "integer"
+          },
+          "y": {
+            "type": "integer"
+          },
+          "w": {
+            "type": "integer"
+          },
+          "h": {
+            "type": "integer"
+          },
+          "forced": {
+            "type": "boolean"
+          },
+          "pic": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "color": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer"
+          },
+          "halign": {
+            "type": "integer"
+          },
+          "valign": {
+            "type": "integer"
+          },
+          "bold": {
+            "type": "boolean"
+          },
+          "italic": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Action": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "press",
+              "select",
+              "key",
+              "ended",
+              "title",
+              "menu",
+              "resume",
+              "chapter",
+              "audio",
+              "subtitle",
+              "angle",
+              "tick",
+              "pointer"
+            ]
+          },
+          "button": {
+            "type": "integer"
+          },
+          "key": {
+            "enum": [
+              "",
+              "up",
+              "down",
+              "left",
+              "right",
+              "enter",
+              "menu",
+              "title",
+              "resume",
+              "return",
+              "next",
+              "prev",
+              "ok",
+              "select",
+              "root"
+            ]
+          },
+          "ttn": {
+            "type": "integer"
+          },
+          "chapter": {
+            "type": "integer"
+          },
+          "stream": {
+            "type": "integer"
+          },
+          "on": {
+            "type": "boolean"
+          },
+          "menu": {
+            "type": "string"
+          },
+          "positionSec": {
+            "type": "number"
+          },
+          "x": {
+            "type": "integer"
+          },
+          "y": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "BdjPoll": {
+        "type": "object",
+        "properties": {
+          "change": {
+            "type": "integer"
+          },
+          "frame": {
+            "type": "boolean"
+          },
+          "presentation": {
+            "$ref": "#/components/schemas/Presentation"
+          },
+          "sounds": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "pause": {
+            "type": "boolean"
+          },
+          "seek": {
+            "type": "number"
+          },
+          "gone": {
+            "type": "boolean"
+          }
+        }
+      },
+      "DiscMenu": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "vts": {
+            "type": "integer"
+          },
+          "label": {
+            "type": "string"
+          }
+        }
+      },
+      "Menu": {
+        "type": "object",
+        "properties": {
+          "width": {
+            "type": "integer"
+          },
+          "height": {
+            "type": "integer"
+          },
+          "aspect": {
+            "type": "string"
+          },
+          "buttons": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "n": {
+                  "type": "integer"
+                },
+                "x1": {
+                  "type": "integer"
+                },
+                "y1": {
+                  "type": "integer"
+                },
+                "x2": {
+                  "type": "integer"
+                },
+                "y2": {
+                  "type": "integer"
+                },
+                "up": {
+                  "type": "integer"
+                },
+                "down": {
+                  "type": "integer"
+                },
+                "left": {
+                  "type": "integer"
+                },
+                "right": {
+                  "type": "integer"
+                },
+                "frames": {
+                  "type": "integer"
+                },
+                "num": {
+                  "type": "integer"
+                },
+                "soundSelect": {
+                  "type": "integer"
+                },
+                "soundPress": {
+                  "type": "integer"
+                },
+                "auto": {
+                  "type": "boolean"
+                },
+                "lit": {
+                  "type": "boolean"
+                },
+                "fps": {
+                  "type": "number"
+                }
+              }
+            }
+          },
+          "selected": {
+            "type": "integer"
+          },
+          "art": {
+            "type": "integer"
+          },
+          "hasOverlay": {
+            "type": "boolean"
+          },
+          "hasHighlights": {
+            "type": "boolean"
+          },
+          "buttonsFromSec": {
+            "type": "number"
+          },
+          "buttonsUntilSec": {
+            "type": "number"
+          },
+          "forcedAction": {
+            "type": "integer"
+          },
+          "actionAtSec": {
+            "type": "number"
+          },
+          "inTitle": {
+            "type": "boolean"
+          },
+          "popup": {
+            "type": "boolean"
+          },
+          "closed": {
+            "type": "boolean"
+          },
+          "userTimeoutSec": {
+            "type": "number"
+          },
+          "hasSounds": {
+            "type": "boolean"
+          },
+          "inEffect": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          }
+        }
+      },
+      "CloseDiscSessionAnswer": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          }
+        }
+      },
+      "DiscSubtitlesAnswer": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/SubEvent"
+        }
+      },
+      "Guide": {
+        "type": "object",
+        "description": "The engine's reading of the disc: kind, feature, why, reasons, confidence, level, versions, episodes, playAll, others, decoys, hidden, warnings, repairs, repairCount, paddedSectors, readRetries.",
+        "additionalProperties": true
+      },
+      "PlayRequest": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "A choice's id from the guide: feature, playall, episode:N, angle:N, cut:N, parental:N or title:N."
+          }
+        }
+      },
+      "PlayAnswer": {
+        "type": "object",
+        "required": [
+          "start",
+          "angle",
+          "parental",
+          "feature"
+        ],
+        "properties": {
+          "start": {
+            "$ref": "#/components/schemas/Start"
+          },
+          "angle": {
+            "type": "integer",
+            "description": "The camera angle to set first, 0 to leave it."
+          },
+          "parental": {
+            "type": "integer",
+            "description": "The parental level to set first, 0 to leave it."
+          },
+          "feature": {
+            "type": "boolean",
+            "description": "The choice is the feature itself."
+          }
+        }
+      }
+    }
+  }
+}
