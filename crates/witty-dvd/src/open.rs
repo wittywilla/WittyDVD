@@ -406,6 +406,7 @@ pub struct Opened {
     pub(crate) state: Mutex<State>,
     stats: Arc<ReadCounters>,
     vob_reader: Option<VobReader>,
+    pub(crate) rank: std::sync::OnceLock<crate::heuristics::Ranking>,
 }
 
 impl Opened {
@@ -419,6 +420,7 @@ impl Opened {
             state: Mutex::new(State::default()),
             stats: Arc::new(ReadCounters::default()),
             vob_reader: None,
+            rank: std::sync::OnceLock::new(),
         }
     }
 

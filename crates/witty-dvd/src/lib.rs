@@ -8,6 +8,7 @@
 //!
 //! The module (`wittydvd`) and WittyMediaPlayer both use it.
 
+pub mod analyze_open;
 pub mod consistency;
 pub mod episodes;
 pub mod heuristics;
@@ -27,6 +28,7 @@ pub mod tables;
 pub mod testkit;
 pub mod vm;
 
+pub use analyze_open::*;
 pub use consistency::*;
 pub use episodes::*;
 pub use heuristics::*;
