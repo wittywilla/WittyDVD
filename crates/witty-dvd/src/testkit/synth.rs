@@ -660,7 +660,9 @@ mod tests {
         ] {
             let img = d.write_image(opt).unwrap();
             let o = Opened::open(img.path()).unwrap();
-            assert_eq!(o.format, "image");
+            // A bridge disc reads as UDF, which witty-isofs picks first.
+            let want = if opt.udf { "udf" } else { "iso9660" };
+            assert_eq!(o.format, want, "{opt:?}");
             assert_eq!(o.disc.vmg.as_ref().unwrap().titles.len(), 3);
             let rd = o.reader(Space { domain: crate::vm::Domain::Vts, vts: 1 }).unwrap();
             let buf = rd.read_sectors(1000, 1).unwrap();

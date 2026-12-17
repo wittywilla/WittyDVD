@@ -177,16 +177,21 @@ fn vob_names(sp: Space) -> Vec<String> {
 
 impl Source for DiscSource {
     fn read_ifo(&self, name: &str) -> Result<Vec<u8>, SourceError> {
-        let read = |n: &str| -> io::Result<Vec<u8>> {
+        // What was read before a fault is kept, so tables that lie before a bad sector can still be used.
+        let read = |n: &str| -> Result<Vec<u8>, SourceError> {
             let path = format!("{}{}", self.prefix, n);
-            self.fs.read_file(&path, MAX_IFO_BYTES)
+            match self.fs.read_file_partial(&path, MAX_IFO_BYTES) {
+                Ok((b, None)) => Ok(b),
+                Ok((b, Some(e))) => Err(SourceError { message: e.to_string(), partial: b }),
+                Err(e) => Err(e.into()),
+            }
         };
         match read(name) {
             Ok(b) => Ok(b),
             Err(e) => match name.strip_suffix(".IFO") {
                 // Fall back to the backup copy.
-                Some(stem) => read(&format!("{stem}.BUP")).map_err(|_| e.into()),
-                None => Err(e.into()),
+                Some(stem) => read(&format!("{stem}.BUP")).map_err(|_| e),
+                None => Err(e),
             },
         }
     }
@@ -438,14 +443,14 @@ impl Opened {
         if fs.is_image() && !fs.label().is_empty() {
             label = fs.label().to_string();
         }
-        let format = if fs.is_image() { "image" } else { "folder" };
+        let format = fs.format();
         let src = DiscSource::new(fs, &p.to_string_lossy())?;
         open_source(wrap(Arc::new(src)), &label, format)
     }
 
     /// Opens a disc a [`DiscFs`] gives (the module's way: files the host serves).
     pub fn from_fs(fs: Box<dyn DiscFs>, label: &str) -> Result<Opened, DvdError> {
-        let format = if fs.is_image() { "image" } else { "folder" };
+        let format = fs.format();
         let label = if label.is_empty() { fs.label().to_string() } else { label.to_string() };
         let src = DiscSource::new(fs, &label)?;
         open_source(Arc::new(src), &label, format)
