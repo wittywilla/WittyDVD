@@ -15,7 +15,7 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     future::Future,
     pin::Pin,
-    sync::{Arc, LazyLock, Mutex},
+    sync::{Arc, LazyLock},
 };
 use witty::{Cx, Problem, host::Item};
 use witty_dvd::{Opened, player};
@@ -238,14 +238,18 @@ pub fn analyze(o: &Opened) -> (DiscInfo, witty_dvd::player::Guide) {
 /// What the module tells `witty-disc-routes`: its discs, its engine's opener, how its settings become a
 /// session's preferences, how a title's bytes become a stream, and the limits (16 open, 4 per account, a disc
 /// left alone for 30 minutes is closed).
+/// The media kinds that are this module's discs.
+pub const KINDS: [&str; 2] = ["dvd-iso", "dvd-folder"];
+
 pub fn disc_routes() -> witty::web::Router {
     witty_disc_routes::routes(witty_disc_routes::Config {
         module: "wittydvd",
-        kinds: &["dvd-iso", "dvd-folder"],
+        kinds: &KINDS,
         opener: player::opener(),
         prefs: Arc::new(session_prefs),
         streamer: Arc::new(HostStream),
-        labels: Some(Arc::new(ChapterNames)),
+        // The per-disc "Name titles and scenes" dialog's names, shared by every disc module.
+        labels: witty_disc_routes::StoredLabels::shared(),
         limits: witty_disc_routes::Limits::default(),
     })
 }
@@ -353,43 +357,4 @@ impl witty_disc_routes::Streamer for HostStream {
             tokio::fs::read(&path).await.map_err(|e| Problem::new(502, "WD0504", "The picture wasn't made", e.to_string()))
         })
     }
-}
-
-/// The chapters' names an administrator gave, as the routes ask for them. Kept in memory per disc and
-/// forgotten when the labels change.
-pub struct ChapterNames;
-
-static NAMES: LazyLock<Mutex<BTreeMap<String, Arc<Labels>>>> = LazyLock::new(|| Mutex::new(BTreeMap::new()));
-
-/// Forgets what was kept of a disc's names (after they were changed or the disc went).
-pub fn forget_names(item: &str) {
-    NAMES.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(item);
-}
-
-impl witty_disc_routes::Labels for ChapterNames {
-    fn chapter_names<'a>(&'a self, cx: &'a Cx, item: &'a str, ttn: i64) -> Pin<Box<dyn Future<Output = Vec<String>> + Send + 'a>> {
-        Box::pin(async move {
-            let kept = NAMES.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(item).cloned();
-            let labels = match kept {
-                Some(l) => l,
-                None => {
-                    let l = Arc::new(crate::store::labels(&crate::host::CxServer(cx), item).await.unwrap_or_default());
-                    let mut m = NAMES.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-                    if m.len() >= 256 {
-                        m.clear();
-                    }
-                    m.insert(item.to_owned(), l.clone());
-                    l
-                }
-            };
-            names_of(&labels, ttn)
-        })
-    }
-}
-
-/// A title's chapter names in order, the unnamed ones empty; nothing when none is named.
-pub fn names_of(labels: &Labels, ttn: i64) -> Vec<String> {
-    let Some(names) = labels.chapters.get(&ttn.to_string()) else { return vec![] };
-    let last = names.keys().filter_map(|k| k.parse::<usize>().ok()).max().unwrap_or(0);
-    (1..=last).map(|n| names.get(&n.to_string()).cloned().unwrap_or_default()).collect()
 }

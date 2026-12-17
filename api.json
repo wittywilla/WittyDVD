@@ -688,60 +688,6 @@
         }
       }
     },
-    "/discs/{item}/labels": {
-      "put": {
-        "operationId": "putLabels",
-        "summary": "The names of a disc's titles and chapters, for everyone. Administrators only.",
-        "description": "Body up to 256 KB. Empty names remove; names are at most 200 characters and belong to numbered titles and chapters.",
-        "x-witty-auth": "admin",
-        "parameters": [
-          {
-            "name": "item",
-            "in": "path",
-            "required": true,
-            "description": "The disc's item.",
-            "schema": {
-              "type": "string",
-              "pattern": "^[A-Za-z0-9_-]{1,64}$"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Labels"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Labels"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/Problem"
-          },
-          "403": {
-            "$ref": "#/components/responses/Problem"
-          },
-          "404": {
-            "$ref": "#/components/responses/Problem"
-          },
-          "413": {
-            "$ref": "#/components/responses/Problem"
-          }
-        }
-      }
-    },
     "/discs/{item}/thumb/{ttn}/{n}": {
       "get": {
         "operationId": "discChapterPicture",
@@ -1139,28 +1085,6 @@
           },
           "fix": {
             "type": "string"
-          }
-        }
-      },
-      "Labels": {
-        "type": "object",
-        "properties": {
-          "titles": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "string",
-              "maxLength": 800
-            }
-          },
-          "chapters": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "object",
-              "additionalProperties": {
-                "type": "string",
-                "maxLength": 800
-              }
-            }
           }
         }
       },

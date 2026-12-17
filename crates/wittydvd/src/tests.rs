@@ -158,6 +158,11 @@ fn names(titles: &[(&str, &str)], chapters: &[(&str, &str, &str)]) -> Labels {
     l
 }
 
+/// Keeps a disc's names as WittyDisc's "Name titles and scenes" dialog does.
+fn put_names(s: &Fake, item: &str, l: &Labels) {
+    s.store.lock().unwrap().insert(witty_disc_routes::names_key(item), json!({"titles": l.titles, "chapters": l.chapters}));
+}
+
 // TestLabelsClean
 #[tokio::test]
 async fn labels_clean() {
@@ -168,15 +173,17 @@ async fn labels_clean() {
     assert_eq!(l.chapters.len(), 1);
     assert_eq!(l.chapters["1"]["2"], "c");
     let s = Fake::default();
-    store::set_labels(&s, "7", &l).await.unwrap();
+    // Whatever is kept is cleaned again when it is read.
+    put_names(&s, "7", &names(&[("1", " a "), ("x", "b")], &[("1", "2", "c"), ("y", "1", "d")]));
     let got = store::labels(&s, "7").await.unwrap();
+    assert_eq!(got.titles.len(), 1);
     assert_eq!(got.titles["1"], "a");
     assert_eq!(got.chapters["1"]["2"], "c");
     let none = store::labels(&s, "8").await.unwrap();
     assert!(none.titles.is_empty() && none.chapters.is_empty());
-    // Empty names remove: nothing is kept for a disc with none.
-    store::set_labels(&s, "7", &names(&[("1", " ")], &[])).await.unwrap();
-    assert!(s.store.lock().unwrap().is_empty());
+    // Something that isn't names reads as none.
+    s.store.lock().unwrap().insert(witty_disc_routes::names_key("9"), json!("x"));
+    assert_eq!(store::labels(&s, "9").await.unwrap(), Labels::default());
 }
 
 // TestPageWithItsNames
@@ -185,13 +192,8 @@ async fn page_with_its_names() {
     let admin = Fake::as_person(1, true);
     let viewer = Fake::as_person(2, false);
     let outsider = Fake::as_person(3, false);
-    let body = names(&[("1", "  Making of "), ("x", "no")], &[("2", "2", "The dragon"), ("2", "1", "")]);
-    assert_eq!(routes::do_labels(&viewer, "7", body.clone()).await.unwrap_err().status, 403, "a viewer named a title");
-    let mut hidden = Fake::as_person(3, true);
-    hidden.store = Mutex::default();
-    assert_eq!(routes::do_labels(&hidden, "7", body.clone()).await.unwrap_err().status, 404, "a disc the person can't see");
-    assert_eq!(routes::do_labels(&admin, "8", body.clone()).await.unwrap_err().status, 404, "another module's disc");
-    let _ = routes::do_labels(&admin, "7", body).await.unwrap();
+    // Named in WittyDisc's dialog (whose save is for administrators, tested there).
+    put_names(&admin, "7", &names(&[("1", "  Making of "), ("x", "no")], &[("2", "2", "The dragon"), ("2", "1", "")]));
     // The names are the module's own, so every viewer's page has them.
     viewer.store.lock().unwrap().extend(admin.store.lock().unwrap().clone());
     let page = routes::do_page(&viewer, &Fixed, "7").await.unwrap().0;
@@ -296,12 +298,13 @@ async fn sources_answer_for_dvds_the_person_may_see() {
 #[tokio::test]
 async fn data_goes_with_the_module_only_when_not_kept() {
     let s = Fake::as_person(1, true);
-    store::set_labels(&s, "7", &names(&[("1", "a")], &[])).await.unwrap();
+    put_names(&s, "7", &names(&[("1", "a")], &[]));
+    s.store.lock().unwrap().insert(witty_disc_routes::settings_key("7"), json!({"insertFx": "off"}));
     store::set_choice(&s, "7", &Choice { ttn: 2, by: 1 }).await.unwrap();
-    store::set_labels(&s, "9", &names(&[("1", "b")], &[])).await.unwrap();
+    put_names(&s, "9", &names(&[("1", "b")], &[]));
     s.store.lock().unwrap().insert("other/x".into(), json!(1));
     store::forget_item(&s, "7").await.unwrap();
-    assert_eq!(s.store.lock().unwrap().len(), 2, "an item that went took its names and choice");
+    assert_eq!(s.store.lock().unwrap().len(), 2, "an item that went took its names, settings and choice");
     store::forget_all(&s).await.unwrap();
     assert_eq!(s.store.lock().unwrap().keys().collect::<Vec<_>>(), ["other/x"], "uninstalling removes the module's names and choices");
 }
@@ -445,7 +448,6 @@ fn the_manifest_matches_the_program() {
             "post /discs/{item}/check",
             "post /discs/{item}/play",
             "put /discs/{item}/choice",
-            "put /discs/{item}/labels",
             "put /views/disc-names/{item}",
             "put /views/disc-settings/{item}"
         ]
@@ -530,6 +532,22 @@ fn play_goes_to_the_disc_player() {
     assert_eq!(rows_from(&info, "wittydvd.feature", json!("90.5"))[0]["playRoute"], "/play/disc/wittydvd/7?mode=title&t=90");
     for none in [json!(0), json!(-5), json!("soon"), json!(null)] {
         assert_eq!(rows_from(&info, "wittydvd.feature", none)[0]["playRoute"], "/play/disc/wittydvd/7?mode=title");
+    }
+}
+
+// WittyDisc's per-disc dialogs: witty.json carries their fragment for this module's kinds, and the build wrote them.
+#[test]
+fn the_disc_dialogs_are_in_the_manifest_and_on_disk() {
+    let w = file("witty.json");
+    let f = witty_disc_routes::manifest_fragment("views", &engine_glue::KINDS);
+    for (name, view) in f["views"].as_object().unwrap() {
+        assert_eq!(&w["views"][name], view, "view {name}");
+        let index = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").join(view["root"].as_str().unwrap()).join("index.html");
+        assert!(index.is_file(), "{} was not written", index.display());
+    }
+    let actions = w["extends"]["actions"].as_array().unwrap();
+    for a in f["extends"]["actions"].as_array().unwrap() {
+        assert!(actions.contains(a), "action {a}");
     }
 }
 
@@ -764,9 +782,6 @@ async fn the_guide_and_a_chosen_title_open_the_disc() {
 
 #[test]
 fn chapter_names_and_the_host_requests() {
-    let l = names(&[], &[("2", "2", "The dragon"), ("2", "4", "End")]);
-    assert_eq!(engine_glue::names_of(&l, 2), ["", "The dragon", "", "End"]);
-    assert!(engine_glue::names_of(&l, 1).is_empty());
     let media = witty_disc_session::Media {
         kind: "clip".into(),
         token: "t1".into(),

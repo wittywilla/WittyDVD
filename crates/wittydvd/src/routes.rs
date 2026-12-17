@@ -9,7 +9,7 @@
 use crate::{
     engine_glue::{Engine, Real, Want},
     host::{CxServer, Server, Who},
-    model::{Analysis, Choice, DiscInfo, Labels},
+    model::{Analysis, Choice, DiscInfo},
     store,
 };
 use axum::body::Bytes;
@@ -23,8 +23,6 @@ use witty::{
 
 /// The most a choice or a request to rank again may say.
 pub const SMALL_BODY: usize = 4 << 10;
-/// The most a list of names may say.
-pub const LABELS_BODY: usize = 256 << 10;
 
 fn not_admin() -> Problem {
     Problem::new(403, "WM2007", "Only for administrators", "an administrator does this").fix("Use an administrator's account.")
@@ -181,16 +179,6 @@ pub async fn do_clear_choice<S: Server, E: Engine>(s: &S, e: &E, id: &str) -> Re
     Ok(Json(analysis(&info, None, w)))
 }
 
-/// PUT /discs/{item}/labels: the names of a disc's titles and chapters, for everyone. Administrators only.
-pub async fn do_labels<S: Server>(s: &S, id: &str, body: Labels) -> Result<Json<Labels>, Problem> {
-    admin(s)?;
-    // The disc has to be one this person may see, and this module's.
-    disc(s, id).await?;
-    let kept = store::set_labels(s, id, &body).await?;
-    crate::engine_glue::forget_names(id);
-    Ok(Json(kept))
-}
-
 /// What POST /discs/{item}/play says: one of the guide's ids.
 #[derive(Debug, Default, serde::Deserialize)]
 pub struct PlayBody {
@@ -243,12 +231,6 @@ async fn post_play(cx: Cx, Path(id): Path<String>, body: Body) -> Result<Json<Va
         .ok_or_else(|| Problem::mismatch("Say which choice: id."))?;
     do_play(&CxServer(&cx), &Real(&cx), &id, b).await
 }
-async fn put_labels(cx: Cx, Path(id): Path<String>, body: Body) -> Result<Json<Labels>, Problem> {
-    let b = read_json::<Labels>(body, LABELS_BODY, "{titles, chapters}")
-        .await?
-        .ok_or_else(|| Problem::mismatch("expected {titles, chapters}"))?;
-    do_labels(&CxServer(&cx), &id, b).await
-}
 
 /// The routes of `api.json`.
 pub fn router() -> Router {
@@ -258,7 +240,6 @@ pub fn router() -> Router {
         .route("/discs/{item}", get(get_page))
         .route("/discs/{item}/analysis", get(get_analysis).merge(post(post_analysis)))
         .route("/discs/{item}/choice", put(put_choice).merge(delete(delete_choice)))
-        .route("/discs/{item}/labels", put(put_labels))
         .route("/discs/{item}/guide", get(get_guide))
         .route("/discs/{item}/play", post(post_play))
         .route("/discs/{item}/check", post(crate::check::post_check))

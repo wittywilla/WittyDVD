@@ -83,6 +83,50 @@
         "label": "DVD discs",
         "process": "main"
       }
+    ],
+    "actions": [
+      {
+        "id": "disc-settings",
+        "label": "Disc settings",
+        "icon": "settings",
+        "admin": false,
+        "on": "item",
+        "mediaKinds": [
+          "dvd-iso",
+          "dvd-folder"
+        ],
+        "run": {
+          "view": "disc-settings"
+        }
+      },
+      {
+        "id": "disc-names",
+        "label": "Name titles and scenes",
+        "icon": "edit",
+        "admin": true,
+        "on": "item",
+        "mediaKinds": [
+          "dvd-iso",
+          "dvd-folder"
+        ],
+        "run": {
+          "view": "disc-names"
+        }
+      }
     ]
+  },
+  "views": {
+    "disc-settings": {
+      "root": "views/disc-settings",
+      "title": "Disc settings",
+      "display": "dialog",
+      "fallback": false
+    },
+    "disc-names": {
+      "root": "views/disc-names",
+      "title": "Name titles and scenes",
+      "display": "dialog",
+      "fallback": false
+    }
   }
 }
