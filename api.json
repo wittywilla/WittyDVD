@@ -1,0 +1,554 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "WittyDVD",
+    "version": "1.0.0",
+    "description": "A DVD's page, why a title is its film, an administrator's choice of film, and the names given to titles and chapters. The disc sessions (open, presentation, actions, subtitles, overlays, close) are added by witty-disc-routes, see docs/port-notes/module.md."
+  },
+  "paths": {
+    "/discs/{id}": {
+      "get": {
+        "operationId": "getDisc",
+        "summary": "A disc's page: the film first with its chapters, then bonus features, then shortcuts into the disc's menus, with why the film is the film.",
+        "description": "Takes up to 2 minutes the first time a disc is read. An encrypted disc is refused with 403. A disc that isn't a DVD, or that the person may not see, is a 404.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The disc's item.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscPage"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "501": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/discs/{id}/analysis": {
+      "get": {
+        "operationId": "getAnalysis",
+        "summary": "Why a title is the film, for anyone who may see the disc.",
+        "description": "Takes up to 5 minutes the first time. Who chose is told to administrators only.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The disc's item.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Analysis"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "501": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "operationId": "rankDisc",
+        "summary": "Works the ranking out again. Administrators only.",
+        "description": "Body up to 4 KB; takes up to 5 minutes.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The disc's item.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RankRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Analysis"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "501": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/discs/{id}/choice": {
+      "put": {
+        "operationId": "chooseFilm",
+        "summary": "Makes a title the disc's film, for everyone. Administrators only.",
+        "description": "Body up to 4 KB. A title the disc doesn't have is refused with 400.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The disc's item.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChooseRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Analysis"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "501": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "clearChoice",
+        "summary": "Forgets the chosen film: the engine's pick is the film again. Administrators only.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The disc's item.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Analysis"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "501": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/discs/{id}/labels": {
+      "put": {
+        "operationId": "putLabels",
+        "summary": "The names of a disc's titles and chapters, for everyone. Administrators only.",
+        "description": "Body up to 256 KB. Empty names remove; names are at most 200 characters and belong to numbered titles and chapters.",
+        "x-witty-auth": "admin",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The disc's item.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Labels"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Labels"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "responses": {
+      "Problem": {
+        "description": "A problem.",
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "Problem": {
+        "type": "object",
+        "required": [
+          "title",
+          "status",
+          "code"
+        ],
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "fix": {
+            "type": "string"
+          }
+        }
+      },
+      "Labels": {
+        "type": "object",
+        "properties": {
+          "titles": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 800
+            }
+          },
+          "chapters": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "maxLength": 800
+              }
+            }
+          }
+        }
+      },
+      "RankRequest": {
+        "type": "object",
+        "properties": {
+          "secondOpinion": {
+            "type": "boolean",
+            "description": "Ask a libbluray to compare. A Blu-ray's; a DVD ignores it."
+          }
+        },
+        "additionalProperties": false
+      },
+      "ChooseRequest": {
+        "type": "object",
+        "required": [
+          "ttn"
+        ],
+        "properties": {
+          "ttn": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "Chapter": {
+        "type": "object",
+        "properties": {
+          "n": {
+            "type": "integer"
+          },
+          "start": {
+            "type": "number"
+          },
+          "label": {
+            "type": "string"
+          }
+        }
+      },
+      "Title": {
+        "type": "object",
+        "properties": {
+          "ttn": {
+            "type": "integer"
+          },
+          "label": {
+            "type": "string"
+          },
+          "durationSec": {
+            "type": "number"
+          },
+          "chapters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Chapter"
+            }
+          },
+          "audio": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "subtitles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "angles": {
+            "type": "integer"
+          },
+          "wide": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Menu": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "vts": {
+            "type": "integer"
+          },
+          "label": {
+            "type": "string"
+          }
+        }
+      },
+      "DiscPage": {
+        "type": "object",
+        "required": [
+          "main",
+          "extras",
+          "menus",
+          "rank"
+        ],
+        "properties": {
+          "main": {
+            "type": "object",
+            "description": "The film, a Title, or null. It is null when there is none.",
+            "additionalProperties": true
+          },
+          "extras": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Title"
+            }
+          },
+          "menus": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Menu"
+            }
+          },
+          "hidden": {
+            "type": "integer",
+            "description": "How many titles were left out as decoys."
+          },
+          "rank": {
+            "type": "object",
+            "description": "Why the film is the film: why, confidence, level, engineMain, decoys and chosen; or null. It is null when there is none.",
+            "additionalProperties": true
+          },
+          "episodes": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "versions": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        }
+      },
+      "Analysis": {
+        "type": "object",
+        "required": [
+          "kind",
+          "ranked",
+          "pending",
+          "main",
+          "engineMain",
+          "chosen",
+          "rank",
+          "canChoose",
+          "protected"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "ranked": {
+            "type": "boolean"
+          },
+          "pending": {
+            "type": "boolean"
+          },
+          "main": {
+            "type": "integer",
+            "description": "What Play plays."
+          },
+          "engineMain": {
+            "type": "integer"
+          },
+          "chosen": {
+            "type": "object",
+            "description": "The administrator's choice, {ttn, by}, or null. It is null when there is none.",
+            "additionalProperties": true
+          },
+          "chosenBy": {
+            "type": "string"
+          },
+          "rank": {
+            "type": "object",
+            "description": "The kept ranking, or null. It is null when there is none.",
+            "additionalProperties": true
+          },
+          "canChoose": {
+            "type": "boolean"
+          },
+          "rankError": {
+            "type": "string"
+          },
+          "protected": {
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  }
+}

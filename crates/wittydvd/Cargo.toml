@@ -1,0 +1,26 @@
+[package]
+name = "wittydvd"
+description = "WittyDVD, a module for WittyMediaServer: DVD images with their real menus, chapters, angles and subtitles. It owns the disc sessions, a disc's page, which title is the film, and the names given to titles and chapters."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+axum = { version = "0.8", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt", "sync"] }
+witty = { git = "https://github.com/wittywilla/WittyModule", branch = "sdk/witty-0.10" }
+# The engine. Nothing calls into it yet: see docs/port-notes/module.md (PORT-TODO(engine)).
+witty-dvd = { path = "../witty-dvd" }
+witty-disc-fs.workspace = true
+witty-isofs.workspace = true
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true

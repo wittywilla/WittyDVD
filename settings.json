@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "dvdRegion": {
+      "type": "integer",
+      "title": "Player region",
+      "description": "The region this player pretends to be, 1 to 8, for discs that check it. 0: not set, and the disc's own region is no hindrance.",
+      "minimum": 0,
+      "maximum": 8,
+      "default": 0
+    },
+    "dvdParental": {
+      "type": "integer",
+      "title": "Parental level",
+      "description": "The level the player says it is set to, 1 to 8, for discs that hold back scenes by level. 0: not set.",
+      "minimum": 0,
+      "maximum": 8,
+      "default": 0
+    },
+    "discCountry": {
+      "type": "string",
+      "title": "Parental country",
+      "description": "The two-letter country the parental level is judged in, such as US or DE. Empty: not set.",
+      "pattern": "^([A-Za-z]{2})?$",
+      "maxLength": 2,
+      "default": ""
+    },
+    "menuLanguage": {
+      "type": "string",
+      "title": "Menu language",
+      "description": "The language of disc menus, as a code such as en. Empty: the disc's own first language.",
+      "maxLength": 12,
+      "default": "en"
+    },
+    "audioLanguage": {
+      "type": "string",
+      "title": "Audio language",
+      "description": "The language of the sound a disc starts with, when it has it. Empty: the disc's own choice.",
+      "maxLength": 12,
+      "default": ""
+    },
+    "subtitleLanguage": {
+      "type": "string",
+      "title": "Subtitle language",
+      "description": "The language of the subtitles a disc starts with, when it has them. Empty: none unless the disc asks.",
+      "maxLength": 12,
+      "default": ""
+    },
+    "lowPower": {
+      "type": "boolean",
+      "title": "Low power",
+      "description": "Cheaper picture handling for discs, for a small computer: faster to start, a little less sharp.",
+      "default": false
+    }
+  }
+}

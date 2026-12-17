@@ -1,0 +1,79 @@
+{
+  "$schema": "https://schemas.wittymediaserver.com/module/7/manifest.json",
+  "id": "wittydvd",
+  "name": "WittyDVD",
+  "version": "0.10.0",
+  "publisher": "wittywilla",
+  "license": "AGPL-3.0-or-later",
+  "repo": "wittywilla/WittyDVD",
+  "status": "incomplete",
+  "statusNote": "The disc engine, the disc sessions and the sections of a disc's page are being ported from Go; a disc's page and playing a disc don't work yet.",
+  "api": "7",
+  "server": ">=0.10.0-alpha <0.11.0",
+  "summary": "DVD images with their real menus, chapters, angles and subtitles.",
+  "description": "docs/description.md",
+  "categories": [
+    "discs"
+  ],
+  "permissions": [
+    {
+      "capability": "media.read",
+      "why": "Reads a disc's files, by range, to find its titles, menus and subtitles and to play it. Each person's access to the disc is checked on every read."
+    },
+    {
+      "capability": "transcode",
+      "why": "Hands the host the cells of the disc being watched and gets a playable stream back."
+    },
+    {
+      "capability": "store",
+      "why": "Keeps the names an administrator gave a disc's titles and chapters, and the film an administrator chose for a disc."
+    },
+    {
+      "capability": "library.read",
+      "why": "Finds a disc's item and what it is, as the person looking, so a disc a person may not see is not shown to them."
+    },
+    {
+      "capability": "data",
+      "why": "A folder of its own for what it works out about a disc (its titles and which one is the film), so a disc isn't read again until it changes."
+    }
+  ],
+  "processes": {
+    "main": {
+      "run": "on-demand",
+      "idleStop": "2m",
+      "limits": {
+        "memory": "48MB",
+        "cpu": 0.5
+      }
+    }
+  },
+  "build": {
+    "main": {
+      "kind": "rust",
+      "main": "wittydvd"
+    }
+  },
+  "routes": "api.json",
+  "settings": "settings.json",
+  "ui": {
+    "documents": [
+      "screens.json"
+    ]
+  },
+  "events": {
+    "subscribe": [
+      "library.item.removed"
+    ]
+  },
+  "declares": {
+    "logTopics": [
+      "nav",
+      "menus"
+    ]
+  },
+  "data": {
+    "format": 1,
+    "backup": "library",
+    "uninstall": "ask"
+  }
+}

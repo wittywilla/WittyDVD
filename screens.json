@@ -1,0 +1,432 @@
+{
+  "$schema": "https://schemas.wittymediaserver.com/sdui/9/module-ui.json",
+  "sdui": 9,
+  "module": "wittydvd",
+  "theme": {
+    "label": "DVDs"
+  },
+  "inserts": [
+    {
+      "page": "detail",
+      "before": "credits",
+      "section": {
+        "id": "wittydvd-refusal",
+        "component": "List",
+        "props": {
+          "title": "This disc can't be played"
+        },
+        "source": {
+          "item": "$item",
+          "type": "wittydvd.refusal"
+        }
+      }
+    },
+    {
+      "page": "detail",
+      "before": "credits",
+      "section": {
+        "id": "wittydvd-feature",
+        "component": "List",
+        "props": {
+          "title": "Feature Presentation"
+        },
+        "source": {
+          "item": "$item",
+          "type": "wittydvd.feature"
+        }
+      }
+    },
+    {
+      "page": "detail",
+      "before": "credits",
+      "section": {
+        "id": "wittydvd-scenes",
+        "component": "Shelf",
+        "props": {
+          "title": "Scenes"
+        },
+        "source": {
+          "item": "$item",
+          "type": "wittydvd.scenes"
+        }
+      }
+    },
+    {
+      "page": "detail",
+      "before": "credits",
+      "section": {
+        "id": "wittydvd-episodes",
+        "component": "List",
+        "props": {
+          "title": "Episodes"
+        },
+        "source": {
+          "item": "$item",
+          "type": "wittydvd.episodes"
+        }
+      }
+    },
+    {
+      "page": "detail",
+      "before": "credits",
+      "section": {
+        "id": "wittydvd-versions",
+        "component": "List",
+        "props": {
+          "title": "Other versions"
+        },
+        "source": {
+          "item": "$item",
+          "type": "wittydvd.versions"
+        }
+      }
+    },
+    {
+      "page": "detail",
+      "before": "credits",
+      "section": {
+        "id": "wittydvd-bonus",
+        "component": "List",
+        "props": {
+          "title": "Bonus material"
+        },
+        "source": {
+          "item": "$item",
+          "type": "wittydvd.bonus"
+        }
+      }
+    },
+    {
+      "page": "detail",
+      "before": "credits",
+      "section": {
+        "id": "wittydvd-menus",
+        "component": "List",
+        "props": {
+          "title": "Disc menus"
+        },
+        "source": {
+          "item": "$item",
+          "type": "wittydvd.menus"
+        }
+      }
+    },
+    {
+      "page": "detail",
+      "before": "credits",
+      "section": {
+        "id": "wittydvd-why",
+        "component": "List",
+        "props": {
+          "title": "Why this title"
+        },
+        "source": {
+          "item": "$item",
+          "type": "wittydvd.why"
+        }
+      }
+    },
+    {
+      "page": "detail",
+      "before": "credits",
+      "section": {
+        "id": "wittydvd-copy",
+        "component": "List",
+        "props": {
+          "title": "Diagnosis"
+        },
+        "source": {
+          "item": "$item",
+          "type": "wittydvd.copy"
+        }
+      }
+    }
+  ],
+  "sources": [
+    {
+      "type": "wittydvd.refusal",
+      "label": "Can't play",
+      "description": "An encrypted DVD: a plain message saying so, that nothing was changed or copied, and what the disc's index still says.",
+      "icon": "warning",
+      "params": [
+        {
+          "name": "item",
+          "type": "ref",
+          "label": "Disc",
+          "help": "$item on a DVD's page.",
+          "required": true
+        }
+      ],
+      "yields": [
+        "view"
+      ],
+      "cardStyle": "landscape",
+      "pageKinds": [
+        "detail"
+      ],
+      "title": "This disc can't be played"
+    },
+    {
+      "type": "wittydvd.feature",
+      "label": "Feature Presentation",
+      "description": "Play the film, the whole of it however the disc cuts it into titles, and how many scenes it has.",
+      "icon": "play",
+      "params": [
+        {
+          "name": "item",
+          "type": "ref",
+          "label": "Disc",
+          "help": "$item on a DVD's page.",
+          "required": true
+        }
+      ],
+      "yields": [
+        "view"
+      ],
+      "cardStyle": "landscape",
+      "pageKinds": [
+        "detail"
+      ],
+      "title": "Feature Presentation"
+    },
+    {
+      "type": "wittydvd.scenes",
+      "label": "Scenes",
+      "description": "The film's chapters as pictures, each playing from its start, with the names given to them.",
+      "icon": "list",
+      "params": [
+        {
+          "name": "item",
+          "type": "ref",
+          "label": "Disc",
+          "help": "$item on a DVD's page.",
+          "required": true
+        },
+        {
+          "name": "limit",
+          "type": "int",
+          "label": "At most",
+          "default": 99,
+          "min": 1,
+          "max": 999
+        }
+      ],
+      "yields": [
+        "view"
+      ],
+      "cardStyle": "landscape",
+      "pageKinds": [
+        "detail"
+      ],
+      "title": "Scenes"
+    },
+    {
+      "type": "wittydvd.episodes",
+      "label": "Episodes",
+      "description": "A TV disc's episodes in viewing order, each from its own place.",
+      "icon": "show",
+      "params": [
+        {
+          "name": "item",
+          "type": "ref",
+          "label": "Disc",
+          "help": "$item on a DVD's page.",
+          "required": true
+        },
+        {
+          "name": "limit",
+          "type": "int",
+          "label": "At most",
+          "default": 99,
+          "min": 1,
+          "max": 99
+        }
+      ],
+      "yields": [
+        "view"
+      ],
+      "cardStyle": "landscape",
+      "pageKinds": [
+        "detail"
+      ],
+      "title": "Episodes"
+    },
+    {
+      "type": "wittydvd.versions",
+      "label": "Other versions",
+      "description": "Other cuts and camera angles of the film than the one Play plays.",
+      "icon": "movie",
+      "params": [
+        {
+          "name": "item",
+          "type": "ref",
+          "label": "Disc",
+          "help": "$item on a DVD's page.",
+          "required": true
+        },
+        {
+          "name": "limit",
+          "type": "int",
+          "label": "At most",
+          "default": 16,
+          "min": 1,
+          "max": 16
+        }
+      ],
+      "yields": [
+        "view"
+      ],
+      "cardStyle": "landscape",
+      "pageKinds": [
+        "detail"
+      ],
+      "title": "Other versions"
+    },
+    {
+      "type": "wittydvd.bonus",
+      "label": "Bonus material",
+      "description": "The disc's other titles worth watching, longest first, without its decoys.",
+      "icon": "video",
+      "params": [
+        {
+          "name": "item",
+          "type": "ref",
+          "label": "Disc",
+          "help": "$item on a DVD's page.",
+          "required": true
+        },
+        {
+          "name": "limit",
+          "type": "int",
+          "label": "At most",
+          "default": 50,
+          "min": 1,
+          "max": 200
+        }
+      ],
+      "yields": [
+        "view"
+      ],
+      "cardStyle": "landscape",
+      "pageKinds": [
+        "detail"
+      ],
+      "title": "Bonus material"
+    },
+    {
+      "type": "wittydvd.menus",
+      "label": "Disc menus",
+      "description": "Shortcuts straight into the disc's own menus.",
+      "icon": "disc",
+      "params": [
+        {
+          "name": "item",
+          "type": "ref",
+          "label": "Disc",
+          "help": "$item on a DVD's page.",
+          "required": true
+        }
+      ],
+      "yields": [
+        "view"
+      ],
+      "cardStyle": "landscape",
+      "pageKinds": [
+        "detail"
+      ],
+      "title": "Disc menus"
+    },
+    {
+      "type": "wittydvd.why",
+      "label": "Why this title",
+      "description": "Which title is the film and why, how sure the disc engine is, and the other candidates, each to play once.",
+      "icon": "info",
+      "params": [
+        {
+          "name": "item",
+          "type": "ref",
+          "label": "Disc",
+          "help": "$item on a DVD's page.",
+          "required": true
+        },
+        {
+          "name": "limit",
+          "type": "int",
+          "label": "At most",
+          "default": 20,
+          "min": 1,
+          "max": 32
+        }
+      ],
+      "yields": [
+        "view"
+      ],
+      "cardStyle": "landscape",
+      "pageKinds": [
+        "detail"
+      ],
+      "title": "Why this title"
+    },
+    {
+      "type": "wittydvd.copy",
+      "label": "Diagnosis",
+      "description": "What was wrong with this copy of the disc and what was mended, and for an administrator the way to check it.",
+      "icon": "check",
+      "params": [
+        {
+          "name": "item",
+          "type": "ref",
+          "label": "Disc",
+          "help": "$item on a DVD's page.",
+          "required": true
+        },
+        {
+          "name": "limit",
+          "type": "int",
+          "label": "At most",
+          "default": 32,
+          "min": 1,
+          "max": 32
+        }
+      ],
+      "yields": [
+        "view"
+      ],
+      "cardStyle": "landscape",
+      "pageKinds": [
+        "detail"
+      ],
+      "title": "Diagnosis"
+    }
+  ],
+  "commands": [
+    {
+      "op": "wittydvd.choose",
+      "label": "Make it the film",
+      "description": "An administrator makes params.ttn (a title) the disc's film (item), for everyone, instead of the engine's pick.",
+      "body": "{\"ttn\":\"{ttn}\"}",
+      "params": [
+        {
+          "name": "ttn",
+          "type": "int",
+          "label": "Title",
+          "required": true
+        }
+      ],
+      "call": "chooseFilm"
+    },
+    {
+      "op": "wittydvd.clearChoice",
+      "label": "Use the engine's pick",
+      "description": "Forgets the film an administrator chose for the disc (item): the engine's pick plays again.",
+      "call": "clearChoice"
+    },
+    {
+      "op": "wittydvd.rank",
+      "label": "Rank again",
+      "description": "An administrator has the engine work out which title of the disc (item) is the film again.",
+      "body": "{\"secondOpinion\":false}",
+      "call": "rankDisc"
+    }
+  ]
+}
