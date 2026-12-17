@@ -91,6 +91,23 @@ fn manifest() {
     is_send(&s);
 }
 
+/// The sub-picture stream follows the viewer's screen, as 0.9's subs.go did: a wide film on a wide
+/// screen shows the wide stream, on a 4:3 screen the letterbox one; a 4:3 film the narrow one; a
+/// stream the chain doesn't map is used as it is.
+#[test]
+fn subpicture_variant_follows_the_screen() {
+    use super::pictures::physical_sub;
+    use crate::{PGC, SubpControl};
+    let mut pgc = PGC::default();
+    pgc.subp_control[1] = Some(SubpControl { narrow: 4, wide: 5, letterbox: 6, pan_scan: 7 });
+    assert_eq!(physical_sub(Some(&pgc), 1, true, true), 5, "wide film, wide screen");
+    assert_eq!(physical_sub(Some(&pgc), 1, true, false), 6, "wide film, 4:3 screen: letterbox");
+    assert_eq!(physical_sub(Some(&pgc), 1, false, true), 4, "4:3 film");
+    assert_eq!(physical_sub(Some(&pgc), 1, false, false), 4, "4:3 film");
+    assert_eq!(physical_sub(Some(&pgc), 2, true, true), 2, "no mapping: the stream as it is");
+    assert_eq!(physical_sub(None, 3, true, false), 3, "no chain");
+}
+
 /// BIM-207: the disc's locks are obeyed unless the viewer turned them off. A forbidden action changes
 /// nothing and the presentation says why; the locks are reported either way.
 #[test]
