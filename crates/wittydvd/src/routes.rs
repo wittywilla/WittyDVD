@@ -261,4 +261,5 @@ pub fn router() -> Router {
         .route("/discs/{item}/labels", put(put_labels))
         .route("/discs/{item}/guide", get(get_guide))
         .route("/discs/{item}/play", post(post_play))
+        .route("/discs/{item}/check", post(crate::check::post_check))
 }

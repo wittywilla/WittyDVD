@@ -75,5 +75,14 @@
     "format": 1,
     "backup": "library",
     "uninstall": "ask"
+  },
+  "extends": {
+    "checks": [
+      {
+        "id": "disc",
+        "label": "DVD discs",
+        "process": "main"
+      }
+    ]
   }
 }

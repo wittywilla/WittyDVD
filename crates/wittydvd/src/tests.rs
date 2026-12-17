@@ -5,6 +5,7 @@
 //! stand-in for the engine. The Go tests of 0.9 each have their twin here (docs/port-notes/module.md).
 
 use crate::{
+    check::{self, CheckAnswer, CheckBody, Checks},
     disckey::{self, Cache},
     engine_glue::{self, Engine, Want},
     host::{Server, Who},
@@ -439,6 +440,7 @@ fn the_manifest_matches_the_program() {
             "get /discs/{item}/guide",
             "get /discs/{item}/thumb/{ttn}/{n}",
             "post /discs/{item}/analysis",
+            "post /discs/{item}/check",
             "post /discs/{item}/play",
             "put /discs/{item}/choice",
             "put /discs/{item}/labels"
@@ -715,4 +717,81 @@ fn chapter_names_and_the_host_requests() {
     assert_eq!(st["still"], true);
     assert_eq!(st["output"], json!({"format": "jpeg", "to": "data:thumbs/7/t1-30000.jpg"}));
     assert!(st["maxHeight"].as_i64().unwrap() > 0);
+}
+
+// ---------------------------------------------------------------------------------------------
+// The disc check as a route and as the host's `disc` check (the 0.9 helper's `diagnose` call)
+// ---------------------------------------------------------------------------------------------
+
+/// Checks discs from folders on disk instead of the host: item 7 and 9 are the discs the library holds.
+struct Folders(BTreeMap<String, std::path::PathBuf>);
+
+impl Checks for Folders {
+    async fn check(&self, item: &Item, o: witty_dvd::diagnose::DiscOptions, run: Option<String>) -> Result<CheckAnswer, Problem> {
+        let path = self.0.get(&item.id).ok_or_else(|| Problem::new(422, "WD0422", "This disc can't be read", "no such folder"))?;
+        let fs: Arc<dyn witty_disc_fs::DiscFs> = Arc::from(witty_disc_fs::open_path(path).unwrap());
+        let seen = Arc::new(Mutex::new(vec![]));
+        let s2 = seen.clone();
+        let a = check::check_fs(fs, &o, move |f, _| s2.lock().unwrap().push(f));
+        // With a run the host is told how far along the check is, always forward and never past the end.
+        let fr = seen.lock().unwrap().clone();
+        assert!(
+            run.is_none() || (!fr.is_empty() && fr.windows(2).all(|w| w[0] <= w[1]) && fr.iter().all(|f| (0.0..=1.0).contains(f))),
+            "{fr:?}"
+        );
+        Ok(a)
+    }
+
+    async fn discs(&self) -> Result<Vec<Item>, Problem> {
+        Ok(self
+            .0
+            .keys()
+            .map(|id| Item { id: id.clone(), kind: "dvd-iso".into(), title: format!("Disc {id}"), ..Default::default() })
+            .collect())
+    }
+}
+
+#[tokio::test]
+async fn a_disc_is_checked_by_an_administrator() {
+    let t = testkit::simple_movie().write_folder().unwrap();
+    let k = Folders(BTreeMap::from([("7".to_string(), t.path().to_path_buf())]));
+    let body = || CheckBody { crawl: false, run: Some("run-1".into()) };
+    let a = check::do_check(&Fake::as_person(1, true), &k, "7", body()).await.unwrap().0;
+    assert!(a.ok && !a.scrambled);
+    assert!(a.findings.iter().any(|f| f.title == "This is a DVD") && a.findings.iter().any(|f| f.title == "How the main title was chosen"));
+    // Not for people who aren't administrators, nor for nobody, nor for another module's disc.
+    assert_eq!(check::do_check(&Fake::as_person(2, false), &k, "7", body()).await.err().unwrap().status, 403);
+    assert_eq!(check::do_check(&Fake::default(), &k, "7", body()).await.err().unwrap().status, 401);
+    assert_eq!(check::do_check(&Fake::as_person(1, true), &k, "8", body()).await.err().unwrap().status, 404);
+    // The answer is JSON the host and the apps can read.
+    let json = serde_json::to_value(&a).unwrap();
+    assert_eq!(json["findings"][0]["severity"], "ok");
+    assert_eq!(serde_json::from_value::<CheckAnswer>(json).unwrap(), a);
+}
+
+#[tokio::test]
+async fn the_hosts_disc_check_says_which_discs_have_problems() {
+    let good = testkit::simple_movie().write_folder().unwrap();
+    let bad = testkit::simple_movie().write_folder().unwrap();
+    for n in ["VIDEO_TS.IFO", "VIDEO_TS.BUP"] {
+        std::fs::write(bad.path().join("VIDEO_TS").join(n), b"scratched").unwrap();
+    }
+    let none = Folders(BTreeMap::new());
+    let r = check::do_library_check(&none).await.unwrap();
+    assert!(r.ok && r.detail.as_deref() == Some("The library has no DVDs to check."));
+    let k = Folders(BTreeMap::from([("7".to_string(), good.path().to_path_buf())]));
+    let r = check::do_library_check(&k).await.unwrap();
+    assert_eq!((r.ok, r.detail.as_deref(), r.fix), (true, Some("1 DVD checked, none has a problem."), None));
+    let k = Folders(BTreeMap::from([("7".to_string(), good.path().to_path_buf()), ("9".to_string(), bad.path().to_path_buf())]));
+    let r = check::do_library_check(&k).await.unwrap();
+    assert!(!r.ok);
+    let d = r.detail.unwrap();
+    assert!(d.contains("Disc 9: The DVD can't be opened") && !d.contains("Disc 7"), "{d}");
+    assert_eq!(r.fix.as_deref(), Some("Make a new copy of the disc. If the disc itself is scratched, clean it first."));
+}
+
+#[test]
+fn the_manifest_declares_the_check() {
+    let m = file("witty.json");
+    assert_eq!(m["extends"]["checks"], json!([{"id": "disc", "label": "DVD discs", "process": "main"}]));
 }

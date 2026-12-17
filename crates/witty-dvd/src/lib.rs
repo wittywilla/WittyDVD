@@ -10,6 +10,7 @@
 
 pub mod analyze_open;
 pub mod consistency;
+pub mod diagnose;
 pub mod episodes;
 pub mod heuristics;
 pub mod ifo;
@@ -30,6 +31,9 @@ pub mod tables;
 #[cfg(any(test, feature = "testkit"))]
 pub mod testkit;
 pub mod vm;
+pub mod wire;
+#[cfg(test)]
+mod wire_tests;
 
 pub use analyze_open::*;
 pub use consistency::*;

@@ -6,6 +6,7 @@
 //! administrator's choice of another), the names given to titles and chapters, and, through
 //! `witty-disc-routes`, the disc sessions. Video goes out through the host's `transcode`.
 
+mod check;
 mod cli;
 mod disckey;
 mod engine_glue;
@@ -47,7 +48,11 @@ async fn main() -> std::process::ExitCode {
     if let Some(cmd) = args.first().filter(|a| cli::is_command(a)) {
         return cli::run(cmd, &args[1..]);
     }
-    let mut module = witty::Module::new().routes(routes::router()).event(events::LIBRARY_ITEM_REMOVED, item_removed).uninstall(uninstall);
+    let mut module = witty::Module::new()
+        .routes(routes::router())
+        .event(events::LIBRARY_ITEM_REMOVED, item_removed)
+        .uninstall(uninstall)
+        .check("disc", check::run_library_check);
     for name in sources::NAMES {
         module =
             module.source(name, move |cx, req| async move { sources::answer(&CxServer(&cx), &engine_glue::Real(&cx), name, &req).await });
