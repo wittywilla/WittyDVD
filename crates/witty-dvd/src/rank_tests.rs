@@ -1213,53 +1213,9 @@ fn featurettes_beside_a_film_are_not_episodes() {
 // bench_test.go
 // ----------------------------------------------------------------------------------------------
 
-/// 99 titles over `pgcs_per_title` program chains each (2970 chains at 30): every title but one
-/// chains its way through junk made of the film's cells, and every chain carries commands.
-fn stress_disc(pgcs_per_title: usize) -> FxDisc {
-    let mut rng = Rng::new(3);
-    let feature = cells_at(0, 60, 2.0 * MIN_, 500); // 2:00:00
-    const REAL: i64 = 42;
-    let mut pgcs: Vec<FxPgc> = Vec::new();
-    for t in 1..=99i64 {
-        if t == REAL {
-            pgcs.push(FxPgc { title: t, cells: feature.clone(), post: vec![jump_title_menu()], ..Default::default() });
-            continue;
-        }
-        let first = pgcs.len() as i64 + 1;
-        for k in 0..pgcs_per_title {
-            let cells: Vec<FxCell> = (0..40).map(|_| feature[rng.below(feature.len())].clone()).collect();
-            let mut p = FxPgc {
-                cells,
-                pre: vec![set_gprm((k % 16) as i64, k as i64)],
-                cell_cmds: vec![link_cn(1 + (k % 40) as i64)],
-                ..Default::default()
-            };
-            if k == 0 {
-                p.title = t;
-            }
-            p.next = pgcs.len() as i64 + 2;
-            if k == pgcs_per_title - 1 {
-                p.next = first; // round in a circle
-                p.post = vec![link_pgcn(first)];
-            }
-            if k % 7 == 3 {
-                p.cells[5].cmd = 1; // a cell command that jumps back
-            }
-            pgcs.push(p);
-        }
-    }
-    FxDisc {
-        titles: titles_for(1, 99),
-        first_play: Some(vec![jump_title_menu()]),
-        menus: vec![FxPgc { menu: 2, buttons: vec![jump_tt(REAL), jump_tt(1), jump_tt(99)], ..Default::default() }],
-        vts: vec![FxVts { title_sectors: 30000, audio: 2, subp: 4, pgcs, no_tmap: true, ..Default::default() }],
-        ..Default::default()
-    }
-}
-
 /// Opening the worst disc there is must stay quick and small on a small machine: 99 titles,
 /// thousands of program chains, every one a decoy but one, with commands that send a dry run round
-/// in circles. (Go also bounded the bytes allocated, which Rust has no counter for; the time guard
+/// in circles. (The bytes allocated are bounded by `tests/memory_budget.rs`, which counts them; the time guard
 /// stays.)
 #[test]
 fn stress_disc_is_bounded() {
