@@ -147,6 +147,9 @@ pub fn check_protection(o: &Opened, drive: bool) -> Result<(), RefusalError> {
     Ok(())
 }
 
+/// A cell found in a title laid out for playing: the title, the title of each cell, the cell.
+type Found = (Arc<TitleSummary>, Option<Arc<Vec<i64>>>, usize);
+
 /// What is playing as one stream.
 #[derive(Clone)]
 struct Playing {
@@ -249,6 +252,12 @@ pub fn open_session(fs: Box<dyn DiscFs>, drive: bool, prefs: Prefs) -> Result<Dv
 }
 
 impl DvdSession {
+    /// The navigator, for tests.
+    #[cfg(test)]
+    pub(crate) fn nav(&self) -> &Nav {
+        &self.nav
+    }
+
     /// The disc as the engine reads it.
     pub fn opened(&self) -> &Opened {
         &self.opened
@@ -663,7 +672,7 @@ impl DvdSession {
         }
         // A cell of the feature plays the feature: every title the disc chains into the film, on one
         // timeline.
-        let mut found: Option<(Arc<TitleSummary>, Option<Arc<Vec<i64>>>, usize)> = None;
+        let mut found: Option<Found> = None;
         if let Some(fp) = self.plan()
             && self.angle(fp.ts.number) == 1
             && let Some(i) = fp.find(ti.ttn, st.pgcn, st.cell_n)

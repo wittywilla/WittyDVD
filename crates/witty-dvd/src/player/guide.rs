@@ -424,8 +424,10 @@ pub(crate) fn build_guide(o: &Opened, plan: Option<&FeaturePlan>) -> Guide {
         }
         g.episodes.push(c);
     }
-    if r.play_all != 0 {
-        if let Some(c) = r.candidate(r.play_all) {
+    if r.play_all != 0
+        && let Some(c) = r.candidate(r.play_all)
+    {
+        {
             g.play_all = Some(Choice {
                 id: "playall".into(),
                 kind: "playAll".into(),

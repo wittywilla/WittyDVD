@@ -1359,8 +1359,13 @@ fn export_synthetic_discs() {
         eprintln!("set {ENV_SYNTH_OUT} to a folder to write the synthetic discs there");
         return;
     };
-    let out = std::path::PathBuf::from(out);
-    std::fs::create_dir_all(&out).unwrap();
+    export_discs(&std::path::PathBuf::from(out), None);
+}
+
+/// Writes the exported scenario discs (all, or those whose folder name is listed) to `out`, with
+/// `expected.json`, and says what it wrote.
+pub(crate) fn export_discs(out: &std::path::Path, only: Option<&[&str]>) -> Vec<SynthDisc> {
+    std::fs::create_dir_all(out).unwrap();
     let mut list: Vec<SynthDisc> = Vec::new();
     let verify = |sc: &Scenario, path: &std::path::Path| -> i64 {
         let o = Opened::open(path).unwrap_or_else(|e| panic!("{}: {e}", sc.name));
@@ -1371,6 +1376,9 @@ fn export_synthetic_discs() {
     };
     for sc in scenarios() {
         let Some(&(_, slug)) = EXPORTED.iter().find(|(n, _)| *n == sc.name) else { continue };
+        if only.is_some_and(|o| !o.iter().any(|x| slug.starts_with(x))) {
+            continue;
+        }
         let d = (sc.disc)();
         let dir = out.join(slug);
         let _ = std::fs::remove_dir_all(&dir);
@@ -1410,10 +1418,11 @@ fn export_synthetic_discs() {
             list.push(image);
         }
     }
-    assert!(list.len() >= EXPORTED.len(), "{} of {} scenarios were found by name", list.len(), EXPORTED.len());
+    assert!(only.is_some() || list.len() >= EXPORTED.len(), "{} of {} scenarios were found by name", list.len(), EXPORTED.len());
     let mut b = serde_json::to_string_pretty(&list).unwrap();
     b.push('\n');
     std::fs::write(out.join("expected.json"), b).unwrap();
+    list
 }
 
 // ----------------------------------------------------------------------------------------------
