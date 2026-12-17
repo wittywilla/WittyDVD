@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use witty_disc_fs::{DiscFs, Entry, Extent as IsoExtent, Place};
 use witty_disc_session::{
-    Action, CODE_MISSING, CODE_PROTECTED, MSG_DVD_PROTECTED, Prefs, Presentation, RefusalError, Session, Start, is_protected,
+    Action, CODE_MISSING, CODE_PROTECTED, MSG_DVD_PROTECTED, Prefs, Presentation, RefusalError, Session, Start, TitleView, is_protected,
 };
 
 use super::media::Placer;
@@ -89,6 +89,48 @@ fn manifest() {
     assert_eq!(info.main, 1);
     fn is_send<T: Send>(_: &T) {}
     is_send(&s);
+}
+
+/// BIM-207: the disc's locks are obeyed unless the viewer turned them off. A forbidden action changes
+/// nothing and the presentation says why; the locks are reported either way.
+#[test]
+fn disc_locks_are_obeyed_unless_turned_off() {
+    let title = |locks: &[&str]| Presentation {
+        kind: "title".into(),
+        title: Some(TitleView { locks: locks.iter().map(|s| s.to_string()).collect(), ..Default::default() }),
+        ..Default::default()
+    };
+    let act = |kind: &str, key: &str| Action { kind: kind.into(), key: key.into(), ..Default::default() };
+    let on = Prefs::default();
+    let off = Prefs { ignore_locks: true, ..Default::default() };
+    let p = title(&["skip", "audio", "subtitle", "angle"]);
+    assert_eq!(locked_by(&act("key", "next"), &p, &on), Some("skip"));
+    assert_eq!(locked_by(&act("key", "prev"), &p, &on), Some("skip"));
+    assert_eq!(locked_by(&act("chapter", ""), &p, &on), Some("skip"));
+    assert_eq!(locked_by(&act("audio", ""), &p, &on), Some("audio"));
+    assert_eq!(locked_by(&act("subtitle", ""), &p, &on), Some("subtitle"));
+    assert_eq!(locked_by(&act("angle", ""), &p, &on), Some("angle"));
+    assert_eq!(locked_by(&act("key", "menu"), &p, &on), None, "the menu key is never locked here");
+    assert_eq!(locked_by(&act("audio", ""), &p, &off), None, "the viewer turned the locks off");
+    assert_eq!(locked_by(&act("audio", ""), &title(&[]), &on), None, "nothing forbidden");
+    let mut jump = act("title", "");
+    jump.chapter = 3;
+    assert_eq!(locked_by(&jump, &title(&["chapter"]), &on), Some("chapter"));
+    let menu = Presentation { kind: "menu".into(), ..p.clone() };
+    assert_eq!(locked_by(&act("audio", ""), &menu, &on), None, "locks are a title's");
+
+    // Through a session: a locked audio change keeps the presentation and says why.
+    let d = crate::testkit::discs::simple_movie();
+    let t = d.write_folder().unwrap();
+    let mut s = open_session(witty_disc_fs::open_path(t.path()).unwrap(), false, Prefs::default()).unwrap();
+    let mut cur = s.start(&Start::Title { ttn: 1, chapter: 1 });
+    if let Some(tv) = cur.title.as_mut() {
+        tv.locks = vec!["audio".into()];
+    }
+    s.current = Some(cur.clone());
+    let after = s.do_action(act("audio", ""));
+    assert_eq!(after.serial, cur.serial, "nothing changed");
+    assert!(after.reason.contains("audio"), "{}", after.reason);
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -94,3 +94,10 @@ are gone: the player links the crate in-process (Decision 4), and the manifest i
 - Pass `Prefs` (languages, wide, angle, region, parental, country) from its settings.
 - Hand `Media.extents` to the host transcoder as they are: zero extents have offset -1.
 - Subtitles: serve `subs` windows of at most ten minutes and `subpic` keys (they may end in `.png`).
+
+## The disc's locks (WittyDisc rev 05bfb5a)
+
+The session enforces them (rust-discs' decision): unless `Prefs.ignore_locks`, an action a title's locks forbid
+changes nothing and the presentation's `reason` says which lock (`locked_by`): next/prev and chapter steps ->
+`skip`, a title jump to a chapter -> `chapter`, `audio`, `subtitle`, `angle`. Seeking and pausing are the player's
+own and are reported in `TitleView.locks` for it to obey. Test: `player::tests::disc_locks_are_obeyed_unless_turned_off` (BIM-207).
