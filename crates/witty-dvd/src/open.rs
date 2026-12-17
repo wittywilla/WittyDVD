@@ -391,7 +391,7 @@ pub type VobReader = Box<dyn Fn(Space) -> Result<Arc<dyn SectorReader>, DvdError
 /// one lock, and the readers are shared.
 pub struct Opened {
     /// The parsed index files.
-    pub disc: Disc,
+    pub disc: Arc<Disc>,
     /// Where the disc is read from.
     pub source: Arc<dyn Source>,
     /// The volume label, or the name of the folder or file.
@@ -405,9 +405,9 @@ pub struct Opened {
 
 impl Opened {
     /// Builds an `Opened` from parts (a disc made by hand, or a source made for a test).
-    pub fn new(disc: Disc, source: Arc<dyn Source>, label: &str, format: &str) -> Opened {
+    pub fn new(disc: impl Into<Arc<Disc>>, source: Arc<dyn Source>, label: &str, format: &str) -> Opened {
         Opened {
-            disc,
+            disc: disc.into(),
             source,
             label: label.to_string(),
             format: format.to_string(),
@@ -923,31 +923,6 @@ impl Disc {
     }
 }
 
-/// nextTitlePGC is the PGC a title continues with after pgcn: its next-PGC link, or else the next
-/// PGC the title's chapter table names (discs whose chapters span PGCs without linking them). 0 ends
-/// the title.
-pub fn next_title_pgc(v: Option<&VTS>, vts_ttn: i64, pgcn: i64) -> i64 {
-    let Some(v) = v else {
-        return 0;
-    };
-    if pgcn < 1 || pgcn > v.pgcs.len() as i64 {
-        return 0;
-    }
-    if let Some(p) = &v.pgcs[(pgcn - 1) as usize].pgc {
-        if p.next_pgcn != 0 {
-            return p.next_pgcn;
-        }
-    }
-    if vts_ttn >= 1 && vts_ttn <= v.ptt.len() as i64 {
-        for x in &v.ptt[(vts_ttn - 1) as usize] {
-            if x.pgcn > pgcn && x.pgcn <= v.pgcs.len() as i64 {
-                return x.pgcn;
-            }
-        }
-    }
-    0
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -995,24 +970,6 @@ mod tests {
         );
         assert!(slice_extents(&all, 0, 0).is_empty());
         assert!(slice_extents(&all, 500, 10).is_empty());
-    }
-
-    #[test]
-    fn next_title_pgc_follows_links_then_chapters() {
-        let mut v = VTS::default();
-        let linked = PGC { next_pgcn: 3, ..Default::default() };
-        v.pgcs = vec![
-            PGCEntry { pgc: Some(Arc::new(linked)), ..Default::default() },
-            PGCEntry { pgc: Some(Arc::new(PGC::default())), ..Default::default() },
-            PGCEntry { pgc: Some(Arc::new(PGC::default())), ..Default::default() },
-        ];
-        v.ptt = vec![vec![PTT { pgcn: 1, pgn: 1 }, PTT { pgcn: 2, pgn: 1 }]];
-        assert_eq!(next_title_pgc(Some(&v), 1, 1), 3);
-        assert_eq!(next_title_pgc(Some(&v), 1, 2), 0);
-        assert_eq!(next_title_pgc(Some(&v), 1, 0), 0);
-        assert_eq!(next_title_pgc(None, 1, 1), 0);
-        v.pgcs[0] = PGCEntry { pgc: Some(Arc::new(PGC::default())), ..Default::default() };
-        assert_eq!(next_title_pgc(Some(&v), 1, 1), 2);
     }
 
     #[test]
@@ -1118,12 +1075,15 @@ mod tests {
         let o = Opened::open(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
         let mut b = String::new();
         b.push_str(&serde_json::to_string(&o.disc.ifo_reports).unwrap());
-        let Some(v) = o.disc.vts.get(&1) else {
+        // The longest title stands for the film (the ranking is not ported yet).
+        let titles = o.disc.titles();
+        let Some(main) = titles.iter().max_by(|a, b| a.duration.total_cmp(&b.duration)) else {
             return b;
         };
-        let sp = Space { domain: Domain::Vts, vts: 1 };
+        let sp = Space { domain: Domain::Vts, vts: main.vts };
         let rd = o.reader(sp).unwrap();
-        for c in &v.pgcs[0].pgc.as_ref().unwrap().cells {
+        for tc in &main.cells {
+            let c = &tc.cell;
             let buf = rd.read_sectors(c.first_sector, 1).unwrap();
             assert_eq!(buf.len(), SECTOR, "{}: cell at {}", path.display(), c.first_sector);
             let nav = crate::navpack::scan_sectors(&buf, c.first_sector).navs;
@@ -1247,7 +1207,7 @@ mod tests {
         let buf = rd.read_sectors(19990, 4000).unwrap();
         assert_eq!(buf.len(), 4000 * SECTOR);
         let n = log.files()[0].reads();
-        assert!(n <= 10 + READ_RETRIES + BAD_RUN_LIMIT + 1, "{n} reads for one request across a dead zone");
+        assert!(n as i64 <= 10 + READ_RETRIES + BAD_RUN_LIMIT + 1, "{n} reads for one request across a dead zone");
         assert_eq!(o.read_stats().bad_sectors, 3990, "bad sectors counted");
     }
 
