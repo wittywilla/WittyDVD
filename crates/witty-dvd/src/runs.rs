@@ -177,7 +177,8 @@ pub fn title_runs(
             && !c.cell.stc_discontinuity
             && prev.vob_id == c.cell.vob_id
             && u64::from(prev.last_sector) + 1 == u64::from(c.cell.first_sector);
-        if join && end_pts > 0 && start > 0 && (start > end_pts.saturating_add(RUN_PTS_GAP) || start.saturating_add(RUN_PTS_GAP) < end_pts) {
+        if join && end_pts > 0 && start > 0 && (start > end_pts.saturating_add(RUN_PTS_GAP) || start.saturating_add(RUN_PTS_GAP) < end_pts)
+        {
             join = false; // the next picture isn't where this one ended
         }
         if join {
@@ -193,7 +194,14 @@ pub fn title_runs(
             ifo += c.cell.duration;
         } else {
             finish(&mut out, end_pts, ifo);
-            out.push(TitleRun { extents: ext, start_pts: start, lead: lead(&c.cell, start), first_cell: i as i64, cells: 1, ..Default::default() });
+            out.push(TitleRun {
+                extents: ext,
+                start_pts: start,
+                lead: lead(&c.cell, start),
+                first_cell: i as i64,
+                cells: 1,
+                ..Default::default()
+            });
             ifo = c.cell.duration;
         }
         prev = c.cell.clone();
@@ -273,10 +281,7 @@ mod tests {
                 ],
             ),
             ("a jump on the disc", vec![rc(cell(1, 0, 99, 10.0), 90000, 990000), rc(cell(1, 500, 599, 10.0), 990000, 1890000)]),
-            (
-                "times that don't carry on",
-                vec![rc(cell(1, 0, 99, 10.0), 90000, 990000), rc(cell(1, 100, 199, 10.0), 3000000, 3900000)],
-            ),
+            ("times that don't carry on", vec![rc(cell(1, 0, 99, 10.0), 90000, 990000), rc(cell(1, 100, 199, 10.0), 3000000, 3900000)]),
             (
                 "an interleaved cell",
                 vec![rc(cell(1, 0, 99, 10.0), 90000, 990000), rc(Cell { interleaved: true, ..cell(1, 100, 199, 10.0) }, 990000, 0)],

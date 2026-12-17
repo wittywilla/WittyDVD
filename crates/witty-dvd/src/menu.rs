@@ -374,7 +374,9 @@ pub fn scan_menu(rd: &dyn SectorReader, first: u32, last: u32, o: &MenuScanOptio
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::navpack::{BTN_SIZE, PCI_BTNIT, PCI_BTNMD, PCI_BTNNS, PCI_BTNSEPTM, PCI_FOACBTNN, PCI_HLIEPTM, PCI_HLISPTM, PCI_HLISS, PCI_MIN};
+    use crate::navpack::{
+        BTN_SIZE, PCI_BTNIT, PCI_BTNMD, PCI_BTNNS, PCI_BTNSEPTM, PCI_FOACBTNN, PCI_HLIEPTM, PCI_HLISPTM, PCI_HLISS, PCI_MIN,
+    };
     use crate::testkit::nav_sector;
 
     /// The sectors of a VOB held in a list (Go: `sectors`).
@@ -421,7 +423,11 @@ mod tests {
         let rd = Sectors(vec![nav_sector(&pci, &dsi)]);
         let pic = scan_menu(&rd, 0, 0, &MenuScanOptions::default()).unwrap();
         assert!(
-            pic.buttons.len() == 2 && pic.buttons_from_sec == 0.5 && pic.buttons_until_sec == 8.0 && pic.forced_action == 2 && pic.action_at_sec == 8.0,
+            pic.buttons.len() == 2
+                && pic.buttons_from_sec == 0.5
+                && pic.buttons_until_sec == 8.0
+                && pic.forced_action == 2
+                && pic.action_at_sec == 8.0,
             "timing: from {:.2} until {:.2} forced {} at {:.2} ({} buttons)",
             pic.buttons_from_sec,
             pic.buttons_until_sec,
@@ -435,7 +441,12 @@ mod tests {
         put32(&mut pci, PCI_BTNSEPTM, 0xffff_ffff);
         let rd = Sectors(vec![nav_sector(&pci, &dsi)]);
         let pic = scan_menu(&rd, 0, 0, &MenuScanOptions::default()).unwrap();
-        assert!(pic.buttons_until_sec == 0.0 && pic.forced_action == 0, "open-ended: until {:.2} forced {}", pic.buttons_until_sec, pic.forced_action);
+        assert!(
+            pic.buttons_until_sec == 0.0 && pic.forced_action == 0,
+            "open-ended: until {:.2} forced {}",
+            pic.buttons_until_sec,
+            pic.forced_action
+        );
     }
 
     #[test]
@@ -451,7 +462,11 @@ mod tests {
         pci[PCI_BTNIT + 10..PCI_BTNIT + 12].copy_from_slice(&[0x30, 2]); // a command, so the button is not inert
         pci[PCI_BTNIT + 18 * BTN_SIZE + 10..PCI_BTNIT + 18 * BTN_SIZE + 12].copy_from_slice(&[0x30, 2]);
         let p = crate::navpack::parse_pci(&pci).unwrap();
-        assert!(p.groups.len() == 2 && p.groups[0].mode == "normal" && p.groups[1].mode == "letterbox" && p.buttons.len() == 2, "groups {:?}", p.groups);
+        assert!(
+            p.groups.len() == 2 && p.groups[0].mode == "normal" && p.groups[1].mode == "letterbox" && p.buttons.len() == 2,
+            "groups {:?}",
+            p.groups
+        );
         let wide = VideoAttr { wide: true, ..Default::default() };
         let rd = Sectors(vec![nav_sector(&pci, &vec![0u8; 0x3fa])]);
         let pic = scan_menu(&rd, 0, 0, &MenuScanOptions { video: wide.clone(), wide: true, ..Default::default() }).unwrap();

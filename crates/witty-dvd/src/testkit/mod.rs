@@ -48,7 +48,10 @@ impl MemSource {
 
 impl Source for MemSource {
     fn read_ifo(&self, name: &str) -> Result<Vec<u8>, SourceError> {
-        self.files.get(&format!("VIDEO_TS/{name}")).cloned().ok_or_else(|| SourceError::new(format!("open VIDEO_TS/{name}: file does not exist")))
+        self.files
+            .get(&format!("VIDEO_TS/{name}"))
+            .cloned()
+            .ok_or_else(|| SourceError::new(format!("open VIDEO_TS/{name}: file does not exist")))
     }
 
     fn vob_extents(&self, _sp: Space) -> Result<Vec<FileExtent>, DvdError> {

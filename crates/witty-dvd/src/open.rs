@@ -568,7 +568,8 @@ pub fn open_source(src: Arc<dyn Source>, label: &str, format: &str) -> Result<Op
     count = count.min(MAX_TITLE_SETS);
     let mut d = Disc { vmg: Some(vmg), vts: Default::default(), ifo_reports: vec![rep], repairs: Vec::new() };
     for n in 1..=count {
-        let Ok((v, mut rep)) = read_ifo_pair(src.as_ref(), &format!("VTS_{n:02}_0"), &VTS_TABLES, |b| parse_vts_with(b, n, &mut bud)) else {
+        let Ok((v, mut rep)) = read_ifo_pair(src.as_ref(), &format!("VTS_{n:02}_0"), &VTS_TABLES, |b| parse_vts_with(b, n, &mut bud))
+        else {
             continue;
         };
         rep.vts = n;
@@ -644,7 +645,12 @@ fn read_ifo_pair<T: IfoFile>(
                 continue;
             };
             let from = if adopted.contains(name) { other } else { used };
-            rep.tables.push(TableReport { name: (*name).to_string(), state: t.state.to_string(), from: from.to_string(), note: t.note.clone() });
+            rep.tables.push(TableReport {
+                name: (*name).to_string(),
+                state: t.state.to_string(),
+                from: from.to_string(),
+                note: t.note.clone(),
+            });
         }
     };
     let none = HashSet::new();
@@ -959,10 +965,7 @@ mod tests {
 
     #[test]
     fn slice_extents_cuts_across_files() {
-        let all = vec![
-            FileExtent { file: "a".into(), offset: 0, length: 100 },
-            FileExtent { file: "b".into(), offset: 10, length: 50 },
-        ];
+        let all = vec![FileExtent { file: "a".into(), offset: 0, length: 100 }, FileExtent { file: "b".into(), offset: 10, length: 50 }];
         let got = slice_extents(&all, 90, 30);
         assert_eq!(
             got,
@@ -1011,6 +1014,55 @@ mod tests {
         let o = open_fs(files);
         let fixed: Vec<&crate::consistency::Repair> = o.disc.repairs.iter().filter(|r| r.fixed && r.table == TBL_PTT).collect();
         assert!(fixed.len() == 3 && fixed[0].from == TBL_PGCIT, "repairs {:?}", o.disc.repairs);
+        // The title read from the mended table (Go asked MainTitle; the ranking is not ported yet).
+        let m = o.disc.title(1).unwrap();
+        assert!(m.number == 1 && m.chapters.len() == 3 && m.chapters[1] == 40.0 * MIN && m.chapter_source == "chapterTable", "title {m:?}");
+        // The navigator plays from the mended table too.
+        let mut nav = crate::nav::Nav::new(o.disc.clone(), Default::default());
+        let st = nav.play_title(1, 2);
+        assert!(st.kind == crate::nav::StepKind::Title && st.cell_n == 11, "chapter 2 of the mended title: {st:?}");
+    }
+
+    /// Cells that give no play time: the time map says how long they are, and without it the chain's
+    /// play time is shared out by size (without the ranking's decision check).
+    #[test]
+    fn cell_times_estimated() {
+        for no_map in [false, true] {
+            let mut d = simple_movie();
+            d.vts[0].no_tmap = no_map;
+            d.vts[0].pgcs[0].programs = Some(vec![1, 11, 21]);
+            let mut files = d.files();
+            for name in [VTS_IFO, VTS_BUP] {
+                each_cell(files.get_mut(name).unwrap(), 1, |_, e| e[4..8].fill(0));
+            }
+            let o = open_fs(files);
+            let m = o.disc.title(1).unwrap();
+            assert!(m.number == 1 && m.estimated, "no map {no_map}: title {m:?}");
+            assert!(
+                (m.duration - 120.0 * MIN).abs() <= 5.0
+                    && m.chapters.len() == 3
+                    && (m.chapters[1] - 40.0 * MIN).abs() <= 5.0
+                    && (m.chapters[2] - 80.0 * MIN).abs() <= 5.0,
+                "no map {no_map}: {} long, chapters {:?}",
+                m.duration,
+                m.chapters
+            );
+        }
+    }
+
+    /// Titles of every seed disc flatten, and a run of the disc's own commands reaches the same
+    /// cells (the paths half of Go's scenario checks).
+    #[test]
+    fn titles_by_chapters_and_by_commands() {
+        let d = simple_movie();
+        let o = open_fs(d.files());
+        let ts = o.disc.titles();
+        assert_eq!(ts.len(), 3);
+        assert_eq!(ts[0].cells.len(), 30);
+        assert_eq!(ts[0].path, "chapters");
+        let p = crate::paths::played_title(&o.disc, 1, Default::default(), None, 30).unwrap();
+        assert_eq!(p.ts.path, "commands");
+        assert!(crate::paths::same_path(&p.ts, &ts[0]), "{} cells by commands", p.ts.cells.len());
     }
 
     /// The film's cells point at sectors that don't exist, in both copies; the cell address table
@@ -1063,7 +1115,12 @@ mod tests {
                 assert_eq!(o.disc.vts[&1].pgcs.len(), 6, "{name} cut at {cut}");
                 // And with no backup at all: whatever is left must not crash.
                 files.remove(&name.replace(".IFO", ".BUP"));
-                let _ = open_source(Arc::new(MemSource::new(files)), "cut", "folder");
+                if let Ok(o) = open_source(Arc::new(MemSource::new(files)), "cut", "folder") {
+                    let _ = o.disc.titles();
+                    let mut n = crate::nav::Nav::new(o.disc.clone(), Default::default());
+                    n.start();
+                    n.play_title(1, 1);
+                }
                 cut += 97;
             }
         }
@@ -1270,7 +1327,35 @@ mod tests {
             return;
         };
         let o = Opened::open(&p).unwrap();
-        assert!(!o.disc.vmg.as_ref().unwrap().titles.is_empty(), "no titles");
+        assert!(!o.disc.titles().is_empty(), "no titles");
+        let mut nav = crate::nav::Nav::new(o.disc.clone(), Default::default());
+        let mut st = nav.start();
+        for _ in 0..200 {
+            if st.kind == crate::nav::StepKind::Stop {
+                break;
+            }
+            if st.kind == crate::nav::StepKind::Menu {
+                let rd = o.reader(space_for(st.domain, st.vts)).unwrap();
+                let opt =
+                    MenuScanOptions { palette: st.palette, video: o.disc.vmg.as_ref().unwrap().menu_video.clone(), ..Default::default() };
+                if let Ok(pic) = crate::menu::scan_menu(rd.as_ref(), st.first_sector, st.last_sector, &opt) {
+                    if !pic.buttons.is_empty() {
+                        eprintln!(
+                            "menu {} pgc {}: {} buttons, highlights={}",
+                            st.domain_name,
+                            st.pgcn,
+                            pic.buttons.len(),
+                            pic.has_highlights
+                        );
+                        break;
+                    }
+                }
+            }
+            if st.still_sec > 1e9 {
+                break;
+            }
+            st = nav.cell_ended();
+        }
         o.close().unwrap();
     }
 
@@ -1324,8 +1409,85 @@ mod tests {
                         }
                     }
                     let _ = serde_json::to_string(&o.disc.ifo_reports).unwrap();
+                    for t in o.disc.titles() {
+                        assert!(t.cells.len() as i64 <= crate::paths::MAX_TITLE_CELLS && !t.duration.is_nan(), "title {}", t.number);
+                    }
+                    let mut n = crate::nav::Nav::new(o.disc.clone(), Default::default());
+                    n.start();
+                    n.cell_ended();
                 }
             }
+        }
+    }
+
+    /// FuzzNavPack's `navAt{...}.pack()` seed, and FuzzVOB's seeds (without the button reader, which
+    /// waits for the ranking's file).
+    #[test]
+    fn fuzz_nav_pack_and_vob_seeds() {
+        let pack = NavAt { sector: 5, end: 99, vob: 2, id: 3, buttons: vec![jump_tt(1), jump_title_menu()] }.pack();
+        let _ = crate::navpack::parse_pci(&pack);
+        let _ = crate::navpack::parse_dsi(&pack);
+        let _ = crate::navpack::pack_scrambled(&pack);
+        let sc = crate::navpack::scan_sectors(&pack, 7);
+        assert_eq!(sc.navs.len(), 1);
+        assert_eq!(sc.navs[0].pci.as_ref().unwrap().buttons.len(), 2);
+        let mut ps = crate::navpack::PackScanner::new();
+        for at in (0..pack.len()).step_by(3 * SECTOR) {
+            ps.feed(&pack[at..(at + 3 * SECTOR).min(pack.len())], (at / SECTOR) as u32);
+        }
+
+        let d = guarded_feature();
+        let (menus, _) = layout_menus(&d.menus);
+        let mut vob: Vec<u8> = Vec::new();
+        for n in navs_of(&menus, &ids_for(&menus, 0), 0) {
+            while vob.len() < n.sector as usize * SECTOR {
+                vob.extend(vec![0u8; SECTOR]);
+            }
+            vob.extend(n.pack());
+            vob.extend(vec![0u8; 3 * SECTOR]);
+        }
+        struct Bytes(Vec<u8>);
+        impl SectorReader for Bytes {
+            fn read_sectors(&self, first: u32, count: i64) -> Result<Vec<u8>, DvdError> {
+                let a = i64::from(first) * SECTOR as i64;
+                if a >= self.0.len() as i64 || count <= 0 {
+                    return Ok(Vec::new());
+                }
+                Ok(self.0[a as usize..(a + count * SECTOR as i64).min(self.0.len() as i64) as usize].to_vec())
+            }
+        }
+        let inputs: Vec<(Vec<u8>, u32, u32)> = vec![(vob, 0, 3), (vec![0u8; 4 * SECTOR], 1, 900), (b"0".to_vec(), 84, 2)];
+        for (b, first, last) in inputs {
+            let rd = Arc::new(Bytes(b.clone()));
+            if let Ok(pic) =
+                crate::menu::scan_menu(rd.as_ref(), first, last, &MenuScanOptions { max_hops: 64, read_ahead: 16, ..Default::default() })
+            {
+                let _ = pic.with_default(1);
+            }
+            for vobus in [&[][..], &[2, 9, 40][..]] {
+                if let Some(next) = crate::interleave::resync_vobu(rd.as_ref(), vobus, first, last) {
+                    assert!(next > first && next <= last, "resync from {first} to {next}, cell ends at {last}");
+                }
+            }
+            let r2 = rd.clone();
+            let o = Opened::new(
+                Disc { vmg: Some(Default::default()), ..Default::default() },
+                Arc::new(MemSource::new(MemFiles::new())),
+                "",
+                "",
+            )
+            .with_vob_reader(move |_| Ok(r2.clone()));
+            let c = Cell { first_sector: first, last_sector: last, interleaved: true, vob_id: 1, cell_id: 1, ..Default::default() };
+            let sp = Space { domain: Domain::Vts, vts: 1 };
+            if let Ok(rs) = o.cell_ranges(sp, &c) {
+                if last >= first {
+                    for r in rs {
+                        assert!(r.last >= r.first && r.first >= first && r.last <= last, "range {r:?} outside cell {first}..{last}");
+                    }
+                }
+            }
+            let _ = crate::runs::nav_ptm(rd.as_ref(), first);
+            let _ = crate::runs::scan_lead(&b, first);
         }
     }
 

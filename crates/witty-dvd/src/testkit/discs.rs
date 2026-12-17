@@ -55,7 +55,11 @@ pub fn decoy99() -> FxDisc {
         };
         pgcs.push(FxPgc { title: t, cells, ..Default::default() });
     }
-    FxDisc { titles: titles_for(1, 99), vts: vec![FxVts { title_sectors: 30000, audio: 1, pgcs, ..Default::default() }], ..Default::default() }
+    FxDisc {
+        titles: titles_for(1, 99),
+        vts: vec![FxVts { title_sectors: 30000, audio: 1, pgcs, ..Default::default() }],
+        ..Default::default()
+    }
 }
 
 /// A TV disc: four episodes, a play-all title that chains them, and a trailer.
@@ -121,7 +125,12 @@ pub fn multi_angle() -> FxDisc {
     cells.extend(f[11..].iter().cloned());
     FxDisc {
         titles: titles_for(1, 1),
-        vts: vec![FxVts { title_sectors: 30000, audio: 2, pgcs: vec![FxPgc { title: 1, cells, programs: Some(vec![1, 5, 9, 12]), ..Default::default() }], ..Default::default() }],
+        vts: vec![FxVts {
+            title_sectors: 30000,
+            audio: 2,
+            pgcs: vec![FxPgc { title: 1, cells, programs: Some(vec![1, 5, 9, 12]), ..Default::default() }],
+            ..Default::default()
+        }],
         ..Default::default()
     }
 }
