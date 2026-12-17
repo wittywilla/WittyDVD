@@ -3,6 +3,21 @@
 What changed in WittyDVD, newest first. What changed before it had a repository of its own is in the
 [WittyMediaServer changelog](https://github.com/wittywilla/WittyMediaServer/blob/master/CHANGELOG.md).
 
+## 0.10.0
+
+### What's new
+
+- **Rust, on module API 7, for WittyMediaServer 0.10.** Every part is Rust now, with every feature it had: the
+  engine (`witty-dvd`) and the module (`wittydvd`). The module owns what the server used to do for DVDs: the disc
+  sessions (through WittyDisc's `witty-disc-routes`), the region, parental and language settings, and the analysis
+  cache.
+- **One engine for the server and the player.** WittyMediaPlayer links `witty-dvd` in-process; the separate player
+  program is gone.
+- **The disc's own locks are obeyed** by the session unless the viewer turns them off.
+- **Small and idle.** About 2 MB when idle, no CPU, and stopped when nobody needs it. The worst test disc is opened
+  and ranked within a counted memory budget.
+- Scrambled discs are still refused, and nothing is ever decrypted: the server checks every pack a stream reads.
+
 ## wittydvdplayer 0.5.0
 
 - The player module declares module API 6 and says it is stable, so WittyMediaPlayer on WittyModule 0.6.0 uses it. Built on wittydvd 0.6.0, WittyModule 0.6.0 and WittyDisc 0.4.0. Its `minServer` and `maxServer` are still the versions of WittyMediaPlayer it fits (0.1.0 to 0.1.x). Encrypted discs are refused as before.

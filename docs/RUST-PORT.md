@@ -25,3 +25,173 @@ test is a binary of its own (`[[test]] memory_budget`), so no other test's alloc
 | The DVD session enforces the disc's locks unless `Prefs.ignore_locks` (seeking and pausing are reported for the player). | 0.9's server did it in its session layer; one place covers every app and the in-process player. |
 | One crate for the engine and the player session (`witty-dvd`, `witty_dvd::player`); no helper program. | WittyMediaPlayer links it in-process (Decision 4 of the discs plan); the module mounts the same session through WittyDisc's `witty-disc-routes`. |
 | The engine reads discs only through `witty_disc_fs::DiscFs`. | The same engine runs on a local path (player, CLI) and on the host's item files (module). |
+
+## Where each part went
+
+| Go | Rust | Notes |
+|---|---|---|
+| `ifo.go`, `tables.go`, `vm.go`, `consistency.go` | `witty-dvd`: `ifo`, `tables`, `vm`, `consistency` | [core](port-notes/core.md) |
+| `navpack.go`, `spu.go` | `witty-dvd`: `navpack`, `spu` | [leaf](port-notes/leaf.md) |
+| `nav.go` | `witty-dvd`: `nav` | [nav](port-notes/nav.md) |
+| `open.go`, `interleave.go`, `runs.go`, `subtitles.go`, `menu.go`, `paths.go`, the test generators | `witty-dvd`: `open`, `interleave`, `runs`, `subtitles`, `menu`, `paths`, `testkit` (feature `testkit`) | [disc](port-notes/disc.md) |
+| `heuristics.go`, `reach.go`, `episodes.go`, `analyze_open.go` | `witty-dvd`: `heuristics`, `reach`, `episodes`, `analyze_open` | [rank](port-notes/rank.md) |
+| `wittydvdplayer/` (and the server's `internal/dvdsession`) | `witty-dvd`: `player` (WittyDisc's `Session`), mounted by the module through `witty-disc-routes` | [player](port-notes/player.md) |
+| `api/`, `commands/`, `sdui.go`, `module.json`, `integration.json`, `sdui.json` (and the server's `internal/disckey`, `api_dvd.go`, `api_disc.go`, `api_discrank.go`) | `wittydvd`: routes, page sections, store, settings; `witty.json`, `api.json`, `settings.json`, `screens.json` | [module](port-notes/module.md) |
+| `wire/`, `diagnose/`, `cli/`, `cmd/` | `witty-dvd`: `wire`, `diagnose`; `wittydvd`: the disc check and the command-line tool | [tools](port-notes/tools.md) |
+
+## Go tests and their Rust tests
+
+Every Go test, fuzz target and benchmark, and the Rust test with the same inputs. Fuzz targets run their seeds as
+ordinary tests (Rust has no fuzzing engine here); benchmarks are one `#[ignore]` test.
+
+| Go test | Rust test |
+|---|---|
+| `api/api_test.go`: `TestPageWithItsNames` | `crates/wittydvd/src/tests.rs`: `page_with_its_names` |
+| `api/api_test.go`: `TestAnalysisAndChoice` | `crates/wittydvd/src/tests.rs`: `analysis_and_choice` |
+| `api/api_test.go`: `TestSources` | `crates/wittydvd/src/tests.rs`: `sources` |
+| `api/api_test.go`: `TestCommands` | `crates/wittydvd/src/tests.rs`: `commands` |
+| `api/api_test.go`: `TestDual` | `crates/wittydvd/src/tests.rs`: `data_goes_with_the_module_only_when_not_kept` |
+| `api/api_test.go`: `TestLabelsClean` | `crates/wittydvd/src/tests.rs`: `labels_clean` |
+| `bench_test.go`: `TestStressDiscIsBounded` | `crates/witty-dvd/src/rank_tests.rs`: `stress_disc_is_bounded` |
+| `bench_test.go`: `TestDryRunsAreBounded` | `crates/witty-dvd/src/rank_tests.rs`: `dry_runs_are_bounded` |
+| `bench_test.go`: `BenchmarkOpenStressDisc` | `crates/witty-dvd/src/rank_tests.rs`: `bench_analyze` (`#[ignore]`) |
+| `bench_test.go`: `BenchmarkAnalyzeStressDisc` | `crates/witty-dvd/src/rank_tests.rs`: `bench_analyze` (`#[ignore]`) |
+| `bench_test.go`: `BenchmarkAnalyzeMovie` | `crates/witty-dvd/src/rank_tests.rs`: `bench_analyze` (`#[ignore]`) |
+| `bench_test.go`: `BenchmarkAnalyzeDecoy99` | `crates/witty-dvd/src/rank_tests.rs`: `bench_analyze` (`#[ignore]`) |
+| `dvd_test.go`: `TestDecode` | `crates/witty-dvd/src/vm.rs`: `decode` |
+| `dvd_test.go`: `TestRun` | `crates/witty-dvd/src/vm.rs`: `run` |
+| `dvd_test.go`: `TestSPUDecode` | `crates/witty-dvd/src/spu.rs`: `spu_decode` |
+| `dvd_test.go`: `TestPCIButtonLayout` | `crates/witty-dvd/src/navpack.rs`: `pci_button_layout` |
+| `dvd_test.go`: `TestRealDisc` | `crates/witty-dvd/src/open.rs`: `real_disc` |
+| `dvd_test.go`: `BenchmarkRun` | `crates/witty-dvd/src/vm.rs`: `run` |
+| `export_synth_test.go`: `TestExportSyntheticDiscs` | `crates/witty-dvd/src/rank_tests.rs`: `export_synthetic_discs` |
+| `fuzz_entry_test.go`: `FuzzParseVMG` | `crates/witty-dvd/src/ifo.rs`: `parse_vmg` |
+| `fuzz_entry_test.go`: `FuzzParseVTS` | `crates/witty-dvd/src/ifo.rs`: `parse_vts` |
+| `fuzz_entry_test.go`: `FuzzOpenDisc` | `crates/witty-dvd/src/open.rs`: `fuzz_open_disc` |
+| `fuzz_entry_test.go`: `FuzzNavPack` | `crates/witty-dvd/src/navpack.rs`: `fuzz_nav_pack` |
+| `fuzz_entry_test.go`: `FuzzVOB` | `crates/witty-dvd/src/open.rs`: `fuzz_nav_pack_and_vob_seeds` (seeds) |
+| `fuzz_entry_test.go`: `FuzzSPU` | `crates/witty-dvd/src/spu.rs`: `fuzz_spu` |
+| `fuzz_entry_test.go`: `FuzzVM` | `crates/witty-dvd/src/rank_tests.rs`: `fuzz_vm_reach_and_falls_through` (seeds) |
+| `fuzz_entry_test.go`: `TestScratchedIndexFiles` | `crates/witty-dvd/src/open.rs`: `scratched_index_files` |
+| `fuzz_test.go`: `FuzzParsers` | `crates/witty-dvd/src/navpack.rs`: `fuzz_parsers` |
+| `fuzz_test.go`: `FuzzNav` | `crates/witty-dvd/src/nav_tests.rs`: `fuzz_nav` |
+| `heuristics_test.go`: `TestDecoyWarning` | `crates/witty-dvd/src/rank_tests.rs`: `decoy_warning` |
+| `heuristics_test.go`: `TestMenuPlayButton` | `crates/witty-dvd/src/rank_tests.rs`: `menu_play_button` |
+| `heuristics_test.go`: `TestCorruptIFOGoodBUP` | `crates/witty-dvd/src/rank_tests.rs`: `corrupt_ifo_good_bup` |
+| `heuristics_test.go`: `TestLoopingChainAndBadChapters` | `crates/witty-dvd/src/rank_tests.rs`: `looping_chain_and_bad_chapters` |
+| `heuristics_test.go`: `TestFlagJSON` | `crates/witty-dvd/src/rank_tests.rs`: `flag_json` |
+| `heuristics_test.go`: `TestRankEmpty` | `crates/witty-dvd/src/rank_tests.rs`: `rank_empty` |
+| `heuristics_test.go`: `FuzzRankTitles` | `crates/witty-dvd/src/heuristics.rs`: `rank_titles` |
+| `ifo_test.go`: `TestParseParentalAndSizes` | `crates/witty-dvd/src/ifo.rs`: `parse_parental_and_sizes` |
+| `ifo_test.go`: `TestOpenFallsBackToBUP` | `crates/witty-dvd/src/open.rs`: `open_falls_back_to_bup` |
+| `ifo_test.go`: `TestMainTitleSkipsDecoys` | `crates/witty-dvd/src/rank_tests.rs`: `main_title_skips_decoys` |
+| `ifo_test.go`: `TestTimeFieldIsBounded` | `crates/witty-dvd/src/ifo.rs`: `time_field_is_bounded` |
+| `integration_test.go`: `TestIntegrationFile` | dropped: `integration.json` is gone; `witty check --strict` and `crates/wittydvd/src/tests.rs`: `commands` cover it |
+| `nav_test.go`: `TestRandomPGC` | `crates/witty-dvd/src/nav_tests.rs`: `random_pgc` |
+| `nav_test.go`: `TestRandomPGCStill` | `crates/witty-dvd/src/nav_tests.rs`: `random_pgc_still` |
+| `nav_test.go`: `TestParentalBlock` | `crates/witty-dvd/src/nav_tests.rs`: `parental_block` |
+| `nav_test.go`: `TestMenuLanguageFallback` | `crates/witty-dvd/src/nav_tests.rs`: `menu_language_fallback` |
+| `nav_test.go`: `TestJunkCells` | `crates/witty-dvd/src/nav_tests.rs`: `junk_cells` |
+| `nav_test.go`: `TestChapterTableNamesMissingPGC` | `crates/witty-dvd/src/nav_tests.rs`: `chapter_table_names_missing_pgc` |
+| `nav_test.go`: `TestNavTimer` | `crates/witty-dvd/src/nav_tests.rs`: `nav_timer` |
+| `nav_test.go`: `TestCallSSResumeCell` | `crates/witty-dvd/src/nav_tests.rs`: `call_ss_resume_cell` |
+| `nav_test.go`: `TestLinkNextPGAtLastProgram` | `crates/witty-dvd/src/nav_tests.rs`: `link_next_pg_at_last_program` |
+| `nav_test.go`: `TestRegionRegister` | `crates/witty-dvd/src/nav_tests.rs`: `region_register` |
+| `navpack_test.go`: `TestNavPackFields` | `crates/witty-dvd/src/navpack.rs`: `nav_pack_fields` |
+| `navpack_test.go`: `TestHighlightTiming` | `crates/witty-dvd/src/menu.rs`: `highlight_timing` |
+| `navpack_test.go`: `TestButtonGroups` | `crates/witty-dvd/src/menu.rs`: `button_groups` |
+| `nonetwork_test.go`: `TestEngineHasNoNetworkCode` | `crates/witty-dvd/src/wire_tests.rs`: `engine_has_no_network_code` |
+| `retail_test.go`: `TestShortAnimationsAreNotDecoys` | `crates/witty-dvd/src/rank_tests.rs`: `short_animations_are_not_decoys` |
+| `retail_test.go`: `TestFeaturettesBesideAFilmAreNotEpisodes` | `crates/witty-dvd/src/rank_tests.rs`: `featurettes_beside_a_film_are_not_episodes` |
+| `robust_test.go`: `TestTableByTableFallback` | `crates/witty-dvd/src/open.rs`: `table_by_table_fallback` |
+| `robust_test.go`: `TestChapterTableRebuilt` | `crates/witty-dvd/src/open.rs`: `chapter_table_rebuilt` |
+| `robust_test.go`: `TestCellsMendedFromAddressTable` | `crates/witty-dvd/src/open.rs`: `cells_mended_from_address_table` |
+| `robust_test.go`: `TestCellTimesEstimated` | `crates/witty-dvd/src/open.rs`: `cell_times_estimated` |
+| `robust_test.go`: `TestVOBSizeFromAddressTable` | `crates/witty-dvd/src/open.rs`: `vob_size_from_address_table` |
+| `robust_test.go`: `TestTruncatedIndexFiles` | `crates/witty-dvd/src/open.rs`: `truncated_index_files` |
+| `robust_test.go`: `TestSameFromFolderAndImages` | `crates/witty-dvd/src/open.rs`: `same_from_folder_and_images` |
+| `robust_test.go`: `TestImageOverFourGigabytes` | `crates/witty-dvd/src/open.rs`: `image_over_four_gigabytes` |
+| `robust_test.go`: `TestBadSectorsArePadded` | `crates/witty-dvd/src/open.rs`: `bad_sectors_are_padded` |
+| `robust_test.go`: `TestDeadZoneIsBounded` | `crates/witty-dvd/src/open.rs`: `dead_zone_is_bounded` |
+| `robust_test.go`: `TestUnreadableMenuSaysNothing` | `crates/witty-dvd/src/open.rs`: `unreadable_menu_still_opens` |
+| `runs_test.go`: `TestTitleRunsJoinCellsOfOneRecording` | `crates/witty-dvd/src/runs.rs`: `title_runs_join_cells_of_one_recording` |
+| `runs_test.go`: `TestTitleRunsKeepRealJoinsApart` | `crates/witty-dvd/src/runs.rs`: `title_runs_keep_real_joins_apart` |
+| `runs_test.go`: `TestTitleRunsLengthComesFromTimestamps` | `crates/witty-dvd/src/runs.rs`: `title_runs_length_comes_from_timestamps` |
+| `runs_test.go`: `TestScanLead` | `crates/witty-dvd/src/runs.rs`: `scan_lead` |
+| `scenarios_test.go`: `TestScenarios` | `crates/witty-dvd/src/rank_tests.rs`: `scenarios_all` |
+| `scenarios_test.go`: `TestRankingInvariants` | `crates/witty-dvd/src/rank_tests.rs`: `ranking_invariants` |
+| `sdui_test.go`: `TestSDUIFileIsCurrent` | `crates/wittydvd/src/tests.rs`: `the_screens_match_the_manifest` |
+| `sdui_test.go`: `TestSDUIMatchesTheManifest` | `crates/wittydvd/src/tests.rs`: `the_manifest_matches_the_program` |
+| `spu_test.go`: `TestSPUFrames` | `crates/witty-dvd/src/spu.rs`: `spu_frames` |
+| `spu_test.go`: `TestSPUColCon` | `crates/witty-dvd/src/spu.rs`: `spu_col_con` |
+| `spu_test.go`: `TestSPUBadSequences` | `crates/witty-dvd/src/spu.rs`: `spu_bad_sequences` |
+| `vm_test.go`: `TestVMArithmetic` | `crates/witty-dvd/src/vm.rs`: `vm_arithmetic` |
+| `vm_test.go`: `TestVMSwap` | `crates/witty-dvd/src/vm.rs`: `vm_swap` |
+| `vm_test.go`: `TestVMCombinedCommands` | `crates/witty-dvd/src/vm.rs`: `vm_combined_commands` |
+| `vm_test.go`: `TestVMSystemCommands` | `crates/witty-dvd/src/vm.rs`: `vm_system_commands` |
+| `vm_test.go`: `TestVMSpecialCommands` | `crates/witty-dvd/src/vm.rs`: `vm_special_commands` |
+| `vm_test.go`: `TestVMReservedBits` | `crates/witty-dvd/src/vm.rs`: `vm_reserved_bits` |
+| `vm_test.go`: `TestVideoModeRegister` | `crates/witty-dvd/src/vm.rs`: `video_mode_register` |
+| `wire/wire_test.go`: `TestDiscRoundTrip` | `crates/witty-dvd/src/wire_tests.rs`: `disc_round_trip` |
+| `wire/wire_test.go`: `TestStepRoundTrip` | `crates/witty-dvd/src/wire_tests.rs`: `step_round_trip` |
+| `wire/wire_test.go`: `TestMenuRoundTrip` | `crates/witty-dvd/src/wire_tests.rs`: `menu_round_trip` |
+| `wire/wire_test.go`: `TestMenuLies` | `crates/witty-dvd/src/wire_tests.rs`: `menu_lies` |
+| `wire/wire_test.go`: `TestSubsRoundTripAndLies` | `crates/witty-dvd/src/wire_tests.rs`: `subs_round_trip_and_lies` |
+| `wire/wire_test.go`: `TestDecodeLimits` | `crates/witty-dvd/src/wire_tests.rs`: `decode_limits` |
+| `wire/wire_test.go`: `TestHelperNeedsADisc` | `crates/witty-dvd/src/wire_tests.rs`: `an_engine_call_needs_a_disc` |
+| `wire/wire_test.go`: `TestAnalyzeCall` | `crates/wittydvd/src/tests.rs`: `a_real_disc_is_a_page_a_ranking_and_a_guide` |
+| `wire/wire_test.go`: `FuzzDecode` | `crates/witty-dvd/src/vm.rs`: `decode` |
+| `wittydvdplayer/session_test.go`: `TestUOPLocks` | `crates/witty-dvd/src/player/session.rs`: `uop_locks` |
+| `wittydvdplayer/session_test.go`: `TestManifest` | `crates/witty-dvd/src/player/tests.rs`: `manifest` |
+| `wittydvdplayer/synth_test.go`: `TestMain` | `crates/wittydvd/src/sections.rs`: `main` |
+| `wittydvdplayer/synth_test.go`: `TestGuideAndFeatureOfEverySyntheticDisc` | `crates/witty-dvd/src/player/tests.rs`: `guide_and_feature_of_every_synthetic_disc` |
+| `wittydvdplayer/synth_test.go`: `TestChainedFeaturePlaysAsOneFilm` | `crates/witty-dvd/src/player/tests.rs`: `chained_feature_plays_as_one_film` |
+| `wittydvdplayer/synth_test.go`: `TestLinkedFeaturePlaysWhole` | `crates/witty-dvd/src/player/tests.rs`: `linked_feature_plays_whole` |
+| `wittydvdplayer/synth_test.go`: `TestEpisodesOfAPlayAllTitle` | `crates/witty-dvd/src/player/tests.rs`: `episodes_of_a_play_all_title` |
+| `wittydvdplayer/synth_test.go`: `TestCutIsAVersion` | `crates/witty-dvd/src/player/tests.rs`: `cut_is_a_version` |
+| `wittydvdplayer/synth_test.go`: `TestHostAnswersGuideAndChoose` | `crates/witty-dvd/src/player/tests.rs`: `host_answers_guide_and_choose` |
+
+
+New in Rust, with no Go test before them, among others: `player::tests::disc_locks_are_obeyed_unless_turned_off`,
+`subpicture_variant_follows_the_screen`, `angle_switching_during_playback`, `remote_keys_move_and_press`,
+`overlays_and_highlight_pictures`, `scrambled_disc_is_refused`; the disc check's
+`diagnose::tests::*` (it had no Go test); the command-line tool's `cli::tests::*`; and
+`tests/memory_budget.rs`.
+
+## What differs from Go, and why
+
+- **No helper programs.** The module is one program the host starts and stops (`run: on-demand`); WittyMediaPlayer
+  links the engine. The helper protocol's call names and gob encoding are gone; the shapes are JSON (`witty_dvd::wire`)
+  with Go's size limits.
+- **Random numbers.** Tests whose expectations rested on Go's exact `math/rand` draws check the property instead.
+- **Names.** Two decoy warnings named copy-protection products; they now describe the pattern instead.
+- **Formats.** Go's nil slices were `null` in JSON; Rust writes `[]`. Whole floats write as `3.0`, the same number.
+- **`dvdStart`, insert animation, drive sounds and forced subtitles** are the apps' viewing preferences (WittyDisc's
+  plan, Decision 8), not this module's settings.
+- **Fallback to an older ranking rule (BIM-201)** is gone: there are no older WittyDVD versions to fall back from.
+- The rest of the small differences are listed in each part's notes.
+
+## Gaps left for others
+
+- **A host check can't name a disc** (`runCheck` has no body). The library-wide check (`extends.checks` `disc`) checks
+  up to 20 DVDs without pressing buttons; an administrator's **Check this disc** is the module's own route
+  `POST /discs/{item}/check`.
+- **`declares.logTopics`** carries ids only; the topics' labels are in `docs/description.md`.
+- **`api.json` has no per-route time or body limit**; body limits are enforced in the handlers.
+
+## Windows handoff
+
+Nothing here is Windows-specific: no `unsafe`, no platform APIs, files read through `witty-disc-fs`. What to check on
+the Windows PC (`ssh windows-pc`, repositories in `D:\WittyDev\Github`):
+
+1. Clone `wittywilla/WittyDVD`, branch `rust-0.10`, into `D:\WittyDev\Github\WittyDVD`; Rust 1.95 (MSVC); the `witty` tool:
+   `cargo install --locked --git https://github.com/wittywilla/WittyModule --branch sdk/witty-0.10 witty-cli`.
+2. Set `CARGO_TARGET_DIR` to a folder on D:, and `TMP` to a folder on an NTFS volume: the synthetic discs are
+   sparse files, and NTFS only keeps them small when the file is marked sparse, so a test run may write a few GB.
+   Watch the space the first time.
+3. Run `cargo test --all-features`, `witty check --strict` and `witty test`. CI runs the same on `windows-latest`.
+4. Things to look at by hand: a disc image path with a drive letter and backslashes (`wittydvd info D:\discs\x.iso`);
+   a `VIDEO_TS` folder on a network drive (the engine reads it like any folder; the host's `files.read` decides if it
+   may); `wittydvd render` writing into a folder with spaces.
+5. The real-disc tests (`real_disc`, `real_disc_subtitles`) need `WMS_TEST_ISO` pointing at the tester's own image;
+   never commit or publish it.
