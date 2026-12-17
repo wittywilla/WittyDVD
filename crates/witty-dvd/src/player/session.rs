@@ -101,6 +101,25 @@ pub fn uop_locks(m: u32) -> Vec<String> {
     out
 }
 
+/// The disc's lock that forbids an action now, if any. A title's program chain names what the disc
+/// forbids (`uop_locks`); a session obeys it unless the viewer turned the disc's locks off. Seeking and
+/// pausing are the player's own: they are reported in `TitleView.locks` for it to obey.
+pub fn locked_by(a: &Action, cur: &Presentation, prefs: &Prefs) -> Option<&'static str> {
+    if prefs.ignore_locks || cur.kind != "title" {
+        return None;
+    }
+    let locks = &cur.title.as_ref()?.locks;
+    let lock = match (a.kind.as_str(), a.key.as_str()) {
+        ("chapter", _) | ("key", "next" | "prev") => "skip",
+        ("title", _) if a.chapter > 1 => "chapter",
+        ("audio", _) => "audio",
+        ("subtitle", _) => "subtitle",
+        ("angle", _) => "angle",
+        _ => return None,
+    };
+    locks.iter().any(|l| l == lock).then_some(lock)
+}
+
 /// Samples the menus and the feature for CSS. Scrambled packs say so outright. On a drive, the film
 /// failing to read does too: drives refuse protected sectors to a player that hasn't unlocked them,
 /// and this one never does.
@@ -181,7 +200,7 @@ pub struct DvdSession {
     drive: bool,
     placer: Placer,
     last_tick: Instant,
-    current: Option<Presentation>,
+    pub(crate) current: Option<Presentation>,
     menus: HashMap<i64, Art>,
     titles: HashMap<i64, Option<Arc<TitleSummary>>>,
     playing: Option<Playing>,
@@ -1242,6 +1261,11 @@ impl Session for DvdSession {
             return self.show(st);
         }
         let cur = self.current_or_stop();
+        if let Some(lock) = locked_by(&a, &cur, &self.prefs) {
+            let mut p = cur;
+            p.reason = format!("The disc doesn't allow that here ({lock}).");
+            return p;
+        }
         match a.kind.as_str() {
             "tick" => cur,
             "press" => self.press(a.button),
