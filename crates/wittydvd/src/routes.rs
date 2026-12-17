@@ -88,35 +88,23 @@ pub fn analysis(info: &DiscInfo, choice: Option<&Choice>, who: Who) -> Analysis 
     }
 }
 
-/// Makes a chosen title the page's film: the title that was the film joins the others.
-pub fn with_choice(page: &mut Page, choice: Option<&Choice>) {
-    let Some(c) = choice else { return };
-    if page.main.as_ref().is_some_and(|m| m.ttn == c.ttn) {
-        return;
-    }
-    if let Some(i) = page.extras.iter().position(|t| t.ttn == c.ttn) {
-        let chosen = page.extras.remove(i);
-        if let Some(old) = page.main.replace(chosen) {
-            page.extras.insert(0, old);
-        }
-    }
-}
-
 /// GET /discs/{item}: the disc's page: the film first, with its chapters, then bonus features, then shortcuts
 /// into the disc's menus, with why the film is the film.
 pub async fn do_page<S: Server, E: Engine>(s: &S, e: &E, id: &str) -> Result<Json<Value>, Problem> {
     who(s)?;
     let item = disc(s, id).await?;
-    let info = e.disc(&item, Want { page: true }).await?;
+    let choice = store::choice(s, id).await?;
+    let info = e.disc(&item, Want { page: true, choice: choice.as_ref().map(|c| c.ttn) }).await?;
     if info.scrambled {
         return Err(
             Problem::new(403, "WD0403", "This disc is encrypted", "encrypted discs aren't supported").fix("Nothing was changed or copied.")
         );
     }
     let mut page = info.page.clone().ok_or_else(|| Problem::new(500, "WD0500", "The disc has no page", "the engine gave none"))?;
-    let choice = store::choice(s, id).await?;
     store::labels(s, id).await?.apply(&mut page);
-    with_choice(&mut page, choice.as_ref());
+    if let Some(c) = &choice {
+        page.choose_main(&[], c.ttn);
+    }
     let mut out = json!({"main": page.main, "extras": page.extras, "menus": page.menus, "rank": null});
     if page.hidden >= 0 {
         out["hidden"] = json!(page.hidden);

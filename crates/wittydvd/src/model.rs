@@ -168,6 +168,21 @@ pub struct Rank {
     /// How many titles are decoys.
     #[serde(default)]
     pub decoys: i64,
+    /// How many titles are not listed at all.
+    #[serde(default)]
+    pub hidden: i64,
+    /// Where the disc's tables disagreed, and what was mended (the first few).
+    #[serde(default)]
+    pub repairs: Vec<String>,
+    /// How many such places there were in all.
+    #[serde(default)]
+    pub repair_count: i64,
+    /// How many unreadable sectors were read as blank.
+    #[serde(default)]
+    pub padded_sectors: i64,
+    /// What the engine says about the disc as a whole.
+    #[serde(default)]
+    pub warnings: Vec<String>,
     /// What else the ranking holds, passed on as it is.
     #[serde(flatten)]
     pub more: BTreeMap<String, Value>,
@@ -247,6 +262,12 @@ pub struct Choice {
 pub struct DiscInfo {
     /// dvd.
     pub kind: String,
+    /// The volume's name.
+    #[serde(default)]
+    pub label: String,
+    /// How long the film plays (the whole of it when it runs through several titles); 0 when not known.
+    #[serde(default)]
+    pub feature_sec: f64,
     /// The engine's pick, or -1.
     pub engine_main: i64,
     /// The kept ranking, when there is one.
@@ -262,6 +283,27 @@ pub struct DiscInfo {
     pub rank_error: String,
     /// The page, when asked for.
     pub page: Option<Page>,
+}
+
+impl Page {
+    /// Makes one of the disc's titles (`all`, or else one of the extras) the page's film: the one that was
+    /// the film joins the other titles.
+    pub fn choose_main(&mut self, all: &[Title], ttn: i64) {
+        if self.main.as_ref().is_some_and(|m| m.ttn == ttn) {
+            return;
+        }
+        let chosen = match self.extras.iter().position(|t| t.ttn == ttn) {
+            Some(i) => self.extras.remove(i),
+            None => match all.iter().find(|t| t.ttn == ttn) {
+                Some(t) => t.clone(),
+                None => return,
+            },
+        };
+        if let Some(old) = self.main.replace(chosen) {
+            self.extras.push(old);
+            self.extras.sort_by(|a, b| b.duration_sec.total_cmp(&a.duration_sec));
+        }
+    }
 }
 
 /// Which title is the film and why (`GET /discs/{id}/analysis`).
