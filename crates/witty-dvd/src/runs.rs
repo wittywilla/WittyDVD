@@ -105,17 +105,17 @@ impl Opened {
             |c| self.cell_extents(sp, c),
             |c| {
                 let (mut start, mut end) = (0, 0);
-                if let Ok(rs) = self.cell_ranges(sp, c) {
-                    if let Some(r) = rs.first() {
-                        if let Some(pci) = nav_ptm(rd, r.first) {
-                            start = pci.vobu_start_ptm;
-                        }
-                    }
+                if let Ok(rs) = self.cell_ranges(sp, c)
+                    && let Some(r) = rs.first()
+                    && let Some(pci) = nav_ptm(rd, r.first)
+                {
+                    start = pci.vobu_start_ptm;
                 }
-                if plain_cell(c) && c.last_vobu_start >= c.first_sector {
-                    if let Some(pci) = nav_ptm(rd, c.last_vobu_start) {
-                        end = pci.vobu_end_ptm;
-                    }
+                if plain_cell(c)
+                    && c.last_vobu_start >= c.first_sector
+                    && let Some(pci) = nav_ptm(rd, c.last_vobu_start)
+                {
+                    end = pci.vobu_end_ptm;
                 }
                 (start, end)
             },
@@ -183,11 +183,12 @@ pub fn title_runs(
         }
         if join {
             let r = out.last_mut().expect("a run to join");
-            if let Some(last) = r.extents.last_mut() {
-                if last.file == ext[0].file && last.offset + last.length == ext[0].offset {
-                    last.length += ext[0].length;
-                    ext.remove(0);
-                }
+            if let Some(last) = r.extents.last_mut()
+                && last.file == ext[0].file
+                && last.offset + last.length == ext[0].offset
+            {
+                last.length += ext[0].length;
+                ext.remove(0);
             }
             r.extents.extend(ext);
             r.cells = i as i64 - r.first_cell + 1;

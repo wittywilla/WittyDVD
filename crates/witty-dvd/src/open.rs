@@ -631,10 +631,11 @@ fn read_ifo_pair<T: IfoFile>(
     let mut bv: Option<T> = None;
     // Two copies with the same bytes say the same thing: parse one.
     let same = v.is_some() && err.is_none() && berr.is_none() && b == bb;
-    if !same && (berr.is_none() || !bb.is_empty()) {
-        if let Ok(x) = parse(&bb) {
-            bv = Some(x);
-        }
+    if !same
+        && (berr.is_none() || !bb.is_empty())
+        && let Ok(x) = parse(&bb)
+    {
+        bv = Some(x);
     }
     let report = |rep: &mut IFOReport, v: &T, used: &str, other: &str, adopted: &HashSet<&'static str>| {
         let Some(d) = v.diag() else {
@@ -1338,17 +1339,11 @@ mod tests {
                 let rd = o.reader(space_for(st.domain, st.vts)).unwrap();
                 let opt =
                     MenuScanOptions { palette: st.palette, video: o.disc.vmg.as_ref().unwrap().menu_video.clone(), ..Default::default() };
-                if let Ok(pic) = crate::menu::scan_menu(rd.as_ref(), st.first_sector, st.last_sector, &opt) {
-                    if !pic.buttons.is_empty() {
-                        eprintln!(
-                            "menu {} pgc {}: {} buttons, highlights={}",
-                            st.domain_name,
-                            st.pgcn,
-                            pic.buttons.len(),
-                            pic.has_highlights
-                        );
-                        break;
-                    }
+                if let Ok(pic) = crate::menu::scan_menu(rd.as_ref(), st.first_sector, st.last_sector, &opt)
+                    && !pic.buttons.is_empty()
+                {
+                    eprintln!("menu {} pgc {}: {} buttons, highlights={}", st.domain_name, st.pgcn, pic.buttons.len(), pic.has_highlights);
+                    break;
                 }
             }
             if st.still_sec > 1e9 {
@@ -1479,11 +1474,11 @@ mod tests {
             .with_vob_reader(move |_| Ok(r2.clone()));
             let c = Cell { first_sector: first, last_sector: last, interleaved: true, vob_id: 1, cell_id: 1, ..Default::default() };
             let sp = Space { domain: Domain::Vts, vts: 1 };
-            if let Ok(rs) = o.cell_ranges(sp, &c) {
-                if last >= first {
-                    for r in rs {
-                        assert!(r.last >= r.first && r.first >= first && r.last <= last, "range {r:?} outside cell {first}..{last}");
-                    }
+            if let Ok(rs) = o.cell_ranges(sp, &c)
+                && last >= first
+            {
+                for r in rs {
+                    assert!(r.last >= r.first && r.first >= first && r.last <= last, "range {r:?} outside cell {first}..{last}");
                 }
             }
             let _ = crate::runs::nav_ptm(rd.as_ref(), first);

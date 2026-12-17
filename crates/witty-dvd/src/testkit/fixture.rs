@@ -149,7 +149,7 @@ pub fn cells_at(at: u32, n: usize, dur: f64, stride: u32) -> Vec<FxCell> {
 }
 
 fn to_bcd(v: i64) -> u8 {
-    (v / 10 << 4 | v % 10) as u8
+    (((v / 10) << 4) | (v % 10)) as u8
 }
 
 /// Encodes seconds as a DVD time at 25 fps.
@@ -229,10 +229,10 @@ pub fn id_of(ids: &CellIds, c: &FxCell, n: usize) -> (i64, i64) {
     if c.vob != 0 {
         return (c.vob, c.id);
     }
-    if let Some(v) = ids.get(&(c.first, c.last)) {
-        if !c.unlisted {
-            return *v;
-        }
+    if let Some(v) = ids.get(&(c.first, c.last))
+        && !c.unlisted
+    {
+        return *v;
     }
     (200, n as i64 % 255 + 1)
 }

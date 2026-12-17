@@ -220,10 +220,12 @@ impl<'a> CellTimer<'a> {
     fn estimate(&self, pgcn: i64, p: &PGC) -> Option<Vec<f64>> {
         let mut out = vec![0.0; p.cells.len()];
         let mut tm = crate::tables::TimeMap::default();
-        if let Some(v) = self.v {
-            if pgcn >= 1 && pgcn <= v.time_maps.len() as i64 && v.table_usable(TBL_TMAPTI) {
-                tm = v.time_maps[(pgcn - 1) as usize].clone();
-            }
+        if let Some(v) = self.v
+            && pgcn >= 1
+            && pgcn <= v.time_maps.len() as i64
+            && v.table_usable(TBL_TMAPTI)
+        {
+            tm = v.time_maps[(pgcn - 1) as usize].clone();
         }
         let mut known = 0.0;
         let mut need: u64 = 0;
