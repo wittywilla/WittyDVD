@@ -16,8 +16,18 @@ testkit = []
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
+png.workspace = true
 witty-isofs.workspace = true
 witty-disc-session.workspace = true
+witty-disc-fs.workspace = true
+
+[dev-dependencies]
+# Counts the bytes the memory budget test allocates (tests/memory_budget.rs).
+cap = { version = "0.1", features = ["stats"] }
+
+[[test]]
+name = "memory_budget"
+required-features = ["testkit"]
 
 [lints]
 workspace = true

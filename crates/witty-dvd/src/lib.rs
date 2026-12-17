@@ -7,3 +7,45 @@
 //! no `unsafe`; it never decrypts anything, and a scrambled disc is refused.
 //!
 //! The module (`wittydvd`) and WittyMediaPlayer both use it.
+
+pub mod analyze_open;
+pub mod consistency;
+pub mod episodes;
+pub mod heuristics;
+pub mod ifo;
+pub mod interleave;
+pub mod menu;
+pub mod nav;
+pub mod navpack;
+pub mod open;
+pub mod paths;
+pub mod player;
+#[cfg(test)]
+mod rank_tests;
+pub mod reach;
+pub mod runs;
+pub mod spu;
+pub mod subtitles;
+pub mod tables;
+#[cfg(any(test, feature = "testkit"))]
+pub mod testkit;
+pub mod vm;
+
+pub use analyze_open::*;
+pub use consistency::*;
+pub use episodes::*;
+pub use heuristics::*;
+pub use ifo::*;
+pub use interleave::*;
+pub use menu::*;
+pub use nav::*;
+pub use navpack::*;
+pub use open::*;
+pub use reach::*;
+pub use runs::*;
+pub use spu::*;
+pub use subtitles::*;
+pub use tables::*;
+pub use vm::*;
+// Both vm and nav have a `StepKind`: the root name is the navigator's (the VM's is `vm::StepKind`).
+pub use nav::StepKind;
