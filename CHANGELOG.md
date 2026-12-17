@@ -14,6 +14,10 @@ What changed in WittyDVD, newest first. What changed before it had a repository 
 - **One engine for the server and the player.** WittyMediaPlayer links `witty-dvd` in-process; the separate player
   program is gone.
 - **The disc's own locks are obeyed** by the session unless the viewer turns them off.
+- **Per-disc dialogs from WittyDisc.** "Disc settings" (start with the menu or the film, the insert animation) and
+  "Name titles and scenes" are in a DVD's menu, the same for every disc module. The names are kept in WittyDisc's
+  shared store, and WittyDVD's own labels route (`PUT /discs/{item}/labels`) is gone. Play opens the module's disc
+  player (`/play/disc/wittydvd/{item}`) in every app.
 - **Small and idle.** About 2 MB when idle, no CPU, and stopped when nobody needs it. The worst test disc is opened
   and ranked within a counted memory budget.
 - Scrambled discs are still refused, and nothing is ever decrypted: the server checks every pack a stream reads.
