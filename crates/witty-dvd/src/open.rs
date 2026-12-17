@@ -1008,6 +1008,8 @@ mod tests {
             let got = table_of(&rep, name);
             assert!(got.state == "ok" && got.from == want, "{name}: {got:?}, want it whole from the {want} (base copy {})", rep.used);
         }
+        let r = o.disc.analyze(&crate::heuristics::RankOptions::default());
+        assert!(r.main == 37 && r.decoys.len() >= 98, "main {}, {} decoys\n{}", r.main, r.decoys.len(), r.explain());
     }
 
     /// The same table gone from both copies: what the other tables say is used (without the ranking).
@@ -1022,8 +1024,7 @@ mod tests {
         let o = open_fs(files);
         let fixed: Vec<&crate::consistency::Repair> = o.disc.repairs.iter().filter(|r| r.fixed && r.table == TBL_PTT).collect();
         assert!(fixed.len() == 3 && fixed[0].from == TBL_PGCIT, "repairs {:?}", o.disc.repairs);
-        // The title read from the mended table (Go asked MainTitle; the ranking is not ported yet).
-        let m = o.disc.title(1).unwrap();
+        let m = o.disc.main_title().unwrap();
         assert!(m.number == 1 && m.chapters.len() == 3 && m.chapters[1] == 40.0 * MIN && m.chapter_source == "chapterTable", "title {m:?}");
         // The navigator plays from the mended table too.
         let mut nav = crate::nav::Nav::new(o.disc.clone(), Default::default());
@@ -1044,8 +1045,8 @@ mod tests {
                 each_cell(files.get_mut(name).unwrap(), 1, |_, e| e[4..8].fill(0));
             }
             let o = open_fs(files);
-            let m = o.disc.title(1).unwrap();
-            assert!(m.number == 1 && m.estimated, "no map {no_map}: title {m:?}");
+            let m = o.disc.main_title().unwrap();
+            assert!(m.number == 1 && m.estimated, "no map {no_map}: main {m:?}");
             assert!(
                 (m.duration - 120.0 * MIN).abs() <= 5.0
                     && m.chapters.len() == 3
@@ -1054,6 +1055,12 @@ mod tests {
                 "no map {no_map}: {} long, chapters {:?}",
                 m.duration,
                 m.chapters
+            );
+            let r = o.disc.analyze(&crate::heuristics::RankOptions::default());
+            let ch = r.decisions.iter().find(|d| d.kind == "chapters");
+            assert!(
+                ch.is_some_and(|c| c.level != "high" && !c.against.is_empty()),
+                "the chapters decision doesn't say the times are estimates: {ch:?}"
             );
         }
     }
@@ -1093,6 +1100,24 @@ mod tests {
             assert_eq!((c.first_sector, c.last_sector), (i as u32 * 1000, i as u32 * 1000 + 999), "cell {i}");
         }
         assert!(o.disc.repairs.iter().any(|r| r.fixed && r.table == TBL_PGCIT && r.from == TBL_CADT), "repairs {:?}", o.disc.repairs);
+        let r = o.disc.analyze(&crate::heuristics::RankOptions::default());
+        let c = r.candidate(1).unwrap();
+        assert!(
+            r.main == 1 && !c.flags.has(crate::heuristics::Flag::OUT_OF_RANGE) && c.distinct == 120.0 * MIN,
+            "main {}, {}, {} distinct\n{}",
+            r.main,
+            c.flags,
+            c.distinct,
+            r.explain()
+        );
+        assert!(r.warnings.join(" ").contains("mended"), "warnings {:?}", r.warnings);
+        // A decoy's junk cells stay junk: ids that aren't in the table, or that would make the chain play backwards.
+        let r2 = open_fs(decoy99().files()).disc.analyze(&crate::heuristics::RankOptions::default());
+        assert!(
+            r2.main == 37 && r2.candidate(7).unwrap().flags.has(crate::heuristics::Flag::OUT_OF_RANGE),
+            "a decoy was mended into video\n{}",
+            r2.explain()
+        );
     }
 
     /// A header that gives no size for the title VOBs: the address table does.
@@ -1104,6 +1129,13 @@ mod tests {
         }
         let o = open_fs(files);
         assert_eq!(o.disc.vts[&1].title_vob_sectors, 28000, "the sectors the cell address table reaches");
+        let r = o.disc.analyze(&crate::heuristics::RankOptions::default());
+        assert!(
+            r.main == 37 && r.candidate(7).unwrap().flags.has(crate::heuristics::Flag::OUT_OF_RANGE),
+            "main {}\n{}",
+            r.main,
+            r.explain()
+        );
     }
 
     /// An index cut off at any length, with or without a whole backup, opens or is refused; it
@@ -1121,9 +1153,18 @@ mod tests {
                     .unwrap_or_else(|e| panic!("{name} cut at {cut} with a whole backup: {e}"));
                 assert_eq!(o.disc.vmg.as_ref().unwrap().titles.len(), 6, "{name} cut at {cut}");
                 assert_eq!(o.disc.vts[&1].pgcs.len(), 6, "{name} cut at {cut}");
+                let r = o.disc.analyze(&crate::heuristics::RankOptions::default());
+                assert!(
+                    r.main == 1 && r.episodes.len() == 4,
+                    "{name} cut at {cut}: main {}, {} episodes\n{}",
+                    r.main,
+                    r.episodes.len(),
+                    r.explain()
+                );
                 // And with no backup at all: whatever is left must not crash.
                 files.remove(&name.replace(".IFO", ".BUP"));
                 if let Ok(o) = open_source(Arc::new(MemSource::new(files)), "cut", "folder") {
+                    let _ = o.disc.analyze(&crate::heuristics::RankOptions::default()).explain();
                     let _ = o.disc.titles();
                     let mut n = crate::nav::Nav::new(o.disc.clone(), Default::default());
                     n.start();
@@ -1139,12 +1180,9 @@ mod tests {
     fn sample(path: &Path) -> String {
         let o = Opened::open(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
         let mut b = String::new();
-        b.push_str(&serde_json::to_string(&o.disc.ifo_reports).unwrap());
-        // The longest title stands for the film (the ranking is not ported yet).
-        let titles = o.disc.titles();
-        let Some(main) = titles.iter().max_by(|a, b| a.duration.total_cmp(&b.duration)) else {
-            return b;
-        };
+        let r = o.analyze();
+        b.push_str(&serde_json::to_string(r).unwrap());
+        let main = r.candidate(r.main).and_then(|c| c.summary()).unwrap_or_else(|| panic!("{}: no main title", path.display()));
         let sp = Space { domain: Domain::Vts, vts: main.vts };
         let rd = o.reader(sp).unwrap();
         for tc in &main.cells {
@@ -1178,7 +1216,7 @@ mod tests {
             let d = disc();
             let folder = d.write_folder().unwrap();
             let want = sample(folder.path());
-            assert!(want.contains("\n0 "), "nothing sampled");
+            assert!(want.contains("\"main\":"), "nothing sampled");
             let check = |what: &str, path: &Path| {
                 let got = sample(path);
                 assert_eq!(got, want, "{what} reads differently from the folder");
@@ -1214,6 +1252,51 @@ mod tests {
             }
             check("a lower-case folder", lower.path());
         }
+    }
+
+    /// An image over 4 GiB: the files lie past what 32 bits of byte offset reach, and the film's VOBs
+    /// are a gigabyte each. The image is sparse, so this writes a few kilobytes. (Go also checked that
+    /// one VOB of 4.6 GiB came back as two extents; `Opened::extents` names files and file-relative
+    /// offsets, so it is one extent here, and the total is what is checked.)
+    #[test]
+    #[cfg(not(windows))]
+    fn image_over_four_gigabytes() {
+        let f = cells_at(0, 30, 4.0 * MIN, 80000); // 2.4 million sectors: 4.6 GiB of title VOBs
+        let d = FxDisc {
+            titles: titles_for(1, 2),
+            vts: vec![FxVts {
+                title_sectors: 2450000,
+                audio: 2,
+                pgcs: vec![
+                    FxPgc { title: 1, cells: f, ..Default::default() },
+                    FxPgc { title: 2, cells: cells_at(2400000, 2, 2.0 * MIN, 20000), ..Default::default() },
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let folder = d.write_folder().unwrap();
+        let want = sample(folder.path());
+        for (what, opt) in [
+            ("a bridge image past 4 GiB", ImageOptions { udf: true, iso: true, pad: 1100000, ..Default::default() }),
+            ("an ISO 9660 image past 4 GiB", ImageOptions { iso: true, pad: 1100000, ..Default::default() }),
+            ("a UDF image of one VOB in two extents", ImageOptions { udf: true, max_extent: 0x3fff_f800, ..Default::default() }),
+        ] {
+            let img = d.write_image(opt).unwrap();
+            let size = fs::metadata(img.path()).unwrap().len();
+            assert!(size > 4 << 30, "{what}: image of {size} bytes");
+            assert_eq!(sample(img.path()), want, "{what} reads differently from the folder");
+        }
+        // One VOB of 4.6 GiB, as some copying tools write: ISO 9660 stores it in two extents.
+        let mut one = d.clone();
+        one.split = 2450000;
+        let img = one.write_image(ImageOptions { iso: true, ..Default::default() }).unwrap();
+        let o = Opened::open(img.path()).unwrap();
+        let ext = o.extents(Space { domain: Domain::Vts, vts: 1 }).unwrap();
+        assert_eq!(ext.iter().map(|e| e.length).sum::<i64>(), 2450000 * SECTOR as i64, "extents of the one big VOB: {ext:?}");
+        let got = sample(img.path());
+        let first = |s: &str| s.split('\n').next().unwrap().to_string();
+        assert_eq!(first(&got), first(&want), "one big VOB ranks differently from the folder");
     }
 
     fn faulty_open(d: &FxDisc, bad: impl Fn(&str, i64) -> bool + Send + Sync + 'static) -> (TempDir, Opened, Arc<FaultLog>) {
@@ -1258,6 +1341,9 @@ mod tests {
             let nav = crate::navpack::scan_sectors(&buf[..SECTOR], 9600).navs;
             assert!(nav.len() == 1 && nav[0].dsi.as_ref().unwrap().cell_id == 2, "the readable sectors around them were lost");
             assert!(o.read_stats().bad_sectors >= st.bad_sectors + 40, "bad sectors not counted: {:?}", o.read_stats());
+            // The ranking doesn't need the title VOBs at all.
+            let r = o.analyze();
+            assert!(r.main == 1 && r.versions.len() == 3, "main {}\n{}", r.main, r.explain());
             o.close().unwrap();
         }
     }
@@ -1287,6 +1373,18 @@ mod tests {
         assert!(buf.iter().all(|&x| x == 0));
         assert!(o.read_stats().bad_sectors >= 4);
         assert!(o.disc.vts.contains_key(&1));
+        // Menus that can't be read are no reason to call a title unreachable.
+        let r = o.analyze();
+        for c in &r.candidates {
+            assert!(
+                !c.flags.has(crate::heuristics::Flag::UNREACHABLE) && !c.flags.has(crate::heuristics::Flag::MENU_PLAY),
+                "title {}: {}, from a menu that can't be read\n{}",
+                c.title_num,
+                c.flags,
+                r.explain()
+            );
+        }
+        assert!(r.main != 0 && !r.buttons_read, "main {}, buttons read {}", r.main, r.buttons_read);
     }
 
     /// Reads past the end of a space give what there is, a space with no VOB is refused, and a
@@ -1375,7 +1473,7 @@ mod tests {
     fn scratched_index_files() {
         let mut rng = Rng::new(99);
         let rounds = std::env::var("WITTYDVD_SCRATCH_ROUNDS").ok().and_then(|s| s.parse().ok()).filter(|&n| n > 0).unwrap_or(40);
-        for d in seed_discs() {
+        for d in crate::rank_tests::seed_discs_all() {
             let good = d.files();
             for _ in 0..rounds {
                 let mut files = good.clone();
@@ -1414,6 +1512,7 @@ mod tests {
                     for t in o.disc.titles() {
                         assert!(t.cells.len() as i64 <= crate::paths::MAX_TITLE_CELLS && !t.duration.is_nan(), "title {}", t.number);
                     }
+                    crate::rank_tests::check_ranking(o.analyze());
                     let mut n = crate::nav::Nav::new(o.disc.clone(), Default::default());
                     n.start();
                     n.cell_ended();
@@ -1422,8 +1521,7 @@ mod tests {
         }
     }
 
-    /// FuzzNavPack's `navAt{...}.pack()` seed, and FuzzVOB's seeds (without the button reader, which
-    /// waits for the ranking's file).
+    /// FuzzNavPack's `navAt{...}.pack()` seed, and FuzzVOB's seeds.
     #[test]
     fn fuzz_nav_pack_and_vob_seeds() {
         let pack = NavAt { sector: 5, end: 99, vob: 2, id: 3, buttons: vec![jump_tt(1), jump_title_menu()] }.pack();
@@ -1488,6 +1586,8 @@ mod tests {
                     assert!(r.last >= r.first && r.first >= first && r.last <= last, "range {r:?} outside cell {first}..{last}");
                 }
             }
+            let (_, hops, _) = crate::analyze_open::cell_buttons(rd.as_ref(), first, last, 64);
+            assert!(hops <= 64, "{hops} hops, limit 64");
             let _ = crate::runs::nav_ptm(rd.as_ref(), first);
             let _ = crate::runs::scan_lead(&b, first);
         }
@@ -1496,7 +1596,7 @@ mod tests {
     /// FuzzOpenDisc's seeds: both copies of both index files, one table gone from each copy.
     #[test]
     fn fuzz_open_disc() {
-        for d in seed_discs() {
+        for d in crate::rank_tests::seed_discs_all() {
             let vmg = encode_vmg(&d);
             let vts = encode_vts(&d.vts[0]);
             let mut a = vts.clone();
@@ -1522,23 +1622,77 @@ mod tests {
                         assert!(tb.from == "IFO" || tb.from == "BUP", "{} {} read from {:?}", rep.name, tb.name, tb.from);
                     }
                 }
+                let r = o.analyze();
+                crate::rank_tests::check_ranking(r);
+                assert_eq!(
+                    o.disc.main_title().is_none(),
+                    r.candidates.is_empty(),
+                    "main_title and the ranking disagree about whether there is a title"
+                );
+                let mut n = crate::nav::Nav::new(
+                    o.disc.clone(),
+                    crate::nav::NavOptions {
+                        register_options: crate::vm::RegisterOptions {
+                            rand: Some(crate::paths::deterministic_rand()),
+                            ..Default::default()
+                        },
+                    },
+                );
+                let mut st = n.start();
+                n.set_fuel(Some(Arc::new(std::sync::atomic::AtomicI64::new(200000))));
+                for _ in 0..50 {
+                    if st.kind == crate::nav::StepKind::Stop {
+                        break;
+                    }
+                    st = n.cell_ended();
+                }
+                n.play_title(r.main, 1);
             }
         }
     }
 
-    /// FuzzParseVMG's and FuzzParseVTS's seeds, without the ranking.
+    /// FuzzParseVMG's and FuzzParseVTS's seeds.
     #[test]
     fn fuzz_parse_seeds() {
-        for d in seed_discs() {
+        use crate::heuristics::RankOptions;
+        use crate::rank_tests::check_ranking;
+        for d in crate::rank_tests::seed_discs_all() {
             let v = parse_vmg(&encode_vmg(&d)).unwrap();
             let mut disc = Disc { vmg: Some(v), ..Default::default() };
             let _ = disc.cross_check();
             let _ = disc.region();
             let _ = disc.parental_mask(0x5553, 8, 1);
+            check_ranking(&disc.analyze(&RankOptions::default()));
             let v = parse_vts(&encode_vts(&d.vts[0]), 1).unwrap();
             for e in &v.pgcs {
                 assert!(e.pgc.is_some(), "a row of the PGCIT without a program chain");
             }
+            // As title set 1 of a disc whose every title is in it.
+            let titles = (0..v.ptt.len().clamp(3, 99) as i64)
+                .map(|i| TitleSearch { number: i + 1, vts: 1, vts_title: i + 1, angles: 1, ..Default::default() })
+                .collect();
+            let mut disc = Disc {
+                vmg: Some(VMG { num_title_sets: 1, titles, ..Default::default() }),
+                vts: [(1, v)].into_iter().collect(),
+                ..Default::default()
+            };
+            let _ = disc.cross_check();
+            for r in disc.cross_check() {
+                assert!(!(r.fixed && r.table != TBL_TTSRPT), "mended twice: {r:?}");
+            }
+            for ts in disc.titles() {
+                assert!(ts.cells.len() as i64 <= crate::paths::MAX_TITLE_CELLS && !ts.duration.is_nan(), "title {}", ts.number);
+                for i in 1..=3 {
+                    let _ = disc.title_angle(ts.number, i);
+                }
+            }
+            let opt = RankOptions {
+                files_known: true,
+                file_sectors: [(1, 5000u32)].into_iter().collect(),
+                buttons_complete: true,
+                ..Default::default()
+            };
+            check_ranking(&disc.analyze(&opt));
         }
         let v = parse_vts(&hand_vts(&[[2, 1, 1 << 2 | 1], [1, 2, 3 << 2 | 1]]), 1).unwrap();
         assert!(!v.pgcs.is_empty());

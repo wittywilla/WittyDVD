@@ -82,6 +82,7 @@ impl Opened {
                                 continue;
                             }
                             let k = (sp, c.first_sector, c.last_sector);
+                            #[allow(clippy::map_entry)] // the early returns sit between the lookup and the insert
                             if !known.contains_key(&k) {
                                 if cells >= MAX_BUTTON_CELLS || hops >= MAX_BUTTON_HOPS_TOTAL {
                                     *complete = false;

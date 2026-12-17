@@ -1349,12 +1349,7 @@ impl<'a> Analysis<'a> {
         }
         for rep in &self.d.ifo_reports {
             if rep.vts == ts.vts && rep.used == "BUP" {
-                c.add(
-                    "fromBackup",
-                    0.0,
-                    Flag::FROM_BACKUP,
-                    format!("its title set was read from {}: {}", format!("{}.BUP", rep.name), rep.note),
-                );
+                c.add("fromBackup", 0.0, Flag::FROM_BACKUP, format!("its title set was read from {}.BUP: {}", rep.name, rep.note));
             }
         }
         if self.opt.files_known && !self.opt.file_sectors.is_empty() && self.opt.file_sectors.get(&ts.vts).copied().unwrap_or(0) == 0 {

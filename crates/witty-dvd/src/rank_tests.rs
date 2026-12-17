@@ -488,6 +488,28 @@ fn tv_among_decoys() -> FxDisc {
     add_decoys(&tv_disc(), &mut Rng::new(5), 60)
 }
 
+/// What every ranking must satisfy, whatever disc it came from (Go: `checkRanking`).
+pub(crate) fn check_ranking(r: &Ranking) {
+    if r.candidates.is_empty() {
+        assert_eq!(r.main, 0, "a main title and no candidates");
+        return;
+    }
+    assert!(r.candidate(r.main).is_some() && r.why.is_some() && r.feature.is_some(), "main {}: ranking incomplete", r.main);
+    assert!(r.confidence > 0.0 && r.confidence < 1.0, "confidence {}", r.confidence);
+    for c in &r.candidates {
+        assert!(
+            c.score.is_finite() && c.distinct >= 0.0 && !c.class.is_empty(),
+            "title {}: score {}, distinct {}, class {:?}",
+            c.title_num,
+            c.score,
+            c.distinct,
+            c.class
+        );
+    }
+    serde_json::to_string(r).expect("the ranking can't be written as JSON");
+    let _ = r.explain();
+}
+
 /// Names the discs by what they hold; the scratch and fuzz seeds use the small ones (Go:
 /// `seedDiscs`).
 pub(crate) fn seed_discs_all() -> Vec<FxDisc> {
