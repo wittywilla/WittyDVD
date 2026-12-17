@@ -31,7 +31,7 @@ pub const MAX_TITLE_PGCS: i64 = 512;
 /// out for it.
 pub const MIN_ESTIMATE_SECTORS: u32 = 256;
 /// The longest a cell may claim to play (Go: `absurdCellSec`, heuristics.go).
-const ABSURD_CELL_SEC: f64 = 4.0 * 3600.0;
+pub const ABSURD_CELL_SEC: f64 = 4.0 * 3600.0;
 
 /// A source of random numbers that gives the same sequence every time (Go: `deterministicRand`,
 /// heuristics.go; Go's own generator seeded with 1 is not reproduced here).
@@ -112,12 +112,6 @@ impl Disc {
         }
         finish_summary(&mut ts, v, ptts);
         Some(ts)
-    }
-
-    /// The title the ranking puts first (Go: `Analyze(RankOptions{}).Candidates[0].summary`).
-    // PORT-TODO(heuristics.go)
-    pub(crate) fn ranked_main_title(&self) -> Option<TitleSummary> {
-        todo!("PORT-TODO(heuristics.go): Disc::analyze")
     }
 }
 

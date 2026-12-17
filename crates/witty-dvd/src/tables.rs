@@ -32,7 +32,7 @@ pub struct CellAddr {
 }
 
 /// A stretch of sectors, first to last (Go: `cellRange`, defined in heuristics.go).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct CellRange {
     /// The first sector.
     pub first: u32,

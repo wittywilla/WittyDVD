@@ -8,7 +8,10 @@
 //!
 //! The module (`wittydvd`) and WittyMediaPlayer both use it.
 
+pub mod analyze_open;
 pub mod consistency;
+pub mod episodes;
+pub mod heuristics;
 pub mod ifo;
 pub mod interleave;
 pub mod menu;
@@ -16,6 +19,9 @@ pub mod nav;
 pub mod navpack;
 pub mod open;
 pub mod paths;
+#[cfg(test)]
+mod rank_tests;
+pub mod reach;
 pub mod runs;
 pub mod spu;
 pub mod subtitles;
@@ -24,13 +30,17 @@ pub mod tables;
 pub mod testkit;
 pub mod vm;
 
+pub use analyze_open::*;
 pub use consistency::*;
+pub use episodes::*;
+pub use heuristics::*;
 pub use ifo::*;
 pub use interleave::*;
 pub use menu::*;
 pub use nav::*;
 pub use navpack::*;
 pub use open::*;
+pub use reach::*;
 pub use runs::*;
 pub use spu::*;
 pub use subtitles::*;
