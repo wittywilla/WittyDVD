@@ -10,6 +10,7 @@
 
 pub mod consistency;
 pub mod ifo;
+pub mod nav;
 pub mod navpack;
 pub mod spu;
 pub mod tables;
@@ -17,7 +18,10 @@ pub mod vm;
 
 pub use consistency::*;
 pub use ifo::*;
+pub use nav::*;
 pub use navpack::*;
 pub use spu::*;
 pub use tables::*;
 pub use vm::*;
+// Both vm and nav have a `StepKind`: the root name is the navigator's (the VM's is `vm::StepKind`).
+pub use nav::StepKind;
