@@ -30,6 +30,9 @@ pub mod tables;
 #[cfg(any(test, feature = "testkit"))]
 pub mod testkit;
 pub mod vm;
+pub mod wire;
+#[cfg(test)]
+mod wire_tests;
 
 pub use analyze_open::*;
 pub use consistency::*;
