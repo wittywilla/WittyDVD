@@ -328,10 +328,10 @@ pub fn program_of(p: &PGC, n: i64) -> i64 {
 pub fn next_title_pgc(v: Option<&VTS>, vts_ttn: i64, pgcn: i64) -> i64 {
     let Some(v) = v else { return 0 };
     let Some(e) = at(&v.pgcs, pgcn) else { return 0 };
-    if let Some(p) = &e.pgc {
-        if p.next_pgcn != 0 {
-            return p.next_pgcn;
-        }
+    if let Some(p) = &e.pgc
+        && p.next_pgcn != 0
+    {
+        return p.next_pgcn;
     }
     if let Some(list) = at(&v.ptt, vts_ttn) {
         for x in list {
@@ -596,7 +596,7 @@ impl<'a> Ctx<'a> {
                 self.title_info(s, &p)
             });
         }
-        let looping_wanted = !sim && !(self.lean && st.kind == StepKind::Title);
+        let looping_wanted = !(sim || (self.lean && st.kind == StepKind::Title));
         let arc = Arc::new(st);
         s.current = Some(arc.clone());
         if looping_wanted && self.loops(s, &arc) {
@@ -684,7 +684,7 @@ impl<'a> Ctx<'a> {
             Act::Pgc => return self.enter_pgc(s, a),
             Act::Cell => return self.show_cell(s, &a, sim),
             Act::Post => return self.run_post(s),
-            Act::Vm => return self.from_vm(a.r),
+            Act::Vm => return self.action_of_vm(a.r),
             Act::Link => {
                 return match a.link {
                     Some(l) => self.do_link(s, &l),
@@ -710,7 +710,7 @@ impl<'a> Ctx<'a> {
         done(self.stop_step(s, reason))
     }
 
-    fn from_vm(&self, r: RunResult) -> Action {
+    fn action_of_vm(&self, r: RunResult) -> Action {
         match r.kind {
             ResultKind::Link => return Action { t: Act::Link, link: r.link, ..Default::default() },
             ResultKind::Jump => return Action { t: Act::Jump, jump: r.jump, ..Default::default() },
@@ -744,13 +744,15 @@ impl<'a> Ctx<'a> {
         s.pb_played = [false; 128];
         if a.domain == Domain::Vts {
             s.regs.sprm[SPRM_TT_PGCN] = a.pgcn as u16;
-            if let Some(e) = at(self.pgc_list(s, Domain::Vts, a.vts), a.pgcn) {
-                if e.entry && e.title_number != 0 && e.title_number != s.regs.sprm[SPRM_VTS_TTN] as i64 {
-                    s.regs.sprm[SPRM_VTS_TTN] = e.title_number as u16;
-                    let g = self.global_title(a.vts, e.title_number);
-                    if g != 0 {
-                        s.regs.sprm[SPRM_TTN] = g as u16;
-                    }
+            if let Some(e) = at(self.pgc_list(s, Domain::Vts, a.vts), a.pgcn)
+                && e.entry
+                && e.title_number != 0
+                && e.title_number != s.regs.sprm[SPRM_VTS_TTN] as i64
+            {
+                s.regs.sprm[SPRM_VTS_TTN] = e.title_number as u16;
+                let g = self.global_title(a.vts, e.title_number);
+                if g != 0 {
+                    s.regs.sprm[SPRM_TTN] = g as u16;
                 }
             }
         }
@@ -1295,12 +1297,11 @@ impl Nav {
     pub fn menu_key(&mut self, kind: &str) -> Arc<Step> {
         let (c, s) = self.split();
         let Some(typ) = menu_type(kind) else { return c.keep(s, &format!("unknown menu {kind}")) };
-        if s.current.is_some() {
-            if let Some(p) = c.cur_pgc(s) {
-                if (p.uops >> menu_uop(kind)) & 1 == 1 {
-                    return c.keep(s, &format!("the disc does not allow the {kind} menu here"));
-                }
-            }
+        if s.current.is_some()
+            && let Some(p) = c.cur_pgc(s)
+            && (p.uops >> menu_uop(kind)) & 1 == 1
+        {
+            return c.keep(s, &format!("the disc does not allow the {kind} menu here"));
         }
         let mut j = Jump { op: JumpOp::CallSs, domain: Domain::Vtsm, menu: typ, ..Default::default() };
         if kind == "title" {
@@ -1323,12 +1324,12 @@ impl Nav {
     pub fn go_up(&mut self) -> Arc<Step> {
         {
             let (c, s) = self.split();
-            if s.current.as_ref().is_some_and(|x| x.kind != StepKind::Stop) {
-                if let Some(p) = c.cur_pgc(s) {
-                    if p.go_up_pgcn != 0 && s.domain != Domain::Fp {
-                        return c.settle(s, pgc_a(s.domain, s.vts, p.go_up_pgcn), false);
-                    }
-                }
+            if s.current.as_ref().is_some_and(|x| x.kind != StepKind::Stop)
+                && let Some(p) = c.cur_pgc(s)
+                && p.go_up_pgcn != 0
+                && s.domain != Domain::Fp
+            {
+                return c.settle(s, pgc_a(s.domain, s.vts, p.go_up_pgcn), false);
             }
             if s.resume.is_none() {
                 return c.keep(s, "");
