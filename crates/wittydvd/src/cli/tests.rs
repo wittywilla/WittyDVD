@@ -134,7 +134,7 @@ fn render_writes_the_menu_as_png() {
     assert!(out.starts_with("wrote vmgm-vts0-pgc1-cell1 with 3 buttons to "), "{out}");
     // The raw start of the cell is kept for a frame to be taken from.
     let vob = std::fs::read(dir.join("vmgm-vts0-pgc1-cell1.vob")).unwrap();
-    assert!(!vob.is_empty() && vob.len() % 2048 == 0);
+    assert!(!vob.is_empty() && vob.len().is_multiple_of(2048));
     // Any picture it wrote is a PNG.
     for e in std::fs::read_dir(&dir).unwrap().flatten() {
         if e.path().extension().is_some_and(|x| x == "png") {
@@ -198,7 +198,7 @@ fn disc_lists_and_reads_the_files_of_an_image() {
     let (code, out, _) = go("disc", &["ls", &p]);
     assert_eq!(code, 0);
     assert!(out.starts_with("format=udf label=\""), "{out}");
-    let size = std::fs::metadata(&img.path()).unwrap().len();
+    let size = std::fs::metadata(img.path()).unwrap().len();
     assert!(out.lines().next().unwrap().ends_with(&format!(" size={size}")), "{out}");
     let l = out
         .lines()
@@ -209,7 +209,7 @@ fn disc_lists_and_reads_the_files_of_an_image() {
     let (mut out, mut err) = (Vec::new(), Vec::new());
     assert_eq!(run_with("disc", &args(&["cat", &p, "video_ts/video_ts.ifo"]), &mut out, &mut err), 0);
     assert!(out.starts_with(b"DVDVIDEO-VMG"), "{:?}", &out[..12]);
-    let want = witty_disc_fs::open_path(&img.path()).unwrap().find("VIDEO_TS/VIDEO_TS.IFO").unwrap().size;
+    let want = witty_disc_fs::open_path(img.path()).unwrap().find("VIDEO_TS/VIDEO_TS.IFO").unwrap().size;
     assert_eq!(out.len() as i64, want);
     // A file that isn't there, a bad subcommand, too few words.
     let (code, _, err) = go("disc", &["cat", &p, "VIDEO_TS/NOPE.IFO"]);
