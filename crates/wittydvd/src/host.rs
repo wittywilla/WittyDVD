@@ -45,7 +45,7 @@ impl Server for CxServer<'_> {
     }
 
     async fn item(&self, id: &str) -> Result<Item, Problem> {
-        self.0.host().get_item(id).await
+        self.0.host().get_item(id, &witty::host::GetItemParams::default()).await
     }
 
     async fn stored(&self, key: &str) -> Result<Option<Value>, Problem> {
