@@ -1288,6 +1288,18 @@ impl Disc {
 mod tests {
     use super::*;
 
+    #[test]
+    fn karaoke_mix_is_known_from_the_audio_attribute() {
+        // AC-3, application mode 1 (karaoke), language "en", 5 channels.
+        let a = parse_audio_attr(&[0x05, 0x04, b'e', b'n', 0, 0, 0, 0]);
+        assert_eq!((a.codec.as_str(), a.language.as_str(), a.channels, a.app_mode), ("ac3", "en", 5, 1));
+        assert!(a.karaoke(), "a karaoke mix: backing on the front, guide and vocals on the others");
+        // The same stream with two channels has no other channels for the vocals.
+        assert!(!parse_audio_attr(&[0x05, 0x01, b'e', b'n', 0, 0, 0, 0]).karaoke());
+        // Application mode 2 (surround) is not karaoke.
+        assert!(!parse_audio_attr(&[0x06, 0x04, b'e', b'n', 0, 0, 0, 0]).karaoke());
+    }
+
     fn put16(b: &mut [u8], off: usize, v: i64) {
         b[off..off + 2].copy_from_slice(&(v as u16).to_be_bytes());
     }
