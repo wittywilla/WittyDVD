@@ -1290,6 +1290,7 @@ name = "wittydvd"
 version = "0.10.0"
 dependencies = [
  "axum",
+ "png",
  "serde",
  "serde_json",
  "tempfile",
