@@ -139,7 +139,10 @@ impl Opened {
         let Some(vmg) = d.vmg.as_ref() else { return (0, Vec::new()) };
         let fuel = Arc::new(AtomicI64::new(ANALYSIS_FUEL));
         let mut length = d.title_length();
-        let mut nav = Nav::new(self.disc.clone(), NavOptions { register_options: RegisterOptions { rand: Some(deterministic_rand()), ..Default::default() } });
+        let mut nav = Nav::new(
+            self.disc.clone(),
+            NavOptions { register_options: RegisterOptions { rand: Some(deterministic_rand()), ..Default::default() } },
+        );
         let mut st = nav.start();
         nav.set_fuel(Some(fuel));
         let mut pic = None;
@@ -151,7 +154,13 @@ impl Opened {
                 return (0, Vec::new()); // the disc plays the film before any menu
             }
             if st.kind == StepKind::Menu {
-                let opts = MenuScanOptions { palette: st.palette, video: vmg.menu_video.clone(), nav_button: st.default_button, max_hops: 2000, ..Default::default() };
+                let opts = MenuScanOptions {
+                    palette: st.palette,
+                    video: vmg.menu_video.clone(),
+                    nav_button: st.default_button,
+                    max_hops: 2000,
+                    ..Default::default()
+                };
                 let p = self.menu(space_for(st.domain, st.vts), st.first_sector, st.last_sector, &opts);
                 if let Ok(p) = &p
                     && p.scrambled

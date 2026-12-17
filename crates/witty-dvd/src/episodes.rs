@@ -183,7 +183,12 @@ impl<'a> Analysis<'a> {
             let inn: HashSet<usize> = eps.iter().copied().collect();
             for fi in 0..self.feats.len() {
                 let f = &self.feats[fi];
-                if inn.contains(&fi) || self.is_decoy(fi) || self.cand(fi).flags.any(Flag::DUPLICATE | Flag::PART) || f.back > 0 || f.repeat > 0.02 {
+                if inn.contains(&fi)
+                    || self.is_decoy(fi)
+                    || self.cand(fi).flags.any(Flag::DUPLICATE | Flag::PART)
+                    || f.back > 0
+                    || f.repeat > 0.02
+                {
                     continue;
                 }
                 let d = self.cand(fi).distinct;
@@ -277,7 +282,11 @@ impl<'a> Analysis<'a> {
                 "playAll",
                 0.0,
                 Flag::PLAY_ALL,
-                format!("one title made of {} {} of an episode's length: it plays every episode, and none has a title of its own", segs.len(), what),
+                format!(
+                    "one title made of {} {} of an episode's length: it plays every episode, and none has a title of its own",
+                    segs.len(),
+                    what
+                ),
             );
             return;
         }
@@ -431,7 +440,11 @@ impl<'a> Analysis<'a> {
             if cuts.len() > 1 {
                 for (ts, levels) in &cuts {
                     let n = levels.len();
-                    let label = if n > 1 { format!("Parental levels {} to {}", levels[0], levels[n - 1]) } else { format!("Parental level {}", levels[0]) };
+                    let label = if n > 1 {
+                        format!("Parental levels {} to {}", levels[0], levels[n - 1])
+                    } else {
+                        format!("Parental level {}", levels[0])
+                    };
                     self.r.versions.push(Version {
                         kind: "parental".to_string(),
                         title: main_title,
@@ -660,7 +673,8 @@ impl<'a> Analysis<'a> {
             {
                 continue;
             }
-            if !self.r.episodes.is_empty() && c.flags.any(Flag::EPISODE | Flag::PLAY_ALL) && main.flags.any(Flag::EPISODE | Flag::PLAY_ALL) {
+            if !self.r.episodes.is_empty() && c.flags.any(Flag::EPISODE | Flag::PLAY_ALL) && main.flags.any(Flag::EPISODE | Flag::PLAY_ALL)
+            {
                 continue;
             }
             rival = Some(c.clone());
@@ -673,7 +687,15 @@ impl<'a> Analysis<'a> {
             conf = conf.max(0.85) + 0.05;
         }
         if main.flags.any(
-            Flag::OUT_OF_RANGE | Flag::REPEATS | Flag::UNLISTED | Flag::HOLLOW | Flag::OVERLAP | Flag::CELL_SPAM | Flag::ABSURD | Flag::NO_VIDEO | Flag::SHUFFLED,
+            Flag::OUT_OF_RANGE
+                | Flag::REPEATS
+                | Flag::UNLISTED
+                | Flag::HOLLOW
+                | Flag::OVERLAP
+                | Flag::CELL_SPAM
+                | Flag::ABSURD
+                | Flag::NO_VIDEO
+                | Flag::SHUFFLED,
         ) {
             conf *= 0.7;
         }
@@ -683,7 +705,12 @@ impl<'a> Analysis<'a> {
             }
             match self.r.candidate(t) {
                 None => true,
-                Some(c) => c.class != CLASS_ALTERNATE && c.class != CLASS_DUPLICATE && c.part_of != main_title && !c.flags.any(Flag::EPISODE | Flag::PLAY_ALL),
+                Some(c) => {
+                    c.class != CLASS_ALTERNATE
+                        && c.class != CLASS_DUPLICATE
+                        && c.part_of != main_title
+                        && !c.flags.any(Flag::EPISODE | Flag::PLAY_ALL)
+                }
             }
         };
         if elsewhere(self.r.menu_play) || elsewhere(self.r.first_play) {
@@ -761,12 +788,20 @@ impl<'a> Analysis<'a> {
                 lo = lo.min(e.duration);
                 hi = hi.max(e.duration);
             }
-            d.because.push(Evidence { signal: "similarLength".to_string(), points: 0.0, detail: format!("{} stretches of {} to {}", n, fmt_dur(lo), fmt_dur(hi)) });
+            d.because.push(Evidence {
+                signal: "similarLength".to_string(),
+                points: 0.0,
+                detail: format!("{} stretches of {} to {}", n, fmt_dur(lo), fmt_dur(hi)),
+            });
             let src = self.r.episodes[0].source.clone();
             let pa = self.r.play_all;
             if src == "titles" && pa != 0 {
                 d.confidence = 0.92;
-                d.because.push(Evidence { signal: "playAll".to_string(), points: 0.0, detail: format!("title {pa} plays them all, which also gives their order") });
+                d.because.push(Evidence {
+                    signal: "playAll".to_string(),
+                    points: 0.0,
+                    detail: format!("title {pa} plays them all, which also gives their order"),
+                });
                 d.summary = format!("A TV disc: {n} episodes, each a title of its own, in the order play-all title {pa} gives.");
             } else if src == "titles" {
                 d.confidence = (0.6 + 0.05 * (n as f64 - 3.0)).min(0.8);
@@ -816,14 +851,18 @@ impl<'a> Analysis<'a> {
             }
             d.confidence = clamp_conf([0.7, 0.7, 0.85, 0.95][least.clamp(0, 3) as usize]);
             d.level = level_of(d.confidence).to_string();
-            d.summary = format!("{}: structures no player would show as they stand.", plural_word(n, "title is a decoy", "titles are decoys"));
+            d.summary =
+                format!("{}: structures no player would show as they stand.", plural_word(n, "title is a decoy", "titles are decoys"));
             self.r.decisions.push(d);
         }
         let mut ch = Decision { kind: "chapters".to_string(), titles: vec![main_title], ..Default::default() };
         match main.chapter_source.as_str() {
             "chapterTable" => {
                 ch.confidence = 0.95;
-                ch.summary = format!("{}, from the chapter table and the play times of the cells.", plural_word(main.chapters, "chapter", "chapters"));
+                ch.summary = format!(
+                    "{}, from the chapter table and the play times of the cells.",
+                    plural_word(main.chapters, "chapter", "chapters")
+                );
                 if main.flags.has(Flag::BAD_CHAPTERS) {
                     ch.confidence = 0.7;
                     ch.against.push(Evidence {
@@ -835,7 +874,10 @@ impl<'a> Analysis<'a> {
             }
             "programs" => {
                 ch.confidence = 0.6;
-                ch.summary = format!("{}, one for each program: the chapter table names nothing the title plays.", plural_word(main.chapters, "chapter", "chapters"));
+                ch.summary = format!(
+                    "{}, one for each program: the chapter table names nothing the title plays.",
+                    plural_word(main.chapters, "chapter", "chapters")
+                );
             }
             _ => {
                 ch.confidence = 0.3;
@@ -886,7 +928,10 @@ impl<'a> Analysis<'a> {
             self.r.warnings.push(s);
         }
         if main.flags.has(Flag::OUT_OF_RANGE) {
-            self.r.warnings.push(format!("The main title (title {}) has cells outside its video files: the copy may be incomplete or damaged.", main.title_num));
+            self.r.warnings.push(format!(
+                "The main title (title {}) has cells outside its video files: the copy may be incomplete or damaged.",
+                main.title_num
+            ));
         }
         if let Some(pl) = &self.r.feature
             && pl.source == "chain"
@@ -903,7 +948,10 @@ impl<'a> Analysis<'a> {
         }
         let fixed = self.d.repairs.iter().filter(|r| r.fixed).count() as i64;
         if fixed > 0 {
-            self.r.warnings.push(format!("The disc's tables disagreed in {}, mended from the tables that agree.", plural_word(fixed, "place", "places")));
+            self.r.warnings.push(format!(
+                "The disc's tables disagreed in {}, mended from the tables that agree.",
+                plural_word(fixed, "place", "places")
+            ));
         }
     }
 }
@@ -949,8 +997,11 @@ impl Ranking {
             let _ = writeln!(b, "Warning: {w}");
         }
         if !self.episodes.is_empty() {
-            let list: Vec<String> =
-                self.episodes.iter().map(|e| if e.source == "titles" { format!("{}", e.title) } else { format!("{}@{}", e.title, fmt_dur(e.start_sec)) }).collect();
+            let list: Vec<String> = self
+                .episodes
+                .iter()
+                .map(|e| if e.source == "titles" { format!("{}", e.title) } else { format!("{}@{}", e.title, fmt_dur(e.start_sec)) })
+                .collect();
             let _ = writeln!(b, "Episodes in order: {}", list.join(", "));
         }
         for v in &self.versions {
@@ -961,7 +1012,17 @@ impl Ranking {
                 let _ = writeln!(b, "... and {} more", self.candidates.len() - i);
                 break;
             }
-            let _ = write!(b, "{:2}. title {} (VTS {}, PGC {}) {} score {:.1} [{}]", i + 1, c.title_num, c.vts, c.pgc, fmt_dur(c.duration), round1(c.score), c.class);
+            let _ = write!(
+                b,
+                "{:2}. title {} (VTS {}, PGC {}) {} score {:.1} [{}]",
+                i + 1,
+                c.title_num,
+                c.vts,
+                c.pgc,
+                fmt_dur(c.duration),
+                round1(c.score),
+                c.class
+            );
             let fl = c.flags.to_string();
             if !fl.is_empty() {
                 let _ = write!(b, " {{{fl}}}");

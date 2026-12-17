@@ -11,8 +11,8 @@ use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::ops::{BitAnd, BitOr, BitOrAssign};
 use std::panic::AssertUnwindSafe;
-use std::sync::atomic::AtomicI64;
 use std::sync::Arc;
+use std::sync::atomic::AtomicI64;
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
@@ -711,7 +711,10 @@ pub(crate) fn first_play_target(disc: &Arc<Disc>, length: &mut dyn FnMut(i64) ->
         return (0, Vec::new());
     }
     std::panic::catch_unwind(AssertUnwindSafe(|| {
-        let mut nav = Nav::new(disc.clone(), NavOptions { register_options: RegisterOptions { rand: Some(deterministic_rand()), ..Default::default() } });
+        let mut nav = Nav::new(
+            disc.clone(),
+            NavOptions { register_options: RegisterOptions { rand: Some(deterministic_rand()), ..Default::default() } },
+        );
         nav.set_lean(true);
         nav.set_fuel(Some(fuel.clone()));
         let st = nav.start();
@@ -824,7 +827,10 @@ pub fn analyze_shared(disc: &Arc<Disc>, opt: &RankOptions) -> Ranking {
         let cs = &a.r.candidates;
         order.sort_by(|&i, &j| {
             let (x, y) = (&cs[i], &cs[j]);
-            cmp_f(y.score, x.score).then(cmp_f(y.distinct, x.distinct)).then(cmp_f(y.duration, x.duration)).then(x.title_num.cmp(&y.title_num))
+            cmp_f(y.score, x.score)
+                .then(cmp_f(y.distinct, x.distinct))
+                .then(cmp_f(y.duration, x.duration))
+                .then(x.title_num.cmp(&y.title_num))
         });
     }
     let mut sorted: Vec<Candidate> = Vec::with_capacity(order.len());
@@ -861,7 +867,8 @@ impl<'a> Analysis<'a> {
             return f.clone();
         }
         let d: &'a Disc = self.d;
-        let mut f = VtsFacts { size: 0, file: self.opt.file_sectors.get(&n).copied().unwrap_or(0), ix: None, vobus: None, v: d.vts.get(&n) };
+        let mut f =
+            VtsFacts { size: 0, file: self.opt.file_sectors.get(&n).copied().unwrap_or(0), ix: None, vobus: None, v: d.vts.get(&n) };
         let Some(v) = f.v else {
             self.vts.insert(n, f.clone());
             return f;
@@ -904,7 +911,7 @@ impl<'a> Analysis<'a> {
 
     /// Reads one title both ways (see paths.rs), scores each and keeps the one that shows more of
     /// what is really there.
-    fn title(&mut self, number: i64) -> Option<(Feat, Candidate)> {
+    pub(crate) fn title(&mut self, number: i64) -> Option<(Feat, Candidate)> {
         let ts = Arc::new(self.d.title(number)?);
         let (mut f, mut c) = self.measure(ts.clone());
         self.score_title(&mut f, &mut c, &ts);
@@ -912,7 +919,8 @@ impl<'a> Analysis<'a> {
             f.whole = true;
             return Some((f, c));
         }
-        let Some(p) = played_title(self.disc, number, RegisterOptions::default(), Some(self.fuel.clone()), ts.cells.len() as i64 + 8) else {
+        let Some(p) = played_title(self.disc, number, RegisterOptions::default(), Some(self.fuel.clone()), ts.cells.len() as i64 + 8)
+        else {
             return Some((f, c));
         };
         if same_path(&ts, &p.ts) || p.ts.cells.is_empty() {
@@ -1181,7 +1189,12 @@ impl<'a> Analysis<'a> {
             c.add("pastVOBEnd", 0.0, Flag::OUT_OF_RANGE, format!("{} cells run past the end of the title VOB", f.partial));
         }
         if f.past_end > 0 {
-            c.add("pastFileEnd", 0.0, Flag::NONE, format!("{} cells run past the end of the VOB files: the copy may be incomplete", f.past_end));
+            c.add(
+                "pastFileEnd",
+                0.0,
+                Flag::NONE,
+                format!("{} cells run past the end of the VOB files: the copy may be incomplete", f.past_end),
+            );
         }
         if f.unlisted > 0 {
             let share = f.unlisted as f64 / nseq.max(1) as f64;
@@ -1194,13 +1207,28 @@ impl<'a> Analysis<'a> {
         }
         if f.off_vobu > 0 {
             let share = f.off_vobu as f64 / nseq.max(1) as f64;
-            c.add("offVOBU", w.off_vobu_share * share, Flag::NONE, format!("{} of {} cells don't start where the VOBU map says a VOBU starts", f.off_vobu, nseq));
+            c.add(
+                "offVOBU",
+                w.off_vobu_share * share,
+                Flag::NONE,
+                format!("{} of {} cells don't start where the VOBU map says a VOBU starts", f.off_vobu, nseq),
+            );
         }
         if f.hollow > 0.0 && f.total > 0.0 {
-            c.add("hollowCells", w.hollow_share * f.hollow / f.total, Flag::HOLLOW, format!("{} of its play time is in cells too small to hold it", fmt_dur(f.hollow)));
+            c.add(
+                "hollowCells",
+                w.hollow_share * f.hollow / f.total,
+                Flag::HOLLOW,
+                format!("{} of its play time is in cells too small to hold it", fmt_dur(f.hollow)),
+            );
         }
         if f.overlaps >= 2 && f.overlaps * 10 >= f.spans.len() as i64 {
-            c.add("overlappingCells", w.overlap, Flag::OVERLAP, format!("{} of its {} distinct cells lie over other cells on the disc", f.overlaps, f.spans.len()));
+            c.add(
+                "overlappingCells",
+                w.overlap,
+                Flag::OVERLAP,
+                format!("{} of its {} distinct cells lie over other cells on the disc", f.overlaps, f.spans.len()),
+            );
         }
         if f.valid > 0.0 {
             let mut once = 0.0;
@@ -1220,7 +1248,12 @@ impl<'a> Analysis<'a> {
             let rep = 1.0 - once / f.valid;
             if rep > 0.02 {
                 f.repeat = rep;
-                c.add("repeats", w.repeats * rep, Flag::REPEATS, format!("{:.0}% of its play time replays cells it already played", 100.0 * rep));
+                c.add(
+                    "repeats",
+                    w.repeats * rep,
+                    Flag::REPEATS,
+                    format!("{:.0}% of its play time replays cells it already played", 100.0 * rep),
+                );
             }
         } else if nseq > 1 {
             let seen: HashSet<CellRange> = f.seq.iter().copied().collect();
@@ -1242,7 +1275,12 @@ impl<'a> Analysis<'a> {
             // Authored video plays forwards through the disc, but for the odd shared scene. A title
             // that keeps jumping back was put together from other titles' cells.
             if f.back >= 4 && share >= 0.25 {
-                c.add("scrambled", w.scrambled, Flag::SHUFFLED, "a quarter or more of its steps jump back on the disc: it is put together from cells in no order".to_string());
+                c.add(
+                    "scrambled",
+                    w.scrambled,
+                    Flag::SHUFFLED,
+                    "a quarter or more of its steps jump back on the disc: it is put together from cells in no order".to_string(),
+                );
             }
         }
         // A short title made of very short cells that all have some length is a frame-by-frame
@@ -1251,7 +1289,12 @@ impl<'a> Analysis<'a> {
         // longer.
         let animation = f.zero == 0 && c.duration < MAX_ANIMATION_SEC;
         if (f.tiny >= 10 && f.tiny * 2 >= cells && !animation) || f.zero >= 20 {
-            c.add("cellSpam", w.cell_spam, Flag::CELL_SPAM, format!("{} of {} cells are under a second long ({} zero-length)", f.tiny, cells, f.zero));
+            c.add(
+                "cellSpam",
+                w.cell_spam,
+                Flag::CELL_SPAM,
+                format!("{} of {} cells are under a second long ({} zero-length)", f.tiny, cells, f.zero),
+            );
         }
         if f.max_cell > ABSURD_CELL_SEC {
             c.add("absurdCell", w.absurd_cell, Flag::ABSURD, format!("a cell claims to last {}, which isn't counted", fmt_dur(f.max_cell)));
@@ -1260,18 +1303,31 @@ impl<'a> Analysis<'a> {
             c.add("loop", w.loop_, Flag::LOOP, "its PGC chain links back on itself".to_string());
         }
         if f.bad_ptt {
-            c.add("badChapters", w.bad_chapters, Flag::BAD_CHAPTERS, "its chapter table names PGCs or programs that don't exist".to_string());
+            c.add(
+                "badChapters",
+                w.bad_chapters,
+                Flag::BAD_CHAPTERS,
+                "its chapter table names PGCs or programs that don't exist".to_string(),
+            );
         }
         if f.mismatch > 0 {
             c.add(
                 "timeMismatch",
                 w.time_mismatch,
                 Flag::NONE,
-                format!("{} a play time that isn't the sum of its cells'", plural_word(f.mismatch, "program chain gives", "program chains give")),
+                format!(
+                    "{} a play time that isn't the sum of its cells'",
+                    plural_word(f.mismatch, "program chain gives", "program chains give")
+                ),
             );
         }
         if ts.chapter_source == "programs" {
-            c.add("chaptersFromPrograms", 0.0, Flag::NONE, "its chapter table names nothing it plays: each program is taken as a chapter".to_string());
+            c.add(
+                "chaptersFromPrograms",
+                0.0,
+                Flag::NONE,
+                "its chapter table names nothing it plays: each program is taken as a chapter".to_string(),
+            );
         }
         let n = ts.chapters.len();
         if n >= 3 && ts.duration > 0.0 {
@@ -1283,12 +1339,22 @@ impl<'a> Analysis<'a> {
             }
             let cv = (var / n as f64).sqrt() / mean;
             if cv < 0.8 && (60.0..=20.0 * 60.0).contains(&mean) {
-                c.add("evenChapters", w.regular_chapters, Flag::NONE, format!("{} chapters of even length (about {} each)", n, fmt_dur(mean)));
+                c.add(
+                    "evenChapters",
+                    w.regular_chapters,
+                    Flag::NONE,
+                    format!("{} chapters of even length (about {} each)", n, fmt_dur(mean)),
+                );
             }
         }
         for rep in &self.d.ifo_reports {
             if rep.vts == ts.vts && rep.used == "BUP" {
-                c.add("fromBackup", 0.0, Flag::FROM_BACKUP, format!("its title set was read from {}: {}", format!("{}.BUP", rep.name), rep.note));
+                c.add(
+                    "fromBackup",
+                    0.0,
+                    Flag::FROM_BACKUP,
+                    format!("its title set was read from {}: {}", format!("{}.BUP", rep.name), rep.note),
+                );
             }
         }
         if self.opt.files_known && !self.opt.file_sectors.is_empty() && self.opt.file_sectors.get(&ts.vts).copied().unwrap_or(0) == 0 {
@@ -1411,12 +1477,7 @@ impl<'a> Analysis<'a> {
             {
                 let on = self.feats[o].title;
                 let wd = self.w.duplicate;
-                self.cand_mut(fi).add(
-                    "duplicate",
-                    wd,
-                    Flag::DUPLICATE,
-                    format!("plays the same cells in the same order as title {on}"),
-                );
+                self.cand_mut(fi).add("duplicate", wd, Flag::DUPLICATE, format!("plays the same cells in the same order as title {on}"));
                 continue;
             }
             firsts.entry(k).or_insert(fi);
@@ -1500,7 +1561,12 @@ impl<'a> Analysis<'a> {
         let dpm = self.w.distinct_per_minute;
         let c = self.cand_mut(fi);
         let pts = -dpm * c.distinct / 60.0 * share;
-        c.add("borrowedVideo", pts, Flag::NONE, format!("{:.0}% of its video is what other titles play in order: that isn't counted for it", 100.0 * share));
+        c.add(
+            "borrowedVideo",
+            pts,
+            Flag::NONE,
+            format!("{:.0}% of its video is what other titles play in order: that isn't counted for it", 100.0 * share),
+        );
     }
 
     /// Applies what the disc as a whole says: navigation targets, stream counts and where the video
@@ -1520,7 +1586,12 @@ impl<'a> Analysis<'a> {
         if let Some(&fi) = self.by_title.get(&fp) {
             let c = self.cand_mut(fi);
             let pts = w.first_play + w.first_play_per_minute * c.distinct / 60.0;
-            c.add("firstPlay", pts, Flag::FIRST_PLAY | Flag::MENU_TARGET, "first play reaches it by itself (a dry run of the disc's own program)".to_string());
+            c.add(
+                "firstPlay",
+                pts,
+                Flag::FIRST_PLAY | Flag::MENU_TARGET,
+                "first play reaches it by itself (a dry run of the disc's own program)".to_string(),
+            );
         }
         for t in intros {
             if let Some(&fi) = self.by_title.get(&t) {
@@ -1535,7 +1606,12 @@ impl<'a> Analysis<'a> {
             if let Some(&fi) = self.by_title.get(&t) {
                 self.feats[fi].refs = n;
                 if t != fp {
-                    self.cand_mut(fi).add("menuReference", w.menu_reference, Flag::MENU_TARGET, format!("{} in the menus jump to it", plural_word(n, "command", "commands")));
+                    self.cand_mut(fi).add(
+                        "menuReference",
+                        w.menu_reference,
+                        Flag::MENU_TARGET,
+                        format!("{} in the menus jump to it", plural_word(n, "command", "commands")),
+                    );
                 }
             }
         }
@@ -1543,7 +1619,12 @@ impl<'a> Analysis<'a> {
         if let Some(&fi) = self.by_title.get(&fj)
             && fj != fp
         {
-            self.cand_mut(fi).add("firstMenuJump", w.first_menu_jump, Flag::MENU_TARGET, "it is the first title the disc's first menu jumps to".to_string());
+            self.cand_mut(fi).add(
+                "firstMenuJump",
+                w.first_menu_jump,
+                Flag::MENU_TARGET,
+                "it is the first title the disc's first menu jumps to".to_string(),
+            );
         }
         for &t in &opt.menu_targets {
             if let Some(&fi) = self.by_title.get(&t)
@@ -1564,7 +1645,12 @@ impl<'a> Analysis<'a> {
             for fi in 0..self.feats.len() {
                 let t = self.cand(fi).title_num;
                 if !self.reach.depth.contains_key(&t) && !self.cand(fi).flags.has(Flag::MENU_TARGET) {
-                    self.cand_mut(fi).add("unreachable", w.unreachable, Flag::UNREACHABLE, "no command and no menu button on the disc leads to it".to_string());
+                    self.cand_mut(fi).add(
+                        "unreachable",
+                        w.unreachable,
+                        Flag::UNREACHABLE,
+                        "no command and no menu button on the disc leads to it".to_string(),
+                    );
                 }
             }
         }
@@ -1755,7 +1841,10 @@ pub(crate) fn episode_like(durations: &[f64]) -> bool {
     let mut ds = durations.to_vec();
     ds.sort_by(|a, b| cmp_f(*a, *b));
     let med = ds[ds.len() / 2];
-    ds[0] >= MIN_EPISODE_SEC && ds[ds.len() - 1] <= MAX_EPISODE_SEC && ds[0] >= med * (1.0 - EPISODE_TOLERANT) && ds[ds.len() - 1] <= med * (1.0 + EPISODE_TOLERANT)
+    ds[0] >= MIN_EPISODE_SEC
+        && ds[ds.len() - 1] <= MAX_EPISODE_SEC
+        && ds[0] >= med * (1.0 - EPISODE_TOLERANT)
+        && ds[ds.len() - 1] <= med * (1.0 + EPISODE_TOLERANT)
 }
 
 /// Counts the independent signs that a title is a decoy.

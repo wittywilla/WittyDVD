@@ -19,6 +19,8 @@ pub mod nav;
 pub mod navpack;
 pub mod open;
 pub mod paths;
+#[cfg(test)]
+mod rank_tests;
 pub mod reach;
 pub mod runs;
 pub mod spu;
