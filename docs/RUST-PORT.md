@@ -21,6 +21,7 @@ test is a binary of its own (`[[test]] memory_budget`), so no other test's alloc
 
 | Decision | Why |
 |---|---|
+| Every row that plays goes to the module's disc player, `/play/disc/wittydvd/{item}?mode=…`, and carries it as `playRoute` (DSC-026). The film's row adds `&t=<seconds>` when the source is asked with a resume point `t`. The host's `Item` has no resume point, so the module can't find one itself. | The host turns a play on a card into going to `playRoute`. That way every app opens the same disc player instead of its own file player. |
 | Scrambled discs: the engine checks at open (sampled packs of the menus and the feature) and on every menu scan; the host checks every pack of every range a disc transcode reads (`wms-guard`'s guarded reader stops at the first scrambled pack with the fixed refusal and bounds-checks extents). In Go the module checked each title stream itself. | One guard where the bytes are read covers every module and app; nothing is decrypted anywhere. |
 | The DVD session enforces the disc's locks unless `Prefs.ignore_locks` (seeking and pausing are reported for the player). | 0.9's server did it in its session layer; one place covers every app and the in-process player. |
 | One crate for the engine and the player session (`witty-dvd`, `witty_dvd::player`); no helper program. | WittyMediaPlayer links it in-process (Decision 4 of the discs plan); the module mounts the same session through WittyDisc's `witty-disc-routes`. |

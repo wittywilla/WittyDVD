@@ -174,3 +174,9 @@ confirmed with the SDUI session (it passes `witty check --strict`).
 - `ItemFile.path` (the file's path within the item's folder or image) names the disc's files; `name` only when empty.
 - A parental version opens with `OpenRequest.parental` (0 to 8), which witty-disc-routes holds to the module's
   limit (`parental_level`). `POST /discs/{item}/play` answers the level to pass.
+
+## WittyDisc 47aae25, SDK sdk/sdui-0.10 bc41817
+
+- `witty` is now `rev = "bc41817"`, spelled the same as `witty-disc-routes` spells it. Cargo.lock has one WittyModule rev.
+- DSC-026: the rows that play go to `/play/disc/wittydvd/{item}` and carry `playRoute`. The film's row adds `t` when the
+  source is asked with one. Test: `tests::play_goes_to_the_disc_player`.

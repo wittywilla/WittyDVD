@@ -485,6 +485,50 @@ fn rows_of(info: &DiscInfo, labels: &Labels, choice: Option<&Choice>, who: Who, 
     sections::answer(&r).items.into_iter().map(|m| json!(m)).collect()
 }
 
+/// The rows of one source asked with a resume point `t`.
+fn rows_from(info: &DiscInfo, source: &str, t: Value) -> Vec<Value> {
+    let req =
+        SourceRequest { params: BTreeMap::from([("item".into(), json!("7")), ("t".into(), t)]), limit: Some(5000), ..Default::default() };
+    let none = Labels::default();
+    let r = Rows { source, item: "7", info, labels: &none, choice: None, who: VIEWER, req: &req };
+    sections::answer(&r).items.into_iter().map(|m| json!(m)).collect()
+}
+
+// DSC-026: playing goes to the module's disc player, from the resume point for the film.
+#[test]
+fn play_goes_to_the_disc_player() {
+    let info = Fixed::info(Want { page: true });
+    let none = Labels::default();
+    for source in ["wittydvd.feature", "wittydvd.scenes", "wittydvd.bonus", "wittydvd.menus", "wittydvd.episodes", "wittydvd.versions"] {
+        for r in rows_of(&info, &none, None, VIEWER, source) {
+            match r["route"].as_str() {
+                Some(route) if route.starts_with("/play/") => {
+                    assert!(route.starts_with("/play/disc/wittydvd/7?"), "{source}: {r}");
+                    assert_eq!(r["playRoute"], route, "{source}: {r}");
+                }
+                _ => assert!(r.get("playRoute").is_none(), "{source}: {r}"),
+            }
+        }
+    }
+    // The candidates in "why" play; the diagnosis rows don't.
+    for source in ["wittydvd.why", "wittydvd.copy"] {
+        for r in rows_of(&info, &none, None, ADMIN, source) {
+            let plays = r["route"].as_str().is_some_and(|x| x.starts_with("/play/disc/wittydvd/7?"));
+            assert_eq!(r.get("playRoute").is_some(), plays, "{source}: {r}");
+        }
+    }
+    assert!(rows_of(&info, &none, None, ADMIN, "wittydvd.copy").iter().all(|r| r.get("playRoute").is_none()));
+    let f = rows_from(&info, "wittydvd.feature", json!(1200));
+    assert_eq!(f[0]["playRoute"], "/play/disc/wittydvd/7?mode=title&t=1200");
+    assert_eq!(f[0]["route"], "/play/disc/wittydvd/7?mode=title");
+    // The scenes keep their own start; only the film resumes.
+    assert_eq!(f[1]["playRoute"], f[1]["route"]);
+    assert_eq!(rows_from(&info, "wittydvd.feature", json!("90.5"))[0]["playRoute"], "/play/disc/wittydvd/7?mode=title&t=90");
+    for none in [json!(0), json!(-5), json!("soon"), json!(null)] {
+        assert_eq!(rows_from(&info, "wittydvd.feature", none)[0]["playRoute"], "/play/disc/wittydvd/7?mode=title");
+    }
+}
+
 const ADMIN: Who = Who { id: 1, admin: true };
 const VIEWER: Who = Who { id: 2, admin: false };
 
@@ -494,13 +538,13 @@ fn sources() {
     let info = Fixed::info(Want { page: true });
     let none = Labels::default();
     let f = rows_of(&info, &none, None, VIEWER, "wittydvd.feature");
-    assert!(f.len() == 2 && f[0]["title"] == "Play the film" && f[0]["route"] == "/play/7?mode=title", "feature: {f:?}");
+    assert!(f.len() == 2 && f[0]["title"] == "Play the film" && f[0]["route"] == "/play/disc/wittydvd/7?mode=title", "feature: {f:?}");
     assert_eq!(f[0]["subtitle"], "1 hr 30 min");
     assert_eq!(f[1]["subtitle"], "2 chapters");
     let s = rows_of(&info, &none, None, VIEWER, "wittydvd.scenes");
     assert!(s.len() == 2 && s[1]["images"]["backdrop"] == "/api/modules/wittydvd/discs/7/thumb/2/2", "scenes: {s:?}");
     assert_eq!(s[0]["title"], "Scene 1");
-    assert_eq!(s[1]["route"], "/play/7?mode=title&ttn=2&chapter=2");
+    assert_eq!(s[1]["route"], "/play/disc/wittydvd/7?mode=title&ttn=2&chapter=2");
     let why = rows_of(&info, &none, None, ADMIN, "wittydvd.why");
     assert!(why.len() >= 3 && why[0]["title"] == "Title 2 is the film", "why: {why:?}");
     let op = |r: &Value| r["action"]["op"].as_str().unwrap_or("").to_owned();
@@ -517,7 +561,7 @@ fn sources() {
     assert!(b.len() == 1 && b[0]["title"] == "Making of" && b[0]["subtitle"] == "5 min · title 1", "{b:?}");
     assert_eq!(rows_of(&info, &names, None, VIEWER, "wittydvd.scenes")[1]["title"], "The dragon");
     let m = rows_of(&info, &none, None, VIEWER, "wittydvd.menus");
-    assert!(m.len() == 1 && m[0]["route"] == "/play/7?mode=menu&menu=root&menuVts=1", "{m:?}");
+    assert!(m.len() == 1 && m[0]["route"] == "/play/disc/wittydvd/7?mode=menu&menu=root&menuVts=1", "{m:?}");
     // A chosen title is the film: the engine's pick is another version to see in Why.
     let c = Choice { ttn: 1, by: 1 };
     let why = rows_of(&info, &none, Some(&c), ADMIN, "wittydvd.why");
@@ -625,7 +669,7 @@ fn episodes_versions_and_decoys_of_real_discs() {
     assert!(eps[0]["route"].as_str().unwrap().ends_with("title&episode=1"));
     let (multi, _, _e) = synth(&testkit::multi_angle());
     let v = rows_of(&multi, &none, None, VIEWER, "wittydvd.versions");
-    assert!(v.iter().all(|r| r["route"].as_str().unwrap().starts_with("/play/7?mode=title&ttn=")), "{v:?}");
+    assert!(v.iter().all(|r| r["route"].as_str().unwrap().starts_with("/play/disc/wittydvd/7?mode=title&ttn=")), "{v:?}");
     let (decoys, _, _f) = synth(&testkit::decoy99());
     assert!(decoys.rank.as_ref().unwrap().decoys > 0);
     let why = rows_of(&decoys, &none, None, VIEWER, "wittydvd.why");

@@ -33,6 +33,33 @@ pub struct Rows<'a> {
 
 type Row = Map<String, Value>;
 
+/// Where the disc player is: `/play/disc/wittydvd/{item}`, the module's player in every app.
+pub const PLAY: &str = "/play/disc/wittydvd/";
+
+/// The resume point the source was asked with (`t`, in seconds), when there is one.
+fn resume_sec(req: &SourceRequest) -> Option<i64> {
+    let t = req.params.get("t")?;
+    let sec = t.as_i64().or_else(|| t.as_f64().map(|f| f as i64)).or_else(|| t.as_str()?.trim().parse::<f64>().ok().map(|f| f as i64))?;
+    (sec > 0).then_some(sec)
+}
+
+/// Gives every row that plays its `playRoute`, the address the host turns a play into: its own route,
+/// and for the film, from the resume point (`t`) when there is one.
+fn with_play_routes(rows: Vec<Row>, req: &SourceRequest) -> Vec<Row> {
+    let t = resume_sec(req);
+    rows.into_iter()
+        .map(|mut r| {
+            let Some(route) = r.get("route").and_then(Value::as_str).filter(|x| x.starts_with(PLAY)).map(str::to_owned) else { return r };
+            let play = match (r.get("id").and_then(Value::as_str), t) {
+                (Some("play"), Some(t)) => format!("{route}&t={t}"),
+                _ => route,
+            };
+            r.insert("playRoute".into(), json!(play));
+            r
+        })
+        .collect()
+}
+
 fn row(id: impl Into<String>, title: impl Into<String>) -> Row {
     let mut r = Row::new();
     r.insert("id".into(), json!(id.into()));
@@ -94,7 +121,7 @@ fn class_words(class: &str) -> &'static str {
 
 impl Rows<'_> {
     fn play(&self, q: &str) -> String {
-        format!("/play/{}?mode={q}", self.item)
+        format!("{PLAY}{}?mode={q}", self.item)
     }
 
     /// What Play plays: the chosen title, or else the engine's pick.
@@ -396,7 +423,7 @@ impl Rows<'_> {
 /// Answers a source: the rows, paged as the request says (`limit` is the page's size, `cursor` where it
 /// starts) and as the source's own `limit` parameter caps it.
 pub fn answer(r: &Rows<'_>) -> SourceAnswer {
-    let all = r.rows();
+    let all = with_play_routes(r.rows(), r.req);
     let total = all.len();
     let start = r.req.cursor.as_deref().and_then(|c| c.parse::<usize>().ok()).unwrap_or(0).min(total);
     let cap = r.req.params.get("limit").and_then(Value::as_i64).filter(|l| *l > 0).map(|l| l as usize);
