@@ -165,3 +165,12 @@ confirmed with the SDUI session (it passes `witty check --strict`).
 | BIM-211 limits | `witty-disc-routes`: `opening_a_disc_only_evicts_your_own_first`, `sweep_only_while_discs_are_open`, `the_fifth_disc_of_an_account_closes_its_oldest` |
 | BIM-212 scrambled refused | `an_encrypted_disc_gets_a_plain_refusal`; `witty-disc-routes` `protected_discs_are_refused_plainly` |
 | BIM-214 channel clips | the server's, not the module's |
+
+## WittyDisc c43dd6b, SDK sdk/host-tv 4c17fc0
+
+- The module and witty-disc-routes share one `witty` (WittyModule `rev = "4c17fc0"`, spelled the same so Cargo
+  sees one crate). Transcode goes through the typed `HostClient::transcode(&TranscodeRequest)`; `engine_glue::typed`
+  turns the body into the SDK's type, so a field the host doesn't have fails here.
+- `ItemFile.path` (the file's path within the item's folder or image) names the disc's files; `name` only when empty.
+- A parental version opens with `OpenRequest.parental` (0 to 8), which witty-disc-routes holds to the module's
+  limit (`parental_level`). `POST /discs/{item}/play` answers the level to pass.

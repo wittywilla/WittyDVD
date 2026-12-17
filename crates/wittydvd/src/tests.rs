@@ -316,7 +316,7 @@ fn key_follows_the_disc() {
     assert_ne!(k, disckey::of_item("7", &[(0, "a.iso", 10)], "u", "v1"), "a disc that changed kept its key");
     assert_ne!(k, disckey::of_item("8", &[(0, "a.iso", 10)], "t", "v1"));
     let mut item = Item { id: "7".into(), ..Default::default() };
-    item.files.push(ItemFile { index: 0, name: "VIDEO_TS/VIDEO_TS.IFO".into(), size: 4, mime: None });
+    item.files.push(ItemFile { index: 0, name: "VIDEO_TS/VIDEO_TS.IFO".into(), size: 4, mime: None, path: "VIDEO_TS/VIDEO_TS.IFO".into() });
     let a = engine_glue::key(&item);
     item.files[0].size = 5;
     assert_ne!(engine_glue::key(&item), a);
@@ -369,7 +369,7 @@ fn the_reader_reads_by_range() {
 
 #[test]
 fn an_items_files_are_a_disc() {
-    let file = |index, name: &str, size| ItemFile { index, name: name.into(), size, mime: None };
+    let file = |index, name: &str, size| ItemFile { index, name: name.into(), size, mime: None, path: name.into() };
     let item = |files| Item { id: "7".into(), title: "Film".into(), files, ..Default::default() };
     let make = |_: i64, size: u64| -> Arc<dyn Image> { Arc::new(Reader::new(Mem(vec![7; size as usize], Arc::default()), size)) };
     // A folder: the item's own folder name is taken off, and files are found ignoring case.

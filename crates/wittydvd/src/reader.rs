@@ -63,7 +63,11 @@ impl Fetch for HostFile {
         let mut headers = HeaderMap::new();
         headers.insert(header::RANGE, range.parse().map_err(|_| io::Error::from(io::ErrorKind::InvalidInput))?);
         self.runtime.block_on(async {
-            let r = self.host.read_item_file(&self.item, self.index, headers).await.map_err(problem)?;
+            let r = self
+                .host
+                .read_item_file(&self.item, self.index, &witty::host::ReadItemFileParams::default(), headers)
+                .await
+                .map_err(problem)?;
             // A host that ignores Range sends the whole file: that is only taken when it is small.
             let partial = r.status().as_u16() == 206;
             let skip = if partial { 0 } else { usize::try_from(offset).unwrap_or(usize::MAX) };
@@ -117,7 +121,11 @@ pub fn open_with(item: &Item, make: impl Fn(i64, u64) -> Arc<dyn Image>) -> io::
     let files = item
         .files
         .iter()
-        .map(|f| Listed { path: f.name.clone(), size: f.size, reader: make(f.index, u64::try_from(f.size).unwrap_or(0)) })
+        .map(|f| Listed {
+            path: if f.path.is_empty() { f.name.clone() } else { f.path.clone() },
+            size: f.size,
+            reader: make(f.index, u64::try_from(f.size).unwrap_or(0)),
+        })
         .collect::<Vec<_>>();
     if files.is_empty() {
         return Err(io::Error::new(io::ErrorKind::NotFound, "the item has no files"));

@@ -47,7 +47,8 @@ pub struct Real<'a>(pub &'a Cx);
 
 /// The disc's key: what it is made of and when the host says it changed.
 pub fn key(item: &Item) -> String {
-    let files: Vec<(i64, &str, i64)> = item.files.iter().map(|f| (f.index, f.name.as_str(), f.size)).collect();
+    let files: Vec<(i64, &str, i64)> =
+        item.files.iter().map(|f| (f.index, if f.path.is_empty() { f.name.as_str() } else { f.path.as_str() }, f.size)).collect();
     disckey::of_item(&item.id, &files, &format!("{:?}", item.added), "dvd1")
 }
 
@@ -314,11 +315,10 @@ pub fn still_body(item: &str, media: &witty_disc_session::Media, at: f64, file: 
     })
 }
 
-#[derive(serde::Deserialize)]
-struct Began {
-    #[allow(dead_code)]
-    session: Option<String>,
-    url: String,
+/// The body as the SDK's typed request: a field the host's schema doesn't have is caught here, not by
+/// the host.
+pub fn typed(body: serde_json::Value) -> Result<witty::host::TranscodeRequest, Problem> {
+    serde_json::from_value(body).map_err(|e| Problem::new(500, "WD0505", "A transcode request the SDK doesn't know", e.to_string()))
 }
 
 /// Makes a title's bytes into a stream through the host's `transcode`.
@@ -333,8 +333,7 @@ impl witty_disc_routes::Streamer for HostStream {
         opts: witty_disc_routes::StreamOptions,
     ) -> Pin<Box<dyn Future<Output = Result<witty_disc_routes::Stream, Problem>> + Send + 'a>> {
         Box::pin(async move {
-            let body = transcode_body(item, media, &opts);
-            let a: Began = cx.host().0.call(&witty::host::TRANSCODE, &[]).json(Some(&body)).await?;
+            let a = cx.host().transcode(&typed(transcode_body(item, media, &opts))?).await?;
             Ok(witty_disc_routes::Stream { url: a.url, token: media.token.clone() })
         })
     }
@@ -350,8 +349,7 @@ impl witty_disc_routes::Streamer for HostStream {
             if let Ok(b) = tokio::fs::read(&path).await {
                 return Ok(b);
             }
-            let body = still_body(item, media, at, &name);
-            let _: Began = cx.host().0.call(&witty::host::TRANSCODE, &[]).json(Some(&body)).await?;
+            cx.host().transcode(&typed(still_body(item, media, at, &name))?).await?;
             tokio::fs::read(&path).await.map_err(|e| Problem::new(502, "WD0504", "The picture wasn't made", e.to_string()))
         })
     }
