@@ -283,26 +283,58 @@ pub struct DiscInfo {
     pub rank_error: String,
     /// The page, when asked for.
     pub page: Option<Page>,
+    /// What the page is made of, so that an administrator's choice of film can lay it out again.
+    #[serde(skip)]
+    pub kit: Option<std::sync::Arc<PageKit>>,
 }
 
-impl Page {
-    /// Makes one of the disc's titles (`all`, or else one of the extras) the page's film: the one that was
-    /// the film joins the other titles.
-    pub fn choose_main(&mut self, all: &[Title], ttn: i64) {
-        if self.main.as_ref().is_some_and(|m| m.ttn == ttn) {
-            return;
+/// Everything a disc's page is made of, whichever title is the film.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct PageKit {
+    /// Every title, with its chapters and streams.
+    pub titles: Vec<Title>,
+    /// The titles worth watching besides the film.
+    pub listed: Vec<i64>,
+    /// The title set each title is in.
+    pub vts: BTreeMap<i64, i64>,
+    /// The menus of each title set, in the order the page shows them.
+    pub menus: BTreeMap<i64, Vec<Menu>>,
+    /// The disc's own title menu.
+    pub title_menu: Option<Menu>,
+    /// The engine's pick, or -1.
+    pub engine_main: i64,
+    /// How many titles are left out.
+    pub hidden: i64,
+}
+
+impl PageKit {
+    /// The page with `main` as the film: the film first, the others worth watching longest first, and the menus
+    /// of the film's title set.
+    pub fn page(&self, main: i64) -> Page {
+        let find = |n: i64| self.titles.iter().find(|t| t.ttn == n).cloned();
+        let mut extras: Vec<Title> =
+            self.listed.iter().filter(|&&n| n != main).filter_map(|&n| find(n)).collect();
+        // The engine's pick is one of the others when someone chose another film.
+        if main != self.engine_main && !self.listed.contains(&self.engine_main) {
+            extras.extend(find(self.engine_main));
         }
-        let chosen = match self.extras.iter().position(|t| t.ttn == ttn) {
-            Some(i) => self.extras.remove(i),
-            None => match all.iter().find(|t| t.ttn == ttn) {
-                Some(t) => t.clone(),
-                None => return,
-            },
-        };
-        if let Some(old) = self.main.replace(chosen) {
-            self.extras.push(old);
-            self.extras.sort_by(|a, b| b.duration_sec.total_cmp(&a.duration_sec));
+        extras.sort_by(|a, b| b.duration_sec.total_cmp(&a.duration_sec));
+        let mut menus = vec![];
+        if let Some(v) = self.vts.get(&main) {
+            menus.extend(self.menus.get(v).cloned().unwrap_or_default());
         }
+        menus.extend(self.title_menu.clone());
+        Page { main: find(main), extras, menus, hidden: self.hidden }
+    }
+}
+
+impl DiscInfo {
+    /// Lays the page out with `ttn` as the film, as an administrator chose.
+    pub fn with_main(mut self, ttn: i64) -> Self {
+        if let Some(k) = &self.kit {
+            self.page = Some(k.page(ttn));
+        }
+        self
     }
 }
 

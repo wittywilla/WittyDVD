@@ -14,6 +14,7 @@ mod model;
 mod prefs;
 mod reader;
 mod routes;
+mod sections;
 mod sources;
 mod store;
 #[cfg(test)]

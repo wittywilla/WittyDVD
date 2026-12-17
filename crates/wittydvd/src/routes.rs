@@ -9,8 +9,8 @@
 use crate::{
     engine_glue::{Engine, Real, Want},
     host::{CxServer, Server, Who},
-    model::{Analysis, Choice, DiscInfo, Labels, Page},
-    sources, store,
+    model::{Analysis, Choice, DiscInfo, Labels},
+    store,
 };
 use axum::body::Bytes;
 use serde::Deserialize;
@@ -94,7 +94,10 @@ pub async fn do_page<S: Server, E: Engine>(s: &S, e: &E, id: &str) -> Result<Jso
     who(s)?;
     let item = disc(s, id).await?;
     let choice = store::choice(s, id).await?;
-    let info = e.disc(&item, Want { page: true, choice: choice.as_ref().map(|c| c.ttn) }).await?;
+    let mut info = e.disc(&item, Want { page: true }).await?;
+    if let Some(c) = &choice {
+        info = info.with_main(c.ttn);
+    }
     if info.scrambled {
         return Err(
             Problem::new(403, "WD0403", "This disc is encrypted", "encrypted discs aren't supported").fix("Nothing was changed or copied.")
@@ -102,9 +105,6 @@ pub async fn do_page<S: Server, E: Engine>(s: &S, e: &E, id: &str) -> Result<Jso
     }
     let mut page = info.page.clone().ok_or_else(|| Problem::new(500, "WD0500", "The disc has no page", "the engine gave none"))?;
     store::labels(s, id).await?.apply(&mut page);
-    if let Some(c) = &choice {
-        page.choose_main(&[], c.ttn);
-    }
     let mut out = json!({"main": page.main, "extras": page.extras, "menus": page.menus, "rank": null});
     if page.hidden >= 0 {
         out["hidden"] = json!(page.hidden);
@@ -190,7 +190,35 @@ pub async fn do_labels<S: Server>(s: &S, id: &str, body: Labels) -> Result<Json<
     admin(s)?;
     // The disc has to be one this person may see, and this module's.
     disc(s, id).await?;
-    Ok(Json(store::set_labels(s, id, &body).await?))
+    let kept = store::set_labels(s, id, &body).await?;
+    crate::engine_glue::forget_names(id);
+    Ok(Json(kept))
+}
+
+/// What POST /discs/{item}/play says: one of the guide's ids.
+#[derive(Debug, Default, serde::Deserialize)]
+pub struct PlayBody {
+    /// The choice's id (`feature`, `episode:2`, `angle:2`, `cut:3`, `parental:5`, `title:4`, `playall`).
+    pub id: String,
+}
+
+/// GET /discs/{item}/guide: what the engine would play and what else can be asked for, by id.
+pub async fn do_guide<S: Server, E: Engine>(s: &S, e: &E, id: &str) -> Result<Json<Value>, Problem> {
+    who(s)?;
+    let item = disc(s, id).await?;
+    let g = e.guide(&item).await?;
+    Ok(Json(serde_json::to_value(g).unwrap_or(Value::Null)))
+}
+
+/// POST /discs/{item}/play {id}: how to open the disc for a choice of the guide: the start, and the angle and
+/// parental level to set first. The app opens the session (`POST /discs/{item}/sessions`) with them.
+pub async fn do_play<S: Server, E: Engine>(s: &S, e: &E, id: &str, body: PlayBody) -> Result<Json<Value>, Problem> {
+    who(s)?;
+    let item = disc(s, id).await?;
+    let g = e.guide(&item).await?;
+    let c = witty_dvd::player::choose(&g, &body.id)
+        .map_err(|r| Problem::new(404, "WD0404", "The disc has no such choice", r.message).fix("Ask for one of the guide's ids."))?;
+    Ok(Json(json!({"start": c.start, "angle": c.angle, "parental": c.parental, "feature": c.feature})))
 }
 
 async fn get_page(cx: Cx, Path(id): Path<String>) -> Result<Json<Value>, Problem> {
@@ -210,6 +238,13 @@ async fn put_choice(cx: Cx, Path(id): Path<String>, body: Body) -> Result<Json<A
 async fn delete_choice(cx: Cx, Path(id): Path<String>) -> Result<Json<Analysis>, Problem> {
     do_clear_choice(&CxServer(&cx), &Real(&cx), &id).await
 }
+async fn get_guide(cx: Cx, Path(id): Path<String>) -> Result<Json<Value>, Problem> {
+    do_guide(&CxServer(&cx), &Real(&cx), &id).await
+}
+async fn post_play(cx: Cx, Path(id): Path<String>, body: Body) -> Result<Json<Value>, Problem> {
+    let b = read_json::<PlayBody>(body, SMALL_BODY, "{\"id\": \"feature\"}").await?.ok_or_else(|| Problem::mismatch("Say which choice: id."))?;
+    do_play(&CxServer(&cx), &Real(&cx), &id, b).await
+}
 async fn put_labels(cx: Cx, Path(id): Path<String>, body: Body) -> Result<Json<Labels>, Problem> {
     let b = read_json::<Labels>(body, LABELS_BODY, "{titles, chapters}")
         .await?
@@ -226,4 +261,6 @@ pub fn router() -> Router {
         .route("/discs/{item}/analysis", get(get_analysis).merge(post(post_analysis)))
         .route("/discs/{item}/choice", put(put_choice).merge(delete(delete_choice)))
         .route("/discs/{item}/labels", put(put_labels))
+        .route("/discs/{item}/guide", get(get_guide))
+        .route("/discs/{item}/play", post(post_play))
 }

@@ -7,7 +7,8 @@
 //! answers for DVDs only: for anything else, or a disc the person may not see, it answers nothing.
 
 use crate::{
-    engine_glue::{Engine, Rows, Want},
+    engine_glue::{Engine, Want},
+    sections::{self, Rows},
     host::Server,
     routes::{disc, is_dvd},
     store,
@@ -56,8 +57,14 @@ pub async fn answer<S: Server, E: Engine>(s: &S, e: &E, source: &str, req: &Sour
         Err(p) => return Err(p),
         Ok(_) => return nothing(),
     };
-    let info = e.disc(&item, Want { page: wants_page(source) }).await?;
-    let labels = store::labels(s, &id).await?;
     let choice = store::choice(s, &id).await?;
-    e.rows(&Rows { source, info: &info, labels: &labels, choice: choice.as_ref(), who, req })
+    let mut info = e.disc(&item, Want { page: wants_page(source) }).await?;
+    if let Some(c) = &choice {
+        info = info.with_main(c.ttn);
+    }
+    let labels = store::labels(s, &id).await?;
+    if let Some(p) = info.page.as_mut() {
+        labels.apply(p);
+    }
+    Ok(sections::answer(&Rows { source, item: &id, info: &info, labels: &labels, choice: choice.as_ref(), who, req }))
 }

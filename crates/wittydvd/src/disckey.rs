@@ -94,6 +94,13 @@ impl<T: Clone> Cache<T> {
         }
     }
 
+    /// Forgets one answer.
+    pub fn forget(&self, key: &str) {
+        let mut g = self.inner.lock().expect("never held over a panic");
+        g.0.remove(key);
+        g.1.retain(|k| k != key);
+    }
+
     /// Forgets everything.
     pub fn clear(&self) {
         let mut g = self.inner.lock().expect("never held over a panic");
