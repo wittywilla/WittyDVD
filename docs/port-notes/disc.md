@@ -70,3 +70,10 @@ New: `slice_extents_cuts_across_files`, `opened_is_send_and_sync`, `folder_witho
 - `deterministic_rand` (heuristics.go) lives in paths.rs as a xorshift, not Go's generator; `ABSURD_CELL_SEC` is private to paths.rs; heuristics may move both.
 - `played_title` takes `&Arc<Disc>` (the navigator shares it) and catches a navigator panic as Go's `recover` did.
 - Testkit: `*int` -> `Option`, `map[int][]PTT` -> `BTreeMap`, sorts are stable, `Rng` is xorshift (Go used `math/rand`), `TempDir` is a small RAII type, folder names in extents are disc paths.
+
+## WittyDisc rev 2c13d68
+
+- IFOs are read with `DiscFs::read_file_partial`: bytes read before a fault come back in `SourceError::partial`,
+  as Go's reader gave them (gap 3 closed).
+- `Opened.format` is `DiscFs::format()`: `udf`, `iso9660` or `folder` (a bridge disc reads as `udf`) (gap 2 closed).
+- `DiscFs::place(path)` gives a file's extents in the image (gap 1): the player session builds `Media` with it.
