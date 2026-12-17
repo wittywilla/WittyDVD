@@ -88,16 +88,6 @@ impl<F: Fetch> Reader<F> {
     pub fn new(fetch: F, size: u64) -> Self {
         Self { fetch, size }
     }
-
-    /// The file's size.
-    pub fn len(&self) -> u64 {
-        self.size
-    }
-
-    /// Whether it holds nothing.
-    pub fn is_empty(&self) -> bool {
-        self.size == 0
-    }
 }
 
 impl<F: Fetch> Image for Reader<F> {

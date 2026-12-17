@@ -8,9 +8,9 @@
 
 use crate::{
     engine_glue::{Engine, Want},
-    sections::{self, Rows},
     host::Server,
     routes::{disc, is_dvd},
+    sections::{self, Rows},
     store,
 };
 use serde_json::Value;

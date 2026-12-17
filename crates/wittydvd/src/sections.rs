@@ -147,7 +147,11 @@ impl Rows<'_> {
     fn feature(&self) -> Vec<Row> {
         let Some(m) = self.info.page.as_ref().and_then(|p| p.main.as_ref()) else { return vec![] };
         let mut out = vec![set(
-            set(set(row("play", "Play the film"), "subtitle", json!(length_words(self.feature_sec(m.ttn, m.duration_sec)))), "icon", json!("play")),
+            set(
+                set(row("play", "Play the film"), "subtitle", json!(length_words(self.feature_sec(m.ttn, m.duration_sec)))),
+                "icon",
+                json!("play"),
+            ),
             "route",
             json!(self.play("title")),
         )];
@@ -225,7 +229,7 @@ impl Rows<'_> {
         let main = self.main();
         let mut out = vec![];
         for (i, x) in rk.versions.iter().enumerate() {
-            if (x.kind == "angle" && x.main && x.ttn == main) || (x.kind != "angle" && x.ttn == main) {
+            if x.ttn == main && (x.kind != "angle" || x.main) {
                 continue;
             }
             let mut label = if x.label.trim().is_empty() { format!("Title {}", x.ttn) } else { x.label.trim().to_owned() };
@@ -263,7 +267,11 @@ impl Rows<'_> {
             head.insert("subtitle".into(), json!(sub));
             head.insert("badges".into(), json!(["Chosen"]));
         } else {
-            let title = if rk.main < 0 { "No title looks like the film".to_owned() } else { format!("{} is the film", self.title_name(rk.main, self.labels)) };
+            let title = if rk.main < 0 {
+                "No title looks like the film".to_owned()
+            } else {
+                format!("{} is the film", self.title_name(rk.main, self.labels))
+            };
             head.insert("title".into(), json!(title));
             head.insert("subtitle".into(), json!(join_words(&[&rk.why, &sure])));
             if let Some(w) = match rk.level.as_str() {
@@ -342,7 +350,8 @@ impl Rows<'_> {
                 out.push(set(set(row(format!("issue-{i}"), w.clone()), "icon", json!("warning")), "badges", json!(["Note"])));
             }
             if rk.padded_sectors > 0 {
-                let r = set(row("padded", format!("{} unreadable sectors were read as blank", rk.padded_sectors)), "icon", json!("warning"));
+                let r =
+                    set(row("padded", format!("{} unreadable sectors were read as blank", rk.padded_sectors)), "icon", json!("warning"));
                 let r = set(r, "badges", json!(["Unreadable"]));
                 out.push(set(r, "subtitle", json!("While reading the disc's index. The film may skip there.")));
             }
@@ -362,12 +371,23 @@ impl Rows<'_> {
         let name = if self.info.label.trim().is_empty() { "" } else { self.info.label.trim() };
         let r = set(row("refused", "This disc can't be played"), "icon", json!("warning"));
         let r = set(r, "badges", json!(["Encrypted"]));
-        let r = set(r, "subtitle", json!("It is copy-protected. Nothing was changed and nothing was copied: nothing here unlocks copy protection."));
+        let r = set(
+            r,
+            "subtitle",
+            json!("It is copy-protected. Nothing was changed and nothing was copied: nothing here unlocks copy protection."),
+        );
         let d = set(set(row("disc", join_words(&["Disc", name])), "icon", json!("disc")), "subtitle", json!("Result: Encrypted"));
         let mut out = vec![r, d];
         if let Some(rk) = self.info.rank.as_ref().filter(|r| r.main >= 0) {
-            let title = join_words(&[&format!("{} looks like the film", self.title_name(rk.main, &Labels::default())), &length_words(self.info.feature_sec)]);
-            out.push(set(set(row("film", title), "icon", json!("info")), "subtitle", json!("Read from the disc's index, which is never encrypted.")));
+            let title = join_words(&[
+                &format!("{} looks like the film", self.title_name(rk.main, &Labels::default())),
+                &length_words(self.info.feature_sec),
+            ]);
+            out.push(set(
+                set(row("film", title), "icon", json!("info")),
+                "subtitle",
+                json!("Read from the disc's index, which is never encrypted."),
+            ));
         }
         out
     }

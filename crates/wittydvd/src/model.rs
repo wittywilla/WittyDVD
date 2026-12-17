@@ -312,8 +312,7 @@ impl PageKit {
     /// of the film's title set.
     pub fn page(&self, main: i64) -> Page {
         let find = |n: i64| self.titles.iter().find(|t| t.ttn == n).cloned();
-        let mut extras: Vec<Title> =
-            self.listed.iter().filter(|&&n| n != main).filter_map(|&n| find(n)).collect();
+        let mut extras: Vec<Title> = self.listed.iter().filter(|&&n| n != main).filter_map(|&n| find(n)).collect();
         // The engine's pick is one of the others when someone chose another film.
         if main != self.engine_main && !self.listed.contains(&self.engine_main) {
             extras.extend(find(self.engine_main));

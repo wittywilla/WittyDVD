@@ -6,12 +6,13 @@
 
 use crate::{
     disckey::{self, Cache},
-    engine_glue::{Engine, Rows, Want},
+    engine_glue::{self, Engine, Want},
     host::{Server, Who},
     model::*,
     prefs::Prefs,
     reader::{Fetch, Reader, open_with},
     routes::{self, ChooseBody, RankBody},
+    sections::{self, Rows},
     sources, store,
 };
 use serde_json::{Value, json};
@@ -23,9 +24,10 @@ use std::{
 use witty::{
     Problem,
     host::{Item, ItemFile},
-    module::{SourceAnswer, SourceRequest},
+    module::SourceRequest,
 };
-use witty_disc_fs::{DiscFs, Image};
+use witty_disc_fs::Image;
+use witty_dvd::testkit;
 
 /// The host: item 7 is a DVD that persons 1 (an administrator) and 2 may see and person 3 may not; item 8 is
 /// another module's disc.
@@ -86,6 +88,15 @@ struct Fixed;
 
 impl Fixed {
     fn info(want: Want) -> DiscInfo {
+        let kit = PageKit {
+            titles: vec![title(2, 5400.0, &[(1, 0.0), (2, 600.0)]), title(1, 300.0, &[])],
+            listed: vec![1],
+            vts: BTreeMap::from([(1, 1), (2, 1)]),
+            menus: BTreeMap::from([(1, vec![Menu { kind: "root".into(), vts: 1, label: "Main menu".into() }])]),
+            title_menu: None,
+            engine_main: 2,
+            hidden: 3,
+        };
         DiscInfo {
             kind: "dvd".into(),
             engine_main: 2,
@@ -101,12 +112,8 @@ impl Fixed {
                 ],
                 ..Default::default()
             }),
-            page: want.page.then(|| Page {
-                main: Some(title(2, 5400.0, &[(1, 0.0), (2, 600.0)])),
-                extras: vec![title(1, 300.0, &[])],
-                menus: vec![Menu { kind: "root".into(), vts: 1, label: "Main menu".into() }],
-                hidden: 3,
-            }),
+            page: want.page.then(|| kit.page(2)),
+            kit: Some(Arc::new(kit)),
             ..Default::default()
         }
     }
@@ -119,25 +126,23 @@ impl Engine for Fixed {
     async fn rank_again(&self, _: &Item) -> Result<DiscInfo, Problem> {
         Ok(Self::info(Want::default()))
     }
-    fn rows(&self, r: &Rows<'_>) -> Result<SourceAnswer, Problem> {
-        let mut row = BTreeMap::new();
-        row.insert("title".to_owned(), json!(r.source));
-        Ok(SourceAnswer { items: vec![row], ..Default::default() })
+    async fn guide(&self, _: &Item) -> Result<witty_dvd::player::Guide, Problem> {
+        Ok(witty_dvd::player::Guide::default())
     }
 }
 
-/// An engine that isn't there yet, as the real one is for now.
+/// An engine that can't read the disc.
 struct Absent;
 
 impl Engine for Absent {
     async fn disc(&self, _: &Item, _: Want) -> Result<DiscInfo, Problem> {
-        Err(Problem::new(501, "WD0501", "not wired", ""))
+        Err(Problem::new(422, "WD0422", "can't read", ""))
     }
     async fn rank_again(&self, _: &Item) -> Result<DiscInfo, Problem> {
-        Err(Problem::new(501, "WD0501", "not wired", ""))
+        Err(Problem::new(422, "WD0422", "can't read", ""))
     }
-    fn rows(&self, _: &Rows<'_>) -> Result<SourceAnswer, Problem> {
-        Err(Problem::new(501, "WD0501", "not wired", ""))
+    async fn guide(&self, _: &Item) -> Result<witty_dvd::player::Guide, Problem> {
+        Err(Problem::new(422, "WD0422", "can't read", ""))
     }
 }
 
@@ -185,7 +190,7 @@ async fn page_with_its_names() {
     hidden.store = Mutex::default();
     assert_eq!(routes::do_labels(&hidden, "7", body.clone()).await.unwrap_err().status, 404, "a disc the person can't see");
     assert_eq!(routes::do_labels(&admin, "8", body.clone()).await.unwrap_err().status, 404, "another module's disc");
-    routes::do_labels(&admin, "7", body).await.unwrap();
+    let _ = routes::do_labels(&admin, "7", body).await.unwrap();
     // The names are the module's own, so every viewer's page has them.
     viewer.store.lock().unwrap().extend(admin.store.lock().unwrap().clone());
     let page = routes::do_page(&viewer, &Fixed, "7").await.unwrap().0;
@@ -200,7 +205,7 @@ async fn page_with_its_names() {
 }
 
 #[tokio::test]
-async fn an_encrypted_disc_is_refused_and_a_missing_engine_says_so() {
+async fn an_encrypted_disc_is_refused_and_() {
     struct Scrambled;
     impl Engine for Scrambled {
         async fn disc(&self, _: &Item, _: Want) -> Result<DiscInfo, Problem> {
@@ -209,13 +214,13 @@ async fn an_encrypted_disc_is_refused_and_a_missing_engine_says_so() {
         async fn rank_again(&self, i: &Item) -> Result<DiscInfo, Problem> {
             self.disc(i, Want::default()).await
         }
-        fn rows(&self, _: &Rows<'_>) -> Result<SourceAnswer, Problem> {
-            Ok(SourceAnswer::default())
+        async fn guide(&self, _: &Item) -> Result<witty_dvd::player::Guide, Problem> {
+            Ok(witty_dvd::player::Guide::default())
         }
     }
     let s = Fake::as_person(2, false);
     assert_eq!(routes::do_page(&s, &Scrambled, "7").await.unwrap_err().status, 403);
-    assert_eq!(routes::do_page(&s, &Absent, "7").await.unwrap_err().status, 501);
+    assert_eq!(routes::do_page(&s, &Absent, "7").await.unwrap_err().status, 422);
     assert!(routes::do_analysis(&s, &Scrambled, "7").await.unwrap().0.protected);
 }
 
@@ -244,7 +249,7 @@ async fn analysis_and_choice() {
     let v = routes::do_clear_choice(&admin, &Fixed, "7").await.unwrap().0;
     assert!(v.main == 2 && v.chosen.is_none());
     assert_eq!(serde_json::to_value(&v).unwrap()["chosen"], Value::Null);
-    routes::do_rank(&admin, &Fixed, "7", RankBody::default()).await.unwrap();
+    let _ = routes::do_rank(&admin, &Fixed, "7", RankBody::default()).await.unwrap();
     assert_eq!(routes::do_rank(&viewer, &Fixed, "7", RankBody::default()).await.unwrap_err().status, 403);
     // No such title, or none said.
     assert_eq!(routes::do_choose(&admin, &Fixed, "7", ChooseBody { ttn: Some(9) }).await.unwrap_err().status, 400);
@@ -252,8 +257,8 @@ async fn analysis_and_choice() {
     assert_eq!(routes::do_choose(&admin, &Fixed, "7", ChooseBody { ttn: None }).await.unwrap_err().status, 400);
     // A Blu-ray is another module's.
     assert_eq!(routes::do_analysis(&viewer, &Fixed, "8").await.unwrap_err().status, 404);
-    // Without the engine the choice is kept, and the answer says why it can't be more.
-    assert_eq!(routes::do_choose(&admin, &Absent, "7", ChooseBody { ttn: Some(4) }).await.unwrap_err().status, 501);
+    // When the engine can't read the disc the choice is kept, and the answer says why it can't be more.
+    assert_eq!(routes::do_choose(&admin, &Absent, "7", ChooseBody { ttn: Some(4) }).await.unwrap_err().status, 422);
     assert_eq!(store::choice(&admin, "7").await.unwrap(), Some(Choice { ttn: 4, by: 1 }));
 }
 
@@ -273,7 +278,7 @@ async fn sources_answer_for_dvds_the_person_may_see() {
     let ask = |item: &str| SourceRequest { params: BTreeMap::from([("item".into(), json!(item))]), ..Default::default() };
     let viewer = Fake::as_person(2, false);
     let rows = sources::answer(&viewer, &Fixed, "wittydvd.why", &ask("7")).await.unwrap();
-    assert_eq!(rows.items.len(), 1);
+    assert!(rows.items.len() >= 3, "{rows:?}");
     for nothing in [
         sources::answer(&Fake::as_person(3, false), &Fixed, "wittydvd.why", &ask("7")).await.unwrap(),
         sources::answer(&viewer, &Fixed, "wittydvd.why", &ask("8")).await.unwrap(),
@@ -283,7 +288,7 @@ async fn sources_answer_for_dvds_the_person_may_see() {
     ] {
         assert!(nothing.items.is_empty());
     }
-    assert_eq!(sources::answer(&viewer, &Absent, "wittydvd.why", &ask("7")).await.unwrap_err().status, 501);
+    assert_eq!(sources::answer(&viewer, &Absent, "wittydvd.why", &ask("7")).await.unwrap_err().status, 422);
 }
 
 // TestDual: what the module keeps goes with it only when its data is not kept.
@@ -303,29 +308,18 @@ async fn data_goes_with_the_module_only_when_not_kept() {
 // TestKeyFollowsTheDisc
 #[test]
 fn key_follows_the_disc() {
-    let dir = tempfile::tempdir().unwrap();
-    let img = dir.path().join("disc.iso");
-    std::fs::write(&img, "one").unwrap();
-    let a = disckey::of(&img, "v1").expect("an image that is there has a key");
-    assert_eq!(disckey::of(&img, "v1").unwrap(), a, "the same disc has two keys");
-    assert_ne!(disckey::of(&img, "v2").unwrap(), a, "another module version shares the key");
-    std::fs::write(&img, "longer").unwrap();
-    assert_ne!(disckey::of(&img, "v1").unwrap(), a, "a disc that changed size kept its key");
-    assert!(disckey::of(&dir.path().join("gone.iso"), "").is_none(), "a disc that isn't there has a key");
-
-    // A folder: replacing its index changes the key though the folder's own time doesn't.
-    let ts = dir.path().join("film").join("VIDEO_TS");
-    std::fs::create_dir_all(&ts).unwrap();
-    let ifo = ts.join("VIDEO_TS.IFO");
-    std::fs::write(&ifo, "index").unwrap();
-    let f1 = disckey::of(&dir.path().join("film"), "").unwrap();
-    let later = std::time::SystemTime::now() + std::time::Duration::from_secs(3600);
-    std::fs::File::options().write(true).open(&ifo).unwrap().set_modified(later).unwrap();
-    assert_ne!(disckey::of(&dir.path().join("film"), "").unwrap(), f1, "a folder whose index changed kept its key");
-    // An item's files are told apart by what they are.
+    // An item's files are told apart by what they are, and the item by when the host says it changed.
     let k = disckey::of_item("7", &[(0, "a.iso", 10)], "t", "v1");
-    assert_ne!(k, disckey::of_item("7", &[(0, "a.iso", 11)], "t", "v1"));
-    assert_eq!(k, disckey::of_item("7", &[(0, "a.iso", 10)], "t", "v1"));
+    assert_eq!(k, disckey::of_item("7", &[(0, "a.iso", 10)], "t", "v1"), "the same disc has two keys");
+    assert_ne!(k, disckey::of_item("7", &[(0, "a.iso", 11)], "t", "v1"), "a disc that changed size kept its key");
+    assert_ne!(k, disckey::of_item("7", &[(0, "a.iso", 10)], "t", "v2"), "another module version shares the key");
+    assert_ne!(k, disckey::of_item("7", &[(0, "a.iso", 10)], "u", "v1"), "a disc that changed kept its key");
+    assert_ne!(k, disckey::of_item("8", &[(0, "a.iso", 10)], "t", "v1"));
+    let mut item = Item { id: "7".into(), ..Default::default() };
+    item.files.push(ItemFile { index: 0, name: "VIDEO_TS/VIDEO_TS.IFO".into(), size: 4, mime: None });
+    let a = engine_glue::key(&item);
+    item.files[0].size = 5;
+    assert_ne!(engine_glue::key(&item), a);
 }
 
 // TestCacheIsBounded
@@ -340,6 +334,8 @@ fn cache_is_bounded() {
     assert_eq!(c.get("9"), Some(9));
     c.put("9", 90);
     assert_eq!((c.get("9"), c.len()), (Some(90), 3), "putting again didn't replace");
+    c.forget("9");
+    assert_eq!(c.len(), 2);
     c.clear();
     assert!(c.is_empty());
 }
@@ -425,7 +421,7 @@ fn the_manifest_matches_the_program() {
     let mut seen = vec![];
     for (path, ops) in api["paths"].as_object().unwrap() {
         for (method, op) in ops.as_object().unwrap() {
-            let want = if method == "get" { "user" } else { "admin" };
+            let want = if method == "get" || path.ends_with("/play") { "user" } else { "admin" };
             if path.contains("/sessions") {
                 continue;
             }
@@ -440,7 +436,10 @@ fn the_manifest_matches_the_program() {
             "delete /discs/{item}/choice",
             "get /discs/{item}",
             "get /discs/{item}/analysis",
+            "get /discs/{item}/guide",
+            "get /discs/{item}/thumb/{ttn}/{n}",
             "post /discs/{item}/analysis",
+            "post /discs/{item}/play",
             "put /discs/{item}/choice",
             "put /discs/{item}/labels"
         ]
@@ -465,4 +464,254 @@ fn the_manifest_matches_the_program() {
     for n in sources::NAMES {
         assert!(declared.iter().any(|d| d == n), "{n} isn't declared in screens.json");
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The rows of the sections (api/sources.go), the same inputs as the 0.9 tests
+// ---------------------------------------------------------------------------------------------
+
+fn rows_of(info: &DiscInfo, labels: &Labels, choice: Option<&Choice>, who: Who, source: &str) -> Vec<Value> {
+    let req = SourceRequest { params: BTreeMap::from([("item".into(), json!("7"))]), limit: Some(5000), ..Default::default() };
+    let mut info = info.clone();
+    if let Some(c) = choice {
+        info = info.with_main(c.ttn);
+    }
+    if let Some(p) = info.page.as_mut() {
+        labels.apply(p);
+    }
+    let r = Rows { source, item: "7", info: &info, labels, choice, who, req: &req };
+    sections::answer(&r).items.into_iter().map(|m| json!(m)).collect()
+}
+
+const ADMIN: Who = Who { id: 1, admin: true };
+const VIEWER: Who = Who { id: 2, admin: false };
+
+// TestSources
+#[test]
+fn sources() {
+    let info = Fixed::info(Want { page: true });
+    let none = Labels::default();
+    let f = rows_of(&info, &none, None, VIEWER, "wittydvd.feature");
+    assert!(f.len() == 2 && f[0]["title"] == "Play the film" && f[0]["route"] == "/play/7?mode=title", "feature: {f:?}");
+    assert_eq!(f[0]["subtitle"], "1 hr 30 min");
+    assert_eq!(f[1]["subtitle"], "2 chapters");
+    let s = rows_of(&info, &none, None, VIEWER, "wittydvd.scenes");
+    assert!(s.len() == 2 && s[1]["images"]["backdrop"] == "/api/modules/wittydvd/discs/7/thumb/2/2", "scenes: {s:?}");
+    assert_eq!(s[0]["title"], "Scene 1");
+    assert_eq!(s[1]["route"], "/play/7?mode=title&ttn=2&chapter=2");
+    let why = rows_of(&info, &none, None, ADMIN, "wittydvd.why");
+    assert!(why.len() >= 3 && why[0]["title"] == "Title 2 is the film", "why: {why:?}");
+    let op = |r: &Value| r["action"]["op"].as_str().unwrap_or("").to_owned();
+    assert!(why.iter().any(|r| op(r) == "wittydvd.choose" && r["action"]["params"]["ttn"] == 1), "no choose: {why:?}");
+    assert!(why.iter().any(|r| op(r) == "wittydvd.rank"), "no rank: {why:?}");
+    assert!(why.iter().all(|r| r["action"]["item"].is_null() || r["action"]["item"] == "7"));
+    for r in rows_of(&info, &none, None, VIEWER, "wittydvd.why") {
+        assert!(r["action"].is_null(), "a viewer's row runs {}", op(&r));
+    }
+    assert!(rows_of(&info, &none, None, VIEWER, "wittydvd.refusal").is_empty(), "a refusal of a disc that plays");
+    // The bonus feature and the menu, with the names given.
+    let names = names(&[("1", "Making of")], &[("2", "2", "The dragon")]);
+    let b = rows_of(&info, &names, None, VIEWER, "wittydvd.bonus");
+    assert!(b.len() == 1 && b[0]["title"] == "Making of" && b[0]["subtitle"] == "5 min · title 1", "{b:?}");
+    assert_eq!(rows_of(&info, &names, None, VIEWER, "wittydvd.scenes")[1]["title"], "The dragon");
+    let m = rows_of(&info, &none, None, VIEWER, "wittydvd.menus");
+    assert!(m.len() == 1 && m[0]["route"] == "/play/7?mode=menu&menu=root&menuVts=1", "{m:?}");
+    // A chosen title is the film: the engine's pick is another version to see in Why.
+    let c = Choice { ttn: 1, by: 1 };
+    let why = rows_of(&info, &none, Some(&c), ADMIN, "wittydvd.why");
+    assert_eq!(why[0]["title"], "Title 1 was chosen as the film");
+    assert!(why.iter().any(|r| op(r) == "wittydvd.clearChoice"), "{why:?}");
+    // Paging.
+    let req = SourceRequest { limit: Some(1), ..Default::default() };
+    let r = Rows { source: "wittydvd.why", item: "7", info: &info, labels: &none, choice: None, who: ADMIN, req: &req };
+    let a = sections::answer(&r);
+    assert!(a.items.len() == 1 && a.next.as_deref() == Some("1") && a.total.is_some_and(|t| t >= 3));
+}
+
+// TestCommands: the module's commands are its own routes, each by operationId.
+#[test]
+fn commands() {
+    let screens = file("screens.json");
+    let api = file("api.json");
+    let ops: Vec<_> = api["paths"]
+        .as_object()
+        .unwrap()
+        .values()
+        .flat_map(|p| p.as_object().unwrap().values())
+        .filter_map(|o| o["operationId"].as_str())
+        .collect();
+    let cmds = screens["commands"].as_array().unwrap();
+    let mut seen: Vec<_> = cmds.iter().map(|c| c["id"].as_str().or(c["op"].as_str()).unwrap_or("?").to_owned()).collect();
+    seen.sort();
+    assert_eq!(cmds.len(), 3, "a DVD has three commands: {seen:?}");
+    for c in cmds {
+        let call = c["call"].as_str().unwrap_or_else(|| panic!("{c} doesn't call a route"));
+        assert!(ops.contains(&call), "{call} isn't an operation of api.json");
+    }
+    let text = serde_json::to_string(cmds).unwrap();
+    for op in ["chooseFilm", "clearChoice", "rankDisc"] {
+        assert!(text.contains(op), "{op} isn't a command");
+    }
+}
+
+// sdui_test.go: the file belongs to this module and its sections are the sources it answers.
+#[test]
+fn the_screens_match_the_manifest() {
+    let m = file("witty.json");
+    let ui = file("screens.json");
+    assert_eq!(ui["module"].as_str().unwrap_or("wittydvd"), m["id"].as_str().unwrap());
+    assert!(m["ui"]["documents"].as_array().unwrap().iter().any(|d| d == "screens.json"));
+    assert_eq!(m["api"], "7");
+    assert!(ui["settings"].as_array().is_none_or(Vec::is_empty), "screens.json declares settings: the module reads none of its own");
+    let sources = ui["sources"].as_array().unwrap();
+    for s in sources {
+        let t = s["type"].as_str().unwrap();
+        assert!(t.starts_with("wittydvd."), "{t}");
+        assert_eq!(s["pageKinds"], json!(["detail"]), "{t}: a disc's section is on a title's page only");
+        assert_eq!(s["params"][0]["name"], "item", "{t} takes its page's title");
+    }
+    assert_eq!(ui["inserts"].as_array().unwrap().len(), sources.len(), "a section for every source");
+}
+
+// DVD-001..006 on discs the engine really reads: its page, ranking and guide, as the module shows them.
+fn synth(d: &witty_dvd::testkit::FxDisc) -> (DiscInfo, witty_dvd::player::Guide, testkit::TempDir) {
+    let dir = testkit::TempDir::new().unwrap();
+    d.write_folder_at(dir.path()).unwrap();
+    let o = witty_dvd::Opened::open(dir.path()).unwrap();
+    let (info, g) = engine_glue::analyze(&o);
+    o.close().unwrap();
+    (info, g, dir)
+}
+
+#[test]
+fn a_real_disc_is_a_page_a_ranking_and_a_guide() {
+    let (info, g, _d) = synth(&testkit::simple_movie());
+    let rank = info.rank.as_ref().unwrap();
+    assert_eq!((info.kind.as_str(), info.engine_main, rank.main), ("dvd", 1, 1));
+    assert!(!info.scrambled && rank.confidence > 0.0 && !rank.level.is_empty());
+    let page = info.page.as_ref().unwrap();
+    let main = page.main.as_ref().unwrap();
+    assert_eq!(main.ttn, 1);
+    assert_eq!(main.chapters.len(), 30);
+    assert_eq!(main.audio.len(), 2);
+    assert_eq!(main.subtitles.len(), 3);
+    assert_eq!(g.feature.as_ref().unwrap().title, 1);
+    // The film is the page's film; a chosen title takes its place and the film is one of the others.
+    let chosen = info.clone().with_main(3).page.unwrap();
+    assert_eq!(chosen.main.as_ref().unwrap().ttn, 3);
+    assert!(chosen.extras.iter().any(|t| t.ttn == 1), "the engine's pick isn't among the others");
+    assert!(chosen.extras.windows(2).all(|w| w[0].duration_sec >= w[1].duration_sec), "the others aren't longest first");
+    // The Rows of a real disc's sections all answer.
+    let none = Labels::default();
+    for n in sources::NAMES {
+        let _ = rows_of(&info, &none, None, ADMIN, n);
+    }
+    assert_eq!(rows_of(&info, &none, None, VIEWER, "wittydvd.feature").len(), 2);
+    assert_eq!(rows_of(&info, &none, None, VIEWER, "wittydvd.scenes").len(), 30);
+    assert!(rows_of(&info, &none, None, VIEWER, "wittydvd.copy").is_empty(), "a viewer is told of mending only when there is some");
+    let copy = rows_of(&info, &none, None, ADMIN, "wittydvd.copy");
+    assert_eq!(copy.last().unwrap()["id"], "diagnose", "an administrator may check the disc");
+}
+
+#[test]
+fn episodes_versions_and_decoys_of_real_discs() {
+    let none = Labels::default();
+    let (tv, _, _d) = synth(&testkit::tv_disc());
+    let eps = rows_of(&tv, &none, None, VIEWER, "wittydvd.episodes");
+    assert!(eps.len() >= 2, "{eps:?}");
+    assert_eq!(eps[0]["title"], "Episode 1");
+    assert!(eps[0]["route"].as_str().unwrap().ends_with("title&episode=1"));
+    let (multi, _, _e) = synth(&testkit::multi_angle());
+    let v = rows_of(&multi, &none, None, VIEWER, "wittydvd.versions");
+    assert!(v.iter().all(|r| r["route"].as_str().unwrap().starts_with("/play/7?mode=title&ttn=")), "{v:?}");
+    let (decoys, _, _f) = synth(&testkit::decoy99());
+    assert!(decoys.rank.as_ref().unwrap().decoys > 0);
+    let why = rows_of(&decoys, &none, None, VIEWER, "wittydvd.why");
+    assert!(why.iter().any(|r| r["id"] == "decoys"), "{why:?}");
+    assert!(decoys.page.as_ref().unwrap().hidden > 0, "the decoys aren't counted as hidden");
+    assert!(decoys.page.as_ref().unwrap().extras.len() < 90, "decoys are listed as extras");
+}
+
+#[test]
+fn an_encrypted_disc_gets_a_plain_refusal() {
+    let mut info = Fixed::info(Want { page: true });
+    info.scrambled = true;
+    info.label = "FILM_DISC".into();
+    info.page = None;
+    let none = Labels::default();
+    let r = rows_of(&info, &none, None, VIEWER, "wittydvd.refusal");
+    assert_eq!(r.iter().map(|r| r["id"].as_str().unwrap()).collect::<Vec<_>>(), ["refused", "disc", "film"]);
+    assert_eq!(r[0]["badges"][0], "Encrypted");
+    assert_eq!(r[1]["title"], "Disc · FILM_DISC");
+    for s in ["wittydvd.feature", "wittydvd.scenes", "wittydvd.bonus", "wittydvd.menus", "wittydvd.episodes", "wittydvd.versions"] {
+        assert!(rows_of(&info, &none, None, ADMIN, s).is_empty(), "{s} of a disc that can't play");
+    }
+}
+
+/// An engine that has analyzed one real disc.
+struct Synth(DiscInfo, witty_dvd::player::Guide);
+
+impl Engine for Synth {
+    async fn disc(&self, _: &Item, _: Want) -> Result<DiscInfo, Problem> {
+        Ok(self.0.clone())
+    }
+    async fn rank_again(&self, _: &Item) -> Result<DiscInfo, Problem> {
+        Ok(self.0.clone())
+    }
+    async fn guide(&self, _: &Item) -> Result<witty_dvd::player::Guide, Problem> {
+        Ok(self.1.clone())
+    }
+}
+
+#[tokio::test]
+async fn the_guide_and_a_chosen_title_open_the_disc() {
+    let (info, g, _d) = synth(&testkit::multi_angle());
+    let e = Synth(info, g);
+    let s = Fake::as_person(2, false);
+    let guide = routes::do_guide(&s, &e, "7").await.unwrap().0;
+    assert_eq!(guide["kind"], "dvd");
+    assert_eq!(guide["feature"]["id"], "feature");
+    let play = routes::do_play(&s, &e, "7", routes::PlayBody { id: "feature".into() }).await.unwrap().0;
+    assert_eq!(play["start"]["mode"], "title");
+    let angle = guide["versions"].as_array().unwrap().iter().find_map(|v| v["id"].as_str().filter(|i| i.starts_with("angle:") && *i != "angle:1"));
+    let angle = angle.expect("a multi-angle disc has angle versions");
+    let play = routes::do_play(&s, &e, "7", routes::PlayBody { id: angle.into() }).await.unwrap().0;
+    assert!(play["angle"].as_i64().unwrap() > 1, "{play}");
+    assert_eq!(routes::do_play(&s, &e, "7", routes::PlayBody { id: "episode:40".into() }).await.unwrap_err().status, 404);
+    assert_eq!(routes::do_guide(&Fake::as_person(3, false), &e, "7").await.unwrap_err().status, 404);
+    assert_eq!(routes::do_guide(&Fake::default(), &e, "7").await.unwrap_err().status, 401);
+}
+
+#[test]
+fn chapter_names_and_the_host_requests() {
+    let l = names(&[], &[("2", "2", "The dragon"), ("2", "4", "End")]);
+    assert_eq!(engine_glue::names_of(&l, 2), ["", "The dragon", "", "End"]);
+    assert!(engine_glue::names_of(&l, 1).is_empty());
+    let media = witty_disc_session::Media {
+        kind: "clip".into(),
+        token: "t1".into(),
+        container: "mpeg".into(),
+        files: vec!["VIDEO_TS/VTS_01_1.VOB".into()],
+        extents: vec![[0, 0, 2048], [0, -1, 0]],
+        video: 0xe0,
+        audio: 0x80,
+        ..Default::default()
+    };
+    let opts = witty_disc_routes::StreamOptions {
+        audio: 0x80,
+        aspect: "16:9".into(),
+        low_power: true,
+        start: 12.5,
+        angle: 2,
+        ..Default::default()
+    };
+    let b = engine_glue::transcode_body("7", &media, &opts);
+    assert_eq!((b["item"].as_str(), b["profile"].as_str(), b["start"].as_f64()), (Some("7"), Some("video-hls"), Some(12.5)));
+    assert_eq!(b["media"]["extents"], json!([[0, 0, 2048], [0, -1, 0]]), "the extents went as they are");
+    assert_eq!((b["aspect"].as_str(), b["lowPower"].as_bool(), b["angle"].as_i64()), (Some("16:9"), Some(true), Some(2)));
+    assert_eq!(b["output"], json!({"format": "hls", "to": "stream"}));
+    let st = engine_glue::still_body("7", &media, 30.0, "thumbs/7/t1-30000.jpg");
+    assert_eq!(st["still"], true);
+    assert_eq!(st["output"], json!({"format": "jpeg", "to": "data:thumbs/7/t1-30000.jpg"}));
+    assert!(st["maxHeight"].as_i64().unwrap() > 0);
 }

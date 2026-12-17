@@ -116,7 +116,9 @@ pub fn title_of(t: &witty_dvd::TitleSummary) -> Title {
 }
 
 fn has_menu(units: &[witty_dvd::LangUnit], typ: i64) -> bool {
-    units.iter().any(|lu| lu.pgcs.iter().any(|e| e.entry && e.menu_type == typ && e.pgc.as_ref().is_some_and(|p| !p.cells.is_empty() || !p.pre.is_empty())))
+    units.iter().any(|lu| {
+        lu.pgcs.iter().any(|e| e.entry && e.menu_type == typ && e.pgc.as_ref().is_some_and(|p| !p.cells.is_empty() || !p.pre.is_empty()))
+    })
 }
 
 fn menu_label(kind: &str) -> &'static str {
@@ -382,9 +384,14 @@ impl witty_disc_routes::Labels for ChapterNames {
                     l
                 }
             };
-            let Some(names) = labels.chapters.get(&ttn.to_string()) else { return vec![] };
-            let last = names.keys().filter_map(|k| k.parse::<usize>().ok()).max().unwrap_or(0);
-            (1..=last).map(|n| names.get(&n.to_string()).cloned().unwrap_or_default()).collect()
+            names_of(&labels, ttn)
         })
     }
+}
+
+/// A title's chapter names in order, the unnamed ones empty; nothing when none is named.
+pub fn names_of(labels: &Labels, ttn: i64) -> Vec<String> {
+    let Some(names) = labels.chapters.get(&ttn.to_string()) else { return vec![] };
+    let last = names.keys().filter_map(|k| k.parse::<usize>().ok()).max().unwrap_or(0);
+    (1..=last).map(|n| names.get(&n.to_string()).cloned().unwrap_or_default()).collect()
 }

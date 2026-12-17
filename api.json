@@ -240,7 +240,7 @@
             }
           },
           {
-            "name": "item",
+            "name": "id",
             "in": "path",
             "required": true,
             "description": "The sound; may end in .wav.",
@@ -741,6 +741,154 @@
           }
         }
       }
+    },
+    "/discs/{item}/thumb/{ttn}/{n}": {
+      "get": {
+        "operationId": "discChapterPicture",
+        "summary": "A picture of a title's chapter, from its first moment: for the seek bar and a disc page's scenes.",
+        "description": "Anyone who may see the item. A copy-protected disc, a title or chapter that isn't there, or an item that isn't this module's disc answers 404. Pictures are made one at a time, so a slow machine is never asked for many at once.",
+        "parameters": [
+          {
+            "name": "item",
+            "in": "path",
+            "required": true,
+            "description": "The disc's item id.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "ttn",
+            "in": "path",
+            "required": true,
+            "description": "The title number, from 1.",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "n",
+            "in": "path",
+            "required": true,
+            "description": "The chapter number, from 1; may end in .jpg.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The picture.",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "contentMediaType": "image/jpeg"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        },
+        "x-witty-auth": "user"
+      }
+    },
+    "/discs/{item}/guide": {
+      "get": {
+        "operationId": "getGuide",
+        "summary": "What the engine would play and what else can be asked for, by id.",
+        "description": "The film the engine picked, other cuts and angles, episodes, play-all and the other titles; each with the id to ask for it by (POST play). Takes up to 5 minutes the first time.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "item",
+            "in": "path",
+            "required": true,
+            "description": "The disc's item.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Guide"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/discs/{item}/play": {
+      "post": {
+        "operationId": "playChoice",
+        "summary": "How to open the disc for one of the guide's choices.",
+        "description": "Answers where to start and the camera angle and parental level to set first. Open the session (POST /discs/{item}/sessions) with the start and the angle; the parental level is set once the session is open. Body up to 4 KB.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "item",
+            "in": "path",
+            "required": true,
+            "description": "The disc's item.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlayRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlayAnswer"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -809,12 +957,8 @@
       },
       "RankRequest": {
         "type": "object",
-        "properties": {
-          "secondOpinion": {
-            "type": "boolean",
-            "description": "Ask a libbluray to compare. A Blu-ray's; a DVD ignores it."
-          }
-        },
+        "description": "Nothing is asked: the ranking is worked out again.",
+        "properties": {},
         "additionalProperties": false
       },
       "ChooseRequest": {
@@ -1005,6 +1149,10 @@
           },
           "angle": {
             "type": "integer"
+          },
+          "ignoreLocks": {
+            "type": "boolean",
+            "description": "The viewer turned off the disc's locks. Left out, the session obeys them: a forbidden action changes nothing and the presentation's reason says why."
           }
         }
       },
@@ -1027,6 +1175,13 @@
           },
           "info": {
             "$ref": "#/components/schemas/Info"
+          },
+          "chapterNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Names of the playing title's chapters, in order, when the module has any (an administrator's labels). Empty names are unnamed chapters. Absent when there are none."
           }
         },
         "required": [
@@ -1038,7 +1193,8 @@
         "type": "object",
         "properties": {
           "url": {
-            "type": "string"
+            "type": "string",
+            "description": "Where to play it: a path from the server root, starting with /. The host makes it; the module passes it on unchanged."
           },
           "token": {
             "type": "string"
@@ -1437,7 +1593,10 @@
               "resume",
               "return",
               "next",
-              "prev"
+              "prev",
+              "ok",
+              "select",
+              "root"
             ]
           },
           "ttn": {
@@ -1639,6 +1798,49 @@
         "type": "array",
         "items": {
           "$ref": "#/components/schemas/SubEvent"
+        }
+      },
+      "Guide": {
+        "type": "object",
+        "description": "The engine's reading of the disc: kind, feature, why, reasons, confidence, level, versions, episodes, playAll, others, decoys, hidden, warnings, repairs, repairCount, paddedSectors, readRetries.",
+        "additionalProperties": true
+      },
+      "PlayRequest": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "A choice's id from the guide: feature, playall, episode:N, angle:N, cut:N, parental:N or title:N."
+          }
+        }
+      },
+      "PlayAnswer": {
+        "type": "object",
+        "required": [
+          "start",
+          "angle",
+          "parental",
+          "feature"
+        ],
+        "properties": {
+          "start": {
+            "$ref": "#/components/schemas/Start"
+          },
+          "angle": {
+            "type": "integer",
+            "description": "The camera angle to set first, 0 to leave it."
+          },
+          "parental": {
+            "type": "integer",
+            "description": "The parental level to set first, 0 to leave it."
+          },
+          "feature": {
+            "type": "boolean",
+            "description": "The choice is the feature itself."
+          }
         }
       }
     }

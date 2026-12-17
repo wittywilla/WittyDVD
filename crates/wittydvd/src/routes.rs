@@ -136,11 +136,7 @@ pub async fn do_analysis<S: Server, E: Engine>(s: &S, e: &E, id: &str) -> Result
 /// What POST /discs/{item}/analysis may say.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct RankBody {
-    /// Ask a libbluray to compare: a Blu-ray's, and ignored for a DVD.
-    #[serde(default)]
-    pub second_opinion: bool,
-}
+pub struct RankBody {}
 
 /// POST /discs/{item}/analysis: works the ranking out again. Administrators only.
 pub async fn do_rank<S: Server, E: Engine>(s: &S, e: &E, id: &str, _body: RankBody) -> Result<Json<Analysis>, Problem> {
@@ -242,7 +238,9 @@ async fn get_guide(cx: Cx, Path(id): Path<String>) -> Result<Json<Value>, Proble
     do_guide(&CxServer(&cx), &Real(&cx), &id).await
 }
 async fn post_play(cx: Cx, Path(id): Path<String>, body: Body) -> Result<Json<Value>, Problem> {
-    let b = read_json::<PlayBody>(body, SMALL_BODY, "{\"id\": \"feature\"}").await?.ok_or_else(|| Problem::mismatch("Say which choice: id."))?;
+    let b = read_json::<PlayBody>(body, SMALL_BODY, "{\"id\": \"feature\"}")
+        .await?
+        .ok_or_else(|| Problem::mismatch("Say which choice: id."))?;
     do_play(&CxServer(&cx), &Real(&cx), &id, b).await
 }
 async fn put_labels(cx: Cx, Path(id): Path<String>, body: Body) -> Result<Json<Labels>, Problem> {
