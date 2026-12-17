@@ -1,20 +1,25 @@
 # The module side of the port (crate `wittydvd`)
 
 WittyDVD on module API 7: the `witty` crate, `witty.json`, `api.json`, `settings.json`, `screens.json`. The disc
-engine (`crates/witty-dvd`) is not called yet: every place that needs it is in `engine_glue.rs`, marked
-`PORT-TODO(engine)`, and answers 501 with the code `WD0501`. The routes are generic over `host::Server` and
-`engine_glue::Engine`, so they are complete and tested with stand-ins.
+engine (`crates/witty-dvd`) is wired in: `engine_glue.rs` reads an item's disc through the host
+(`reader::open_item`), asks the engine for its ranking (`Opened::analyze`) and guide (`player::guide`), and turns
+them into the page, the analysis and the sections' rows. The routes are generic over `host::Server` and
+`engine_glue::Engine`, so they are tested with stand-ins as well as on the engine's synthetic discs
+(`witty_dvd::testkit`, feature `testkit` as a dev-dependency).
 
 ## Routes
 
 | Route (under `/api/modules/wittydvd`) | operationId | Auth | Go origin | Rust test |
 |---|---|---|---|---|
-| `GET /discs/{item}` | getDisc | user | `api.handlePage` (DVD-001) | `page_with_its_names`, `an_encrypted_disc_is_refused_and_a_missing_engine_says_so` |
+| `GET /discs/{item}` | getDisc | user | `api.handlePage` (DVD-001) | `page_with_its_names`, `an_encrypted_disc_is_refused_and_an_unreadable_one_says_so` |
 | `GET /discs/{item}/analysis` | getAnalysis | user | `api.handleAnalysis` (DVD-002) | `analysis_and_choice` |
 | `POST /discs/{item}/analysis` | rankDisc | admin, body 4 KB | `api.handleRank` (DVD-003) | `analysis_and_choice`, `bodies_are_limited` |
 | `PUT /discs/{item}/choice` | chooseFilm | admin, body 4 KB | `api.handleChoose` (DVD-004) | `analysis_and_choice` |
 | `DELETE /discs/{item}/choice` | clearChoice | admin | `api.handleChoose` (DVD-005) | `analysis_and_choice` |
 | `PUT /discs/{item}/labels` | putLabels | admin, body 256 KB | `api.handleLabels` (DVD-006) | `page_with_its_names`, `labels_clean` |
+| `GET /discs/{item}/guide` | getGuide | user | new (the session contract has none); `player::guide` | `the_guide_and_a_chosen_title_open_the_disc` |
+| `POST /discs/{item}/play` `{id}` | playChoice | user | new; `player::choose` | `the_guide_and_a_chosen_title_open_the_disc` |
+| `GET /discs/{item}/thumb/{ttn}/{n}` | discChapterPicture | user | server `api_disc.go` `handleDiscThumb` (DVD-009) | `witty-disc-routes` tests; the stills are `engine_glue::still_body` (`chapter_names_and_the_host_requests`) |
 | the nine sources `wittydvd.refusal ... copy` (`uiSource`) | none | the host's, as the person | `api.Items` (DVD-008..016) | `sources_answer_for_dvds_the_person_may_see` |
 | `POST /discs/{item}/sessions`, `GET/DELETE /sessions/{sid}`, `POST /sessions/{sid}/action`, `GET /sessions/{sid}/art/...`, `/sound/{id}`, `/subs`, `/subpic/{key}`, `/bdj`, `/bdj/frame` | from the contract | user | server `api_dvd.go`, `api_disc.go` (BIM-197..215, RT1-160..) | WittyDisc's `witty-disc-routes` tests |
 
@@ -22,7 +27,7 @@ The Go `GET /libbluray` is Blu-ray's and is not ported. Who may call a route is 
 (`x-witty-auth`); each handler checks again (`routes::admin`).
 
 Disc sessions, their limits (16 open, 4 per account, the one left alone longest makes way, idle sessions swept
-out, no timer while nothing is open) and the session routes are `witty-disc-routes`' (WittyDisc rev 7072cff),
+out, no timer while nothing is open) and the session routes are `witty-disc-routes`' (WittyDisc rev 512a0e9),
 mounted in `routes::router` through `engine_glue::disc_routes`. BIM-211, `TestOpeningADiscOnlyEvictsYourOwnFirst`
 and `TestSweepOnlyWhileDiscsAreOpen` are covered there by `witty-disc-routes: tests::opening_a_disc_only_evicts_your_own_first`,
 `sweep_only_while_discs_are_open`, `the_fifth_disc_of_an_account_closes_its_oldest` and
@@ -35,14 +40,15 @@ and `TestSweepOnlyWhileDiscsAreOpen` are covered there by `witty-disc-routes: te
 | `api.TestLabelsClean` | `labels_clean` |
 | `api.TestPageWithItsNames` | `page_with_its_names` |
 | `api.TestAnalysisAndChoice` | `analysis_and_choice` |
-| `api.TestSources` | `sources_answer_for_dvds_the_person_may_see` (rows themselves: PORT-TODO(engine)) |
-| `api.TestCommands` | `the_manifest_matches_the_program` (the commands are `screens.json`'s, calling `chooseFilm`, `clearChoice`, `rankDisc`) |
+| `api.TestSources` | `sources` (feature, scenes with pictures, why with choose/rank for administrators only, refusal, paging), `sources_answer_for_dvds_the_person_may_see` |
+| `api.TestCommands` | `commands` (three commands, each calling an operation of `api.json`) |
 | `api.TestDual` | `data_goes_with_the_module_only_when_not_kept` (the helper/service split is gone; what is left is that uninstall removes the module's data only when the administrator doesn't keep it) |
 | `disckey.TestKeyFollowsTheDisc` | `key_follows_the_disc` |
 | `disckey.TestCacheIsBounded` | `cache_is_bounded` |
-| `sdui_test.go` (sdui matches manifest) | `the_manifest_matches_the_program` (sources declared in `screens.json`) |
+| `sdui_test.go` `TestSDUIMatchesTheManifest` | `the_screens_match_the_manifest`, `the_manifest_matches_the_program` |
+| `sdui_test.go` `TestSDUIFileIsCurrent` | none needed: `screens.json` is the file itself; `witty check --strict` checks it |
 | `dvdsession.TestOpeningADiscOnlyEvictsYourOwnFirst`, `TestSweepOnlyWhileDiscsAreOpen` | WittyDisc `witty-disc-routes` (above) |
-| new | `the_reader_reads_by_range`, `an_items_files_are_a_disc`, `settings_are_read_in_range`, `bodies_are_limited` |
+| new | `a_real_disc_is_a_page_a_ranking_and_a_guide`, `episodes_versions_and_decoys_of_real_discs`, `an_encrypted_disc_gets_a_plain_refusal`, `chapter_names_and_the_host_requests`, `the_reader_reads_by_range`, `an_items_files_are_a_disc`, `settings_are_read_in_range`, `bodies_are_limited` |
 
 ## Decisions
 
@@ -51,9 +57,9 @@ and `TestSweepOnlyWhileDiscsAreOpen` are covered there by `witty-disc-routes: te
   item and the names a SQLite file; nothing is carried over (alpha). An item that is removed
   (`library.item.removed`) takes its entries; an uninstall with `removeData` takes all of them.
 - **Choosing a film** is checked against the engine's candidates when the engine answers; while it can't, the
-  choice is kept and the 501 is the answer. The page's film follows the choice (`routes::with_choice`).
-- **Disc key.** `disckey::of(path)` is the 0.9 key for a local path (tested as before). A host item has no
-  modified time, so `disckey::of_item` uses the item, a `changed` stamp and each file's number, name and size.
+  choice is kept and the engine's own answer is the answer. The page's film follows the choice
+  (`DiscInfo::with_main` lays the page out again from the `PageKit` the analysis kept, so a choice costs nothing).
+- **Disc key.** A host item has no modified time and no path, so `disckey::of_item` (the 0.9 `internal/disckey`) uses the item, a `changed` stamp and each file's number, name and size.
 - **Reader** (`reader.rs`): `Reader<F: Fetch>` implements `witty_disc_fs::Image`; `HostFile` fetches a range
   with `readItemFile` and a `Range` header (a host that ignores Range is accepted only for small files);
   `open_with`/`open_item` give a `DiscFs` through `from_listed`. The engine is synchronous, so it runs in
@@ -68,6 +74,23 @@ and `TestSweepOnlyWhileDiscsAreOpen` are covered there by `witty-disc-routes: te
 - **Single-threaded runtime** as WittyStats. `witty` is pinned to `cb738b9`, the revision `witty-disc-routes`
   builds on, so there is one `Cx` type.
 - `item_removed` and `uninstall` are module handlers; there are no jobs.
+- **Analysis cache** (`engine_glue::ANALYSES`, 32 entries, FIFO): `(DiscInfo, Guide)` by `engine_glue::key(item)`
+  (item, files, `added`, format version). "Rank again" forgets the entry. The page, the analysis, the guide and
+  every section share one reading of the disc, so one page of an app reads the disc once.
+- **Page** (`engine_glue::analyze`, port of `discPageDVD`): the film is the engine's pick or an administrator's
+  choice; the others are the candidates that are not duplicates, stubs or parts, minus other cuts and the parts
+  of a chained feature, longer than 10 s, one per (title set, title in set), longest first; the menus are those
+  of the film's title set that have an entry chain with cells or pre-commands, then the title menu.
+- **Streamer** (`HostStream`): `transcode` with the session's `Media` as it is (zero extents keep offset -1),
+  `audio`, `aspect`, `angle`, `deinterlace`, `lowPower`, `start`, output `hls`/`stream`. `still`: `still: true`,
+  `maxHeight` 360, output `jpeg` to `data:thumbs/<item>/<token>-<ms>.jpg`; the file is read from the data folder
+  (`witty::data()`) and kept there: a second ask reads the file. Needs the `data` capability (asked for).
+- **Chapter names** (`ChapterNames`): the labels per disc are kept in memory (256 discs) and forgotten when
+  `PUT labels` changes them.
+- **Guide and play routes**: a viewer's choice (episode, angle, cut, parental cut, play all) is made by the app
+  in two steps: `POST /discs/{item}/play {id}` answers `{start, angle, parental, feature}` from
+  `player::choose`; the app then opens the session (`POST /discs/{item}/sessions`) with that `start` and `angle`.
+- **Locks**: `ignore_locks` is the open request's; the module has nothing to do for it.
 
 ## The per-item page in API 7
 
@@ -85,18 +108,21 @@ confirmed with the SDUI session (it passes `witty check --strict`).
 
 ## PORT-TODO list
 
-- `PORT-TODO(engine)` in `engine_glue.rs`: `Real::disc` (open the item's disc via `reader::open_item`, read it
-  with `witty_dvd`, rank it, build the page; cache under `disckey::of_item`), `Real::rank_again`,
-  `Real::rows` (the nine sections, `api/sources.go`), `opener()` (refuses every disc now), `HostStream`
-  (host transcode with `media`, waiting for `sdk/host-tv`).
 - `PORT-TODO(cli)` in `cli.rs`: `info`, `rank`, `walk`, `crawl`, `render`, `pgc`, `disc`, `dump`. Only `version`,
-  `--version`, `-v` work.
-- No `PORT-TODO(disc-routes)` is left: the routes are mounted.
+  `--version`, `-v` work (left alone as asked; `diagnose/` and `wire/` untouched).
+- The parental level a choice asks for (`play` answers `parental`) has no field in `witty-disc-routes`'
+  `OpenRequest`, which has `start` and `angle`: an app that needs it sets it after opening. To settle with the
+  routes crate.
+- BIM-214 (scenes as channel clips) is the server's channels, not the module's.
 
 ## SDK gaps and notes
 
-- `transcode` with byte ranges / `media`, `audio`, `aspect`, `maxHeight`, `still`: waiting for `sdk/host-tv`
-  (not an open gap). The local request struct is not needed: `witty-disc-routes`' `Streamer` carries it.
+- **Two `witty` revisions.** `witty-disc-routes` is built on `witty` `cb738b9`; `sdk/host-tv` (`4c17fc0`) has the
+  typed `TranscodeRequest` with `media`/`still`/`output`. A `[patch]` of one git URL to another revision of
+  itself is refused by cargo, and two revisions are two `Cx` types (the routes find their `Cx` by type id and
+  would answer 500). So the module pins `cb738b9` and sends host-tv's request as JSON through
+  `HostClient(Caller)::call(&TRANSCODE, ..).json(..)` (`engine_glue::transcode_body`, tested for its fields).
+  When `witty-disc-routes` moves to host-tv the module moves with it and can use `TranscodeRequest`.
 - `declares.logTopics` is a list of ids only: the labels and descriptions of `nav` (Navigation) and `menus`
   (Menus and buttons) are in `docs/description.md` instead.
 - `api.json` has no field for a route's time limit (2 min page, 5 min analysis) or body limit; the body limits
@@ -104,4 +130,38 @@ confirmed with the SDUI session (it passes `witty check --strict`).
 - `witty check` rejects `oneOf`/`anyOf`, nullable types, `$ref` parameters, non-`$ref` response schemas and an
   `enum` without a `type` in `api.json`, so `api.json` folds the contract's unions into open objects and hoists
   inline response schemas (`...Answer`). The contract file stays the exact definition.
-- The module has to pin `witty` to the revision of `witty-disc-routes` (two revisions are two `Cx` types).
+
+
+## Parity rows
+
+| Row | Covered by (Rust test) |
+|---|---|
+| DVD-001 page, all sections | `page_with_its_names`, `an_encrypted_disc_is_refused_and_an_unreadable_one_says_so`, `a_real_disc_is_a_page_a_ranking_and_a_guide` |
+| DVD-002 analysis | `analysis_and_choice`, `a_real_disc_is_a_page_a_ranking_and_a_guide` |
+| DVD-003 rank again | `analysis_and_choice`, `bodies_are_limited` |
+| DVD-004 / DVD-005 choose, forget the choice | `analysis_and_choice` |
+| DVD-006 names | `labels_clean`, `page_with_its_names`, `chapter_names_and_the_host_requests` |
+| DVD-007 libbluray | not ported: Blu-ray's |
+| DVD-008 feature | `sources`, `a_real_disc_is_a_page_a_ranking_and_a_guide` |
+| DVD-009 scenes | `sources` (pictures at `/api/modules/wittydvd/discs/7/thumb/2/2`) |
+| DVD-010 episodes | `episodes_versions_and_decoys_of_real_discs` |
+| DVD-011 other versions | `episodes_versions_and_decoys_of_real_discs`, `the_guide_and_a_chosen_title_open_the_disc` |
+| DVD-012 bonus | `sources`, `episodes_versions_and_decoys_of_real_discs` (decoys left out) |
+| DVD-013 menus | `sources` |
+| DVD-014 why | `sources`, `episodes_versions_and_decoys_of_real_discs` |
+| DVD-015 diagnosis | `a_real_disc_is_a_page_a_ranking_and_a_guide` (the check row for administrators) |
+| DVD-016 refusal | `an_encrypted_disc_gets_a_plain_refusal` |
+| DVD-063 log topics | `the_manifest_matches_the_program` (`witty.json`), `docs/description.md` |
+| DVD-064 data and removal | `data_goes_with_the_module_only_when_not_kept` |
+| DVD-065 commands | `commands` |
+| DVD-066 sections equal the file | `the_screens_match_the_manifest`; `witty check --strict` |
+| BIM-197 structure | the engine: `witty-dvd` tests (`docs/port-notes/disc.md`); the item's files as a disc: `an_items_files_are_a_disc`, `the_reader_reads_by_range` |
+| BIM-198, BIM-199 film, versions | `witty-dvd` `rank` tests (`rank.md`); `a_real_disc_is_a_page_a_ranking_and_a_guide`, `episodes_versions_and_decoys_of_real_discs`, `the_guide_and_a_chosen_title_open_the_disc` |
+| BIM-200 analysis remembered | `key_follows_the_disc`, `cache_is_bounded` |
+| BIM-201 older rule | dropped on purpose (no older module versions) |
+| BIM-202..207, 213, 215 play, menus, keys, tracks, subtitles, locks, chained film, karaoke | `witty-dvd` player tests (`player.md`) and `witty-disc-routes` tests |
+| BIM-208, BIM-209 region, parental, languages | `settings_are_read_in_range` (settings to `Prefs`) |
+| BIM-210 picture quality and shape | the host's transcode; the request: `chapter_names_and_the_host_requests` |
+| BIM-211 limits | `witty-disc-routes`: `opening_a_disc_only_evicts_your_own_first`, `sweep_only_while_discs_are_open`, `the_fifth_disc_of_an_account_closes_its_oldest` |
+| BIM-212 scrambled refused | `an_encrypted_disc_gets_a_plain_refusal`; `witty-disc-routes` `protected_discs_are_refused_plainly` |
+| BIM-214 channel clips | the server's, not the module's |

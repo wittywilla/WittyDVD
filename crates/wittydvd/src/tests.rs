@@ -205,7 +205,7 @@ async fn page_with_its_names() {
 }
 
 #[tokio::test]
-async fn an_encrypted_disc_is_refused_and_() {
+async fn an_encrypted_disc_is_refused_and_an_unreadable_one_says_so() {
     struct Scrambled;
     impl Engine for Scrambled {
         async fn disc(&self, _: &Item, _: Want) -> Result<DiscInfo, Problem> {
@@ -673,7 +673,8 @@ async fn the_guide_and_a_chosen_title_open_the_disc() {
     assert_eq!(guide["feature"]["id"], "feature");
     let play = routes::do_play(&s, &e, "7", routes::PlayBody { id: "feature".into() }).await.unwrap().0;
     assert_eq!(play["start"]["mode"], "title");
-    let angle = guide["versions"].as_array().unwrap().iter().find_map(|v| v["id"].as_str().filter(|i| i.starts_with("angle:") && *i != "angle:1"));
+    let angle =
+        guide["versions"].as_array().unwrap().iter().find_map(|v| v["id"].as_str().filter(|i| i.starts_with("angle:") && *i != "angle:1"));
     let angle = angle.expect("a multi-angle disc has angle versions");
     let play = routes::do_play(&s, &e, "7", routes::PlayBody { id: angle.into() }).await.unwrap().0;
     assert!(play["angle"].as_i64().unwrap() > 1, "{play}");

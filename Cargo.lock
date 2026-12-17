@@ -1239,7 +1239,7 @@ dependencies = [
 [[package]]
 name = "witty-disc-routes"
 version = "0.5.0"
-source = "git+https://github.com/wittywilla/WittyDisc?rev=05bfb5a63077be54f60052bd84d195517d861f66#05bfb5a63077be54f60052bd84d195517d861f66"
+source = "git+https://github.com/wittywilla/WittyDisc?rev=512a0e9f7f6ea727ccc46689a025e84fee199805#512a0e9f7f6ea727ccc46689a025e84fee199805"
 dependencies = [
  "getrandom 0.4.4",
  "http-body-util",
