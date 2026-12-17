@@ -189,10 +189,12 @@ confirmed with the SDUI session (it passes `witty check --strict`).
   pictures) and WittyDisc's `disc-names` dialog. I've asked rust-discs to pick one; the shared one is my pick.
   `manifest_fragment` (the views' apps) is not merged yet, as asked.
 
-## WittyDisc 02d01de (per-disc dialogs)
+## WittyDisc 02d01de, then ba78de7 (per-disc dialogs)
 
 - Names: `Config.labels = StoredLabels::shared()`. `store::labels` reads `disc.<item>.names`. The labels route,
   `set_labels`, `ChapterNames` and `names_of` are gone. Removing an item or the module forgets `disc.` keys too.
 - Views: `witty.json` carries `manifest_fragment("views", &KINDS)`; `build.rs` writes `views/` (gitignored). Test:
   `tests::the_disc_dialogs_are_in_the_manifest_and_on_disk`. A dialog can't be opened until the host serves views
   (RS5c/f), so DSC-024/025 are `partial`.
+- ba78de7: the views routes in `api.json` are the contract's own, with its named schemas (`DiscSettings`,
+  `DiscSettingsDialog`, `DiscNames`, `DiscNamesDialog` and the parts they use). My stand-in `DiscDialog` is gone.
