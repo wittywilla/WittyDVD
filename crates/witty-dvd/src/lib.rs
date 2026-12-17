@@ -10,6 +10,7 @@
 
 pub mod analyze_open;
 pub mod consistency;
+pub mod diagnose;
 pub mod episodes;
 pub mod heuristics;
 pub mod ifo;
