@@ -141,7 +141,17 @@
       ],
       "process": "main",
       "describe": true
-    }
+    },
+    "setup": [
+      {
+        "id": "discs",
+        "label": "DVDs",
+        "run": {
+          "view": "disc-setup"
+        },
+        "later": "In Settings, under WittyDVD."
+      }
+    ]
   },
   "views": {
     "disc-settings": {
@@ -153,6 +163,12 @@
     "disc-names": {
       "root": "views/disc-names",
       "title": "Name titles and scenes",
+      "display": "dialog",
+      "fallback": false
+    },
+    "disc-setup": {
+      "root": "views/disc-setup",
+      "title": "DVDs",
       "display": "dialog",
       "fallback": false
     }

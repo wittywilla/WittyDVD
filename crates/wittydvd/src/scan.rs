@@ -5,10 +5,16 @@
 //! item's play route to its own disc player, so every card, row and page of the server plays the disc with its
 //! menus (DSC-026). The host still identifies the files; the module claims nothing.
 //!
-//! The route says how the disc starts (`dvdStart`, SET-105): the disc's own settings first, then the module's
-//! setting. When an administrator changes `dvdStart`, every DVD's route is set again.
+//! The route says how the disc starts (`dvdStart`, SET-105) and whether the insert animation shows (`insertFx`):
+//! the disc's own settings first, then the module's. When an administrator changes either, every DVD's route is
+//! set again.
 
-use crate::{engine_glue::KINDS, host::Server, sections::PLAY};
+use crate::{
+    engine_glue::KINDS,
+    host::Server,
+    prefs::{Defaults, ROUTE_KEYS},
+    sections::PLAY,
+};
 use witty::{
     Problem,
     module::{Describe, Described},
@@ -16,12 +22,15 @@ use witty::{
 use witty_disc_routes::{DiscSettings, play_query, settings_key};
 
 /// The play route of a disc: `/play/disc/wittydvd/{item}`, and after a `?` how it starts and whether the insert
-/// animation shows, when those aren't the player's defaults. `start_title` is the module's `dvdStart`; the disc's
-/// own settings come first.
-pub fn play_route(item: &str, own: &DiscSettings, start_title: bool) -> String {
+/// animation shows, when those aren't the player's defaults. The disc's own settings come first, then the
+/// module's (`d`).
+pub fn play_route(item: &str, own: &DiscSettings, d: Defaults) -> String {
     let mut s = own.clone();
-    if s.play_mode.is_empty() && start_title {
+    if s.play_mode.is_empty() && d.start_title {
         s.play_mode = "title".into();
+    }
+    if s.insert_fx.is_empty() && !d.insert_fx {
+        s.insert_fx = "off".into();
     }
     match play_query(&s) {
         q if q.is_empty() => format!("{PLAY}{item}"),
@@ -31,38 +40,43 @@ pub fn play_route(item: &str, own: &DiscSettings, start_title: bool) -> String {
 
 /// Sets a DVD's play route. A refusal means another module owns the item's link, which is fine and is not
 /// tried again; only the server failing is an error.
-pub async fn set_route<S: Server>(s: &S, item: &str, start_title: bool) -> Result<(), Problem> {
+pub async fn set_route<S: Server>(s: &S, item: &str, d: Defaults) -> Result<(), Problem> {
     let own: DiscSettings = s.stored(&settings_key(item)).await?.and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default();
-    set_route_with(s, item, &own, start_title).await
+    set_route_with(s, item, &own, d).await
 }
 
 /// Sets a DVD's play route from its own settings as given (the dialog's save, which already wrote them). Only
 /// a DVD's route; anything else is left alone.
-pub async fn set_route_with<S: Server>(s: &S, item: &str, own: &DiscSettings, start_title: bool) -> Result<(), Problem> {
+pub async fn set_route_with<S: Server>(s: &S, item: &str, own: &DiscSettings, d: Defaults) -> Result<(), Problem> {
     if !crate::store::valid_id(item) {
         return Ok(());
     }
-    match s.set_play_route(item, &play_route(item, own, start_title)).await {
+    match s.set_play_route(item, &play_route(item, own, d)).await {
         Err(p) if p.status >= 500 => Err(p),
         _ => Ok(()),
     }
 }
 
 /// Describes an item: for a DVD, sets its play route. It adds nothing to the description.
-pub async fn describe<S: Server>(s: &S, d: &Describe, start_title: bool) -> Result<Described, Problem> {
+pub async fn describe<S: Server>(s: &S, d: &Describe, d: Defaults) -> Result<Described, Problem> {
     if KINDS.contains(&d.kind.as_str()) && crate::store::valid_id(&d.item) {
-        set_route(s, &d.item, start_title).await?;
+        set_route(s, &d.item, d).await?;
     }
     Ok(Described::default())
 }
 
-/// `settings.changed`: when `dvdStart` is among the keys, sets the route of every DVD again.
-pub async fn settings_changed<S: Server>(s: &S, keys: &[String], discs: &[String], start_title: bool) -> Result<(), Problem> {
-    if !keys.iter().any(|k| k == "dvdStart") {
+/// `settings.changed`: when `dvdStart` or `insertFx` is among the keys, sets the route of every DVD again.
+pub async fn settings_changed<S: Server>(s: &S, keys: &[String], discs: &[String], d: Defaults) -> Result<(), Problem> {
+    if !changes_routes(keys) {
         return Ok(());
     }
     for item in discs.iter().filter(|i| crate::store::valid_id(i)) {
-        set_route(s, item, start_title).await?;
+        set_route(s, item, d).await?;
     }
     Ok(())
+}
+
+/// Whether a change of these settings changes the DVDs' play routes.
+pub fn changes_routes(keys: &[String]) -> bool {
+    keys.iter().any(|k| ROUTE_KEYS.contains(&k.as_str()))
 }

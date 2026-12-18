@@ -13,6 +13,11 @@ go.work.sum
 # Rust
 target/
 
-# The per-disc dialogs, written by crates/wittydvd/build.rs from the WittyDisc pin
-views/
+# The per-disc dialogs and the dialogs' shared files, written by crates/wittydvd/build.rs from the WittyDisc pin.
+# The setup step's own files (views/disc-setup: index.html, app.js, setup.css) are kept.
+views/disc-settings/
+views/disc-names/
+views/disc-setup/style.css
+views/disc-setup/dialog.js
+views/disc-setup/witty.js
 disc.playback.json

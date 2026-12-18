@@ -1044,6 +1044,65 @@
         },
         "x-witty-auth": "admin"
       }
+    },
+    "/views/disc-setup": {
+      "get": {
+        "operationId": "discSetupDialog",
+        "summary": "The Discs setup step: how DVDs start and whether the insert animation shows. Administrators only.",
+        "x-witty-auth": "admin",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscSetup"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "put": {
+        "operationId": "discSetupSave",
+        "summary": "Saves the Discs setup step into the module's settings (dvdStart, insertFx). Administrators only.",
+        "description": "Body up to 4 KB.",
+        "x-witty-auth": "admin",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiscSetup"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscSetup"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2270,6 +2329,28 @@
           },
           "placeholder": {
             "type": "string"
+          }
+        }
+      },
+      "DiscSetup": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "dvdStart",
+          "insertFx"
+        ],
+        "properties": {
+          "dvdStart": {
+            "type": "string",
+            "enum": [
+              "menu",
+              "title"
+            ],
+            "description": "menu: the disc's own start, with its menus. title: straight into the main film."
+          },
+          "insertFx": {
+            "type": "boolean",
+            "description": "A tray slides in, with drive sounds, when a disc starts."
           }
         }
       }

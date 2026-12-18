@@ -70,14 +70,18 @@ pub async fn answer<S: Server, E: Engine>(s: &S, e: &E, source: &str, req: &Sour
     Ok(sections::answer(&Rows { source, item: &id, info: &info, labels: &labels, choice: choice.as_ref(), who, req, play_extra: &extra }))
 }
 
-/// What a disc's play addresses add from its own settings (WittyDisc's per-disc dialog): `&fx=on` or
-/// `&fx=off` when the insert animation was set for this disc. Each row keeps its own `mode` (the film, a chapter,
-/// a menu), so the disc's start mode is not taken from here.
+/// What a disc's play addresses add for the insert animation: `&fx=on` or `&fx=off` when it was set for this
+/// disc (WittyDisc's per-disc dialog), else `&fx=off` when the module's `insertFx` is off. Each row keeps its own
+/// `mode` (the film, a chapter, a menu), so the disc's start mode is not taken from here.
 pub async fn play_extra<S: Server>(s: &S, item: &str) -> Result<String, Problem> {
-    let settings: witty_disc_routes::DiscSettings = match s.stored(&witty_disc_routes::settings_key(item)).await? {
+    let mut settings: witty_disc_routes::DiscSettings = match s.stored(&witty_disc_routes::settings_key(item)).await? {
         Some(v) => serde_json::from_value(v).unwrap_or_default(),
         None => Default::default(),
     };
+    // The module's setting is read only when the disc has none of its own.
+    if settings.insert_fx.is_empty() && !crate::prefs::defaults(s).await?.insert_fx {
+        settings.insert_fx = "off".into();
+    }
     let q = witty_disc_routes::play_query(&settings);
     Ok(q.split('&').filter(|p| p.starts_with("fx=")).map(|p| format!("&{p}")).collect())
 }

@@ -10,7 +10,7 @@ use crate::{
     engine_glue::{self, Engine, Want},
     host::{Server, Who},
     model::*,
-    prefs::Prefs,
+    prefs::{Defaults, Prefs},
     reader::{Fetch, Reader, open_with},
     routes::{self, ChooseBody, RankBody},
     sections::{self, Rows},
@@ -40,6 +40,8 @@ struct Fake {
     routes: Mutex<BTreeMap<String, String>>,
     /// The items the host lets this module set a route on, as witty-host's `Options::identified` does.
     identified: Vec<String>,
+    /// The module's settings, as an administrator set them.
+    settings: Mutex<BTreeMap<String, Value>>,
 }
 
 impl Fake {
@@ -84,6 +86,17 @@ impl Server for Fake {
     }
     async fn keys(&self, prefix: &str) -> Result<Vec<String>, Problem> {
         Ok(self.store.lock().unwrap().keys().filter(|k| k.starts_with(prefix)).cloned().collect())
+    }
+    async fn settings(&self) -> Result<BTreeMap<String, Value>, Problem> {
+        Ok(self.settings.lock().unwrap().clone())
+    }
+    async fn save_settings(&self, values: BTreeMap<String, Value>) -> Result<(), Problem> {
+        // As putSettings: a person who isn't an administrator is refused.
+        if self.who.is_some_and(|w| !w.admin) {
+            return Err(Problem::new(403, "WM2007", "This account may not do that", "putSettings"));
+        }
+        self.settings.lock().unwrap().extend(values);
+        Ok(())
     }
 }
 
@@ -437,7 +450,8 @@ fn the_manifest_matches_the_program() {
     let mut seen = vec![];
     for (path, ops) in api["paths"].as_object().unwrap() {
         for (method, op) in ops.as_object().unwrap() {
-            let want = if method == "get" || path.ends_with("/play") { "user" } else { "admin" };
+            // The setup step is an administrator's, reading too.
+            let want = if (method == "get" && !path.ends_with("/disc-setup")) || path.ends_with("/play") { "user" } else { "admin" };
             if path.contains("/sessions") {
                 continue;
             }
@@ -456,12 +470,14 @@ fn the_manifest_matches_the_program() {
             "get /discs/{item}/thumb/{ttn}/{n}",
             "get /views/disc-names/{item}",
             "get /views/disc-settings/{item}",
+            "get /views/disc-setup",
             "post /discs/{item}/analysis",
             "post /discs/{item}/check",
             "post /discs/{item}/play",
             "put /discs/{item}/choice",
             "put /views/disc-names/{item}",
-            "put /views/disc-settings/{item}"
+            "put /views/disc-settings/{item}",
+            "put /views/disc-setup"
         ]
     );
     // The settings are the ones the program reads.
@@ -470,13 +486,23 @@ fn the_manifest_matches_the_program() {
     keys.sort();
     assert_eq!(
         keys,
-        ["audioLanguage", "dvdParental", "dvdRegion", "dvdStart", "discCountry", "lowPower", "menuLanguage", "subtitleLanguage"]
-            .map(String::from)
-            .iter()
-            .cloned()
-            .collect::<std::collections::BTreeSet<_>>()
-            .into_iter()
-            .collect::<Vec<_>>()
+        [
+            "audioLanguage",
+            "dvdParental",
+            "dvdRegion",
+            "dvdStart",
+            "discCountry",
+            "insertFx",
+            "lowPower",
+            "menuLanguage",
+            "subtitleLanguage"
+        ]
+        .map(String::from)
+        .iter()
+        .cloned()
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .collect::<Vec<_>>()
     );
     // Every source has a source in the screens file.
     let screens = file("screens.json");
@@ -634,6 +660,12 @@ impl Server for OnHost {
     async fn set_play_route(&self, item: &str, route: &str) -> Result<(), Problem> {
         self.0.set_play_route(item, &witty::host::PlayRoute { route: route.into() }).await
     }
+    async fn settings(&self) -> Result<BTreeMap<String, Value>, Problem> {
+        Ok(self.0.get_settings().await?.values)
+    }
+    async fn save_settings(&self, values: BTreeMap<String, Value>) -> Result<(), Problem> {
+        self.0.put_settings(&witty::host::SettingsPut { values }).await
+    }
 }
 
 /// WittyDVD's package in a folder of its own, started on the SDK's made-up host.
@@ -646,6 +678,12 @@ fn made_up_host(o: impl FnOnce(witty_host::Options) -> witty_host::Options) -> (
     std::fs::create_dir_all(dir.path().join("docs")).unwrap();
     std::fs::copy(root.join("docs/description.md"), dir.path().join("docs/description.md")).unwrap();
     witty_disc_routes::views::write_to(dir.path().join("views")).unwrap();
+    let setup = dir.path().join("views/disc-setup");
+    std::fs::create_dir_all(&setup).unwrap();
+    for f in std::fs::read_dir(root.join("views/disc-setup")).unwrap() {
+        let f = f.unwrap();
+        std::fs::copy(f.path(), setup.join(f.file_name())).unwrap();
+    }
     let c = witty_manifest::check(dir.path(), None);
     let commands = BTreeMap::from([("main".to_owned(), vec!["true".to_owned()])]);
     let h =
@@ -661,16 +699,17 @@ fn dvd_start_goes_into_the_play_route() {
     use crate::scan::play_route;
     use witty_disc_routes::DiscSettings;
     let own = |mode: &str, fx: &str| DiscSettings { play_mode: mode.into(), insert_fx: fx.into(), ..Default::default() };
-    for (stored, start_title, want) in [
-        (own("", ""), false, "/play/disc/wittydvd/1"),
-        (own("", ""), true, "/play/disc/wittydvd/1?mode=title"),
-        (own("menu", ""), true, "/play/disc/wittydvd/1?mode=menu"),
-        (own("title", ""), false, "/play/disc/wittydvd/1?mode=title"),
-        (own("", "off"), true, "/play/disc/wittydvd/1?mode=title&fx=off"),
+    let title = |start_title| Defaults { start_title, ..Default::default() };
+    for (stored, d, want) in [
+        (own("", ""), title(false), "/play/disc/wittydvd/1"),
+        (own("", ""), title(true), "/play/disc/wittydvd/1?mode=title"),
+        (own("menu", ""), title(true), "/play/disc/wittydvd/1?mode=menu"),
+        (own("title", ""), title(false), "/play/disc/wittydvd/1?mode=title"),
+        (own("", "off"), title(true), "/play/disc/wittydvd/1?mode=title&fx=off"),
     ] {
-        assert_eq!(play_route("1", &stored, start_title), want, "{stored:?} {start_title}");
+        assert_eq!(play_route("1", &stored, d), want, "{stored:?} {d:?}");
     }
-    let p = |v: Value| Prefs::from_values(&serde_json::from_value(v).unwrap()).start_title;
+    let p = |v: Value| Prefs::from_values(&serde_json::from_value(v).unwrap()).start.start_title;
     assert!(p(json!({"dvdStart": "title"})));
     assert!(!p(json!({"dvdStart": "menu"})));
     assert!(!p(json!({"dvdStart": "chapter"})));
@@ -687,15 +726,15 @@ async fn a_new_dvd_start_sets_every_dvds_route_again() {
     let s = Fake { identified: vec!["1".into(), "2".into()], ..Default::default() };
     s.store.lock().unwrap().insert(witty_disc_routes::settings_key("2"), json!({"playMode": "menu"}));
     let d = witty::module::Describe { item: "1".into(), library: "lib-1".into(), kind: "dvd-iso".into() };
-    crate::scan::describe(&s, &d, true).await.unwrap();
+    crate::scan::describe(&s, &d, Defaults { start_title: true, ..Default::default() }).await.unwrap();
     assert_eq!(s.routes.lock().unwrap()["1"], "/play/disc/wittydvd/1?mode=title");
 
     let discs = ["1".to_owned(), "2".to_owned()];
-    crate::scan::settings_changed(&s, &["lowPower".into()], &discs, false).await.unwrap();
+    crate::scan::settings_changed(&s, &["lowPower".into()], &discs, Defaults::default()).await.unwrap();
     assert_eq!(s.routes.lock().unwrap()["1"], "/play/disc/wittydvd/1?mode=title", "another setting");
     assert!(!s.routes.lock().unwrap().contains_key("2"));
 
-    crate::scan::settings_changed(&s, &["dvdStart".into()], &discs, false).await.unwrap();
+    crate::scan::settings_changed(&s, &["dvdStart".into()], &discs, Defaults::default()).await.unwrap();
     let r = s.routes.lock().unwrap().clone();
     assert_eq!(r["1"], "/play/disc/wittydvd/1");
     assert_eq!(r["2"], "/play/disc/wittydvd/2?mode=menu", "the disc's own choice");
@@ -710,13 +749,14 @@ async fn saving_a_discs_settings_sets_its_play_route_again() {
     assert!(crate::engine_glue::disc_config().settings_saved.is_some());
     let s = Fake { identified: vec!["3".into()], ..Default::default() };
     let saved = DiscSettings { play_mode: "menu".into(), insert_fx: "off".into(), ..Default::default() };
-    crate::scan::set_route_with(&s, "3", &saved, true).await.unwrap();
+    let title = Defaults { start_title: true, ..Default::default() };
+    crate::scan::set_route_with(&s, "3", &saved, title).await.unwrap();
     assert_eq!(s.routes.lock().unwrap()["3"], "/play/disc/wittydvd/3?mode=menu&fx=off");
-    crate::scan::set_route_with(&s, "3", &DiscSettings::default(), true).await.unwrap();
+    crate::scan::set_route_with(&s, "3", &DiscSettings::default(), title).await.unwrap();
     assert_eq!(s.routes.lock().unwrap()["3"], "/play/disc/wittydvd/3?mode=title", "back to the module's start");
     // Another module's disc is refused by the host, which is no error; a made-up id isn't tried.
-    crate::scan::set_route_with(&s, "4", &saved, false).await.unwrap();
-    crate::scan::set_route_with(&s, "../x", &saved, false).await.unwrap();
+    crate::scan::set_route_with(&s, "4", &saved, Defaults::default()).await.unwrap();
+    crate::scan::set_route_with(&s, "../x", &saved, Defaults::default()).await.unwrap();
     assert_eq!(s.routes.lock().unwrap().len(), 1);
 }
 
@@ -733,7 +773,7 @@ async fn the_host_takes_the_route_of_a_described_disc_and_keeps_another_modules(
 
     let (_dir, h) = made_up_host(|o| o.described(&["7"]));
     let c = h.client_with(None, &caps);
-    crate::scan::describe(&OnHost(c.clone()), &d, false).await.unwrap();
+    crate::scan::describe(&OnHost(c.clone()), &d, Defaults::default()).await.unwrap();
     assert_eq!(route(&c).await.as_deref(), Some("/play/disc/wittydvd/7"));
 
     let theirs = "/play/disc/wittybluray/7";
@@ -741,7 +781,7 @@ async fn the_host_takes_the_route_of_a_described_disc_and_keeps_another_modules(
     let c = h.client_with(None, &caps);
     let refused = c.set_play_route("7", &witty::host::PlayRoute { route: "/play/disc/wittydvd/7".into() }).await.unwrap_err();
     assert_eq!((refused.status, refused.code.as_str()), (403, "WM4009"));
-    crate::scan::describe(&OnHost(c.clone()), &d, false).await.expect("a refusal is someone else's link, not an error");
+    crate::scan::describe(&OnHost(c.clone()), &d, Defaults::default()).await.expect("a refusal is someone else's link, not an error");
     assert_eq!(route(&c).await.as_deref(), Some(theirs));
 }
 
@@ -772,6 +812,87 @@ async fn play_addresses_take_the_discs_own_animation_setting() {
     assert_eq!(f[0]["playRoute"], f[0]["route"]);
     // Another disc's settings are its own.
     assert_eq!(crate::sources::play_extra(&s, "8").await.unwrap(), "");
+}
+
+// WEB-623, SET-105: the module's `insertFx` (on by default) is the animation of every DVD whose own settings don't
+// say; off, it goes into the play route and every section's play address, and a change sets the routes again.
+#[tokio::test]
+async fn the_disc_animation_setting_goes_into_every_play_address() {
+    use crate::scan::play_route;
+    use witty_disc_routes::DiscSettings;
+    let fx = |on: &str| DiscSettings { insert_fx: on.into(), ..Default::default() };
+    let off = Defaults { insert_fx: false, ..Default::default() };
+    assert_eq!(play_route("1", &fx(""), Defaults::default()), "/play/disc/wittydvd/1");
+    assert_eq!(play_route("1", &fx(""), off), "/play/disc/wittydvd/1?fx=off");
+    assert_eq!(play_route("1", &fx("on"), off), "/play/disc/wittydvd/1?fx=on", "the disc's own choice");
+    let p = |v: Value| Prefs::from_values(&serde_json::from_value(v).unwrap()).start.insert_fx;
+    assert!(p(json!({})));
+    assert!(p(json!({"insertFx": true})));
+    assert!(!p(json!({"insertFx": false})));
+    assert!(p(json!({"insertFx": "0"})), "not a boolean is the default");
+    assert_eq!(file("settings.json")["properties"]["insertFx"]["default"], true);
+
+    let s = Fake { identified: vec!["7".into()], ..Default::default() };
+    s.settings.lock().unwrap().insert("insertFx".into(), json!(false));
+    assert_eq!(crate::sources::play_extra(&s, "7").await.unwrap(), "&fx=off");
+    s.store.lock().unwrap().insert(witty_disc_routes::settings_key("7"), json!({"insertFx": "on"}));
+    assert_eq!(crate::sources::play_extra(&s, "7").await.unwrap(), "&fx=on", "the disc's own choice");
+
+    assert!(crate::scan::changes_routes(&["insertFx".into()]));
+    assert!(!crate::scan::changes_routes(&["menuLanguage".into()]));
+    crate::scan::settings_changed(&s, &["insertFx".into()], &["7".into()], off).await.unwrap();
+    assert_eq!(s.routes.lock().unwrap()["7"], "/play/disc/wittydvd/7?fx=on");
+}
+
+// WEB-623: the Discs setup step reads and saves `dvdStart` and `insertFx`, for administrators only.
+#[tokio::test]
+async fn the_setup_step_reads_and_saves_how_dvds_start() {
+    use crate::routes::{DiscSetup, do_setup, do_setup_save};
+    let s = Fake::as_person(1, true);
+    let now = do_setup(&s).await.unwrap().0;
+    assert_eq!(now, DiscSetup { dvd_start: "menu".into(), insert_fx: true }, "the defaults");
+    let want = DiscSetup { dvd_start: "title".into(), insert_fx: false };
+    do_setup_save(&s, want.clone()).await.unwrap();
+    assert_eq!(*s.settings.lock().unwrap(), BTreeMap::from([("dvdStart".into(), json!("title")), ("insertFx".into(), json!(false))]));
+    assert_eq!(do_setup(&s).await.unwrap().0, want);
+
+    let bad = do_setup_save(&s, DiscSetup { dvd_start: "chapter".into(), insert_fx: true }).await.unwrap_err();
+    assert_eq!(bad.status, 400);
+    let viewer = Fake::as_person(2, false);
+    assert_eq!(do_setup(&viewer).await.unwrap_err().status, 403);
+    assert_eq!(do_setup_save(&viewer, want).await.unwrap_err().status, 403);
+    assert!(viewer.settings.lock().unwrap().is_empty());
+    // The body is exactly the two fields.
+    assert!(serde_json::from_value::<DiscSetup>(json!({"dvdStart": "menu", "insertFx": true, "x": 1})).is_err());
+}
+
+// WEB-623 on the SDK's host: the step is in the manifest, its view is there with the dialogs' shared files, and
+// what it saves the host keeps (and validates against settings.json).
+#[tokio::test]
+async fn the_setup_step_is_offered_and_saves_on_the_host() {
+    let w = file("witty.json");
+    assert_eq!(
+        w["extends"]["setup"],
+        json!([{"id": "discs", "label": "DVDs", "run": {"view": "disc-setup"}, "later": "In Settings, under WittyDVD."}])
+    );
+    assert_eq!(w["views"]["disc-setup"]["root"], "views/disc-setup");
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../views/disc-setup");
+    for f in ["index.html", "app.js", "setup.css", "style.css", "dialog.js", "witty.js"] {
+        assert!(root.join(f).is_file(), "{f}");
+    }
+    let app = std::fs::read_to_string(root.join("app.js")).unwrap();
+    for op in ["discSetupDialog", "discSetupSave"] {
+        assert!(app.contains(op), "{op}");
+    }
+
+    let (_dir, h) = made_up_host(|o| o);
+    let c = h.client_with(None, &[]);
+    let s = OnHost(c);
+    assert_eq!(crate::prefs::defaults(&s).await.unwrap(), Defaults::default());
+    s.save_settings(BTreeMap::from([("dvdStart".into(), json!("title")), ("insertFx".into(), json!(false))])).await.unwrap();
+    assert_eq!(crate::prefs::defaults(&s).await.unwrap(), Defaults { start_title: true, insert_fx: false });
+    let wrong = s.save_settings(BTreeMap::from([("dvdStart".into(), json!("chapter"))])).await.unwrap_err();
+    assert_eq!(wrong.status, 400, "settings.json says what dvdStart may be");
 }
 
 const ADMIN: Who = Who { id: 1, admin: true };

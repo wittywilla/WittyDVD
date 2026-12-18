@@ -5,10 +5,10 @@
 //! refused by the host; the store is the module's own.
 
 use serde_json::Value;
-use std::future::Future;
+use std::{collections::BTreeMap, future::Future};
 use witty::{
     Cx, Problem,
-    host::{Item, ListStoreParams, PutStoreParams, StorePut},
+    host::{Item, ListStoreParams, PutStoreParams, SettingsPut, StorePut},
 };
 
 /// Who is asking.
@@ -36,6 +36,11 @@ pub trait Server: Send + Sync {
     fn keys(&self, prefix: &str) -> impl Future<Output = Result<Vec<String>, Problem>> + Send;
     /// Sets the route an item plays with (setPlayRoute, capability `library.write`).
     fn set_play_route(&self, item: &str, route: &str) -> impl Future<Output = Result<(), Problem>> + Send;
+    /// The module's settings (getSettings): what an administrator set; a missing one is its default.
+    fn settings(&self) -> impl Future<Output = Result<BTreeMap<String, Value>, Problem>> + Send;
+    /// Changes some of the module's settings and keeps the rest (putSettings). The host refuses a person who
+    /// isn't an administrator and tells the module with `settings.changed`.
+    fn save_settings(&self, values: BTreeMap<String, Value>) -> impl Future<Output = Result<(), Problem>> + Send;
 }
 
 /// The server, from inside a route or an event.
@@ -71,6 +76,14 @@ impl Server for CxServer<'_> {
 
     async fn set_play_route(&self, item: &str, route: &str) -> Result<(), Problem> {
         self.0.host_as_module().set_play_route(item, &witty::host::PlayRoute { route: route.into() }).await
+    }
+
+    async fn settings(&self) -> Result<BTreeMap<String, Value>, Problem> {
+        Ok(self.0.host().get_settings().await?.values)
+    }
+
+    async fn save_settings(&self, values: BTreeMap<String, Value>) -> Result<(), Problem> {
+        self.0.host().put_settings(&SettingsPut { values }).await
     }
 
     async fn keys(&self, prefix: &str) -> Result<Vec<String>, Problem> {

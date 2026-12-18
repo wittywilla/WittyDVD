@@ -37,15 +37,16 @@ async fn item_removed(cx: Cx, event: Event) -> Result<(), Problem> {
     Ok(())
 }
 
-/// An administrator changed the module's settings: a new `dvdStart` goes into every DVD's play route.
+/// An administrator changed the module's settings: a new `dvdStart` or `insertFx` goes into every DVD's play route.
 async fn settings_changed(cx: Cx, event: Event) -> Result<(), Problem> {
     let keys: Vec<String> = event.data.get("keys").and_then(|k| serde_json::from_value(k.clone()).ok()).unwrap_or_default();
-    if !keys.iter().any(|k| k == "dvdStart") {
+    if !scan::changes_routes(&keys) {
         return Ok(());
     }
     use check::Checks as _;
     let discs: Vec<String> = check::Real(&cx).discs().await?.into_iter().map(|i| i.id).collect();
-    scan::settings_changed(&CxServer(&cx), &keys, &discs, prefs::start_title(&cx).await?).await
+    let s = CxServer(&cx);
+    scan::settings_changed(&s, &keys, &discs, prefs::defaults(&s).await?).await
 }
 
 /// The module is removed: its names and choices go unless the administrator keeps the data.
@@ -68,8 +69,9 @@ async fn main() -> std::process::ExitCode {
         .check("disc", check::run_library_check)
         .describe(|cx, d| async move {
             // Only a DVD's route needs the setting; other items cost no call.
-            let start_title = engine_glue::KINDS.contains(&d.kind.as_str()) && prefs::start_title(&cx).await?;
-            scan::describe(&CxServer(&cx), &d, start_title).await
+            let s = CxServer(&cx);
+            let defaults = if engine_glue::KINDS.contains(&d.kind.as_str()) { prefs::defaults(&s).await? } else { Default::default() };
+            scan::describe(&s, &d, defaults).await
         });
     // `disc.playback`: other modules (TV channels, clip previews) play a disc's titles without its menus.
     module = witty_disc_routes::playback::playback(module, &engine_glue::disc_config());

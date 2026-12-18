@@ -63,6 +63,12 @@
         "title"
       ],
       "default": "menu"
+    },
+    "insertFx": {
+      "type": "boolean",
+      "title": "Disc animation",
+      "description": "A tray slides in, with drive sounds, when a disc starts. A disc's own settings can choose differently.",
+      "default": true
     }
   }
 }

@@ -251,11 +251,13 @@ pub fn disc_config() -> witty_disc_routes::Config {
         // The per-disc "Name titles and scenes" dialog's names, shared by every disc module.
         labels: witty_disc_routes::StoredLabels::shared(),
         limits: witty_disc_routes::Limits::default(),
-        // A disc's own start and insert animation, saved in its "Disc settings" dialog, go into its play route.
+        // A disc's own start and insert animation, saved in its "Disc settings" dialog, go into its play route, over
+        // the module's.
         settings_saved: Some(Arc::new(|cx, item, saved| {
             Box::pin(async move {
-                let start_title = crate::prefs::start_title(&cx).await?;
-                crate::scan::set_route_with(&crate::host::CxServer(&cx), &item, &saved, start_title).await
+                let s = crate::host::CxServer(&cx);
+                let defaults = crate::prefs::defaults(&s).await?;
+                crate::scan::set_route_with(&s, &item, &saved, defaults).await
             })
         })),
     }

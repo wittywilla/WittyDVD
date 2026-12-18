@@ -13,8 +13,9 @@ use crate::{
     store,
 };
 use axum::body::Bytes;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 use witty::{
     Cx, Problem,
     host::Item,
@@ -222,6 +223,44 @@ async fn put_choice(cx: Cx, Path(id): Path<String>, body: Body) -> Result<Json<A
 async fn delete_choice(cx: Cx, Path(id): Path<String>) -> Result<Json<Analysis>, Problem> {
     do_clear_choice(&CxServer(&cx), &Real(&cx), &id).await
 }
+/// The Discs setup step (WEB-623): how DVDs start when their own settings don't say, and whether the insert
+/// animation shows. It is the module's `dvdStart` and `insertFx`, also in its settings.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DiscSetup {
+    /// `menu` (the disc's own start, with its menus) or `title` (straight into the film).
+    pub dvd_start: String,
+    /// The insert animation shows.
+    pub insert_fx: bool,
+}
+
+/// The setup step's form, as the settings are now. Administrators only.
+pub async fn do_setup<S: Server>(s: &S) -> Result<Json<DiscSetup>, Problem> {
+    admin(s)?;
+    let d = crate::prefs::defaults(s).await?;
+    Ok(Json(DiscSetup { dvd_start: if d.start_title { "title" } else { "menu" }.into(), insert_fx: d.insert_fx }))
+}
+
+/// Saves the setup step into the module's settings; the host's `settings.changed` then sets every DVD's play
+/// route again. Administrators only.
+pub async fn do_setup_save<S: Server>(s: &S, b: DiscSetup) -> Result<Json<DiscSetup>, Problem> {
+    admin(s)?;
+    if !["menu", "title"].contains(&b.dvd_start.as_str()) {
+        return Err(Problem::mismatch("dvdStart is menu or title"));
+    }
+    s.save_settings(BTreeMap::from([("dvdStart".into(), json!(b.dvd_start)), ("insertFx".into(), json!(b.insert_fx))])).await?;
+    Ok(Json(b))
+}
+
+async fn get_setup(cx: Cx) -> Result<Json<DiscSetup>, Problem> {
+    do_setup(&CxServer(&cx)).await
+}
+async fn put_setup(cx: Cx, body: Body) -> Result<Json<DiscSetup>, Problem> {
+    let b = read_json::<DiscSetup>(body, SMALL_BODY, "{\"dvdStart\": \"menu\", \"insertFx\": true}")
+        .await?
+        .ok_or_else(|| Problem::mismatch("Say how discs start: dvdStart and insertFx."))?;
+    do_setup_save(&CxServer(&cx), b).await
+}
 async fn get_guide(cx: Cx, Path(id): Path<String>) -> Result<Json<Value>, Problem> {
     do_guide(&CxServer(&cx), &Real(&cx), &id).await
 }
@@ -243,4 +282,5 @@ pub fn router() -> Router {
         .route("/discs/{item}/guide", get(get_guide))
         .route("/discs/{item}/play", post(post_play))
         .route("/discs/{item}/check", post(crate::check::post_check))
+        .route("/views/disc-setup", get(get_setup).merge(put(put_setup)))
 }
