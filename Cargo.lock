@@ -56,7 +56,6 @@ dependencies = [
  "tower",
  "tower-layer",
  "tower-service",
- "tracing",
 ]
 
 [[package]]
@@ -75,7 +74,6 @@ dependencies = [
  "sync_wrapper",
  "tower-layer",
  "tower-service",
- "tracing",
 ]
 
 [[package]]
@@ -471,15 +469,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53"
 
 [[package]]
-name = "lock_api"
-version = "0.4.14"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "224399e74b87b5f3557511d98dff8b14089b3dadafcab6bb93eab67d3aace965"
-dependencies = [
- "scopeguard",
-]
-
-[[package]]
 name = "log"
 version = "0.4.35"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -557,29 +546,6 @@ name = "once_cell"
 version = "1.21.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
-
-[[package]]
-name = "parking_lot"
-version = "0.12.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "93857453250e3077bd71ff98b6a65ea6621a19bb0f559a85248955ac12c45a1a"
-dependencies = [
- "lock_api",
- "parking_lot_core",
-]
-
-[[package]]
-name = "parking_lot_core"
-version = "0.9.12"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2621685985a2ebf1c516881c026032ac7deafcda1a2c9b7850dc81e3dfcb64c1"
-dependencies = [
- "cfg-if",
- "libc",
- "redox_syscall",
- "smallvec",
- "windows-link",
-]
 
 [[package]]
 name = "percent-encoding"
@@ -690,15 +656,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "redox_syscall"
-version = "0.5.18"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ed2bf2547551a7053d6fdfafda3f938979645c44812fbfcda098faae3f1a362d"
-dependencies = [
- "bitflags",
-]
-
-[[package]]
 name = "regex-automata"
 version = "0.4.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -733,12 +690,6 @@ name = "ryu"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9774ba4a74de5f7b1c1451ed6cd5285a32eddb5cccb8cc655a4e50009e06477f"
-
-[[package]]
-name = "scopeguard"
-version = "1.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
 
 [[package]]
 name = "serde"
@@ -951,7 +902,6 @@ dependencies = [
  "bytes",
  "libc",
  "mio",
- "parking_lot",
  "pin-project-lite",
  "signal-hook-registry",
  "socket2",
@@ -995,7 +945,6 @@ dependencies = [
  "tokio",
  "tower-layer",
  "tower-service",
- "tracing",
 ]
 
 [[package]]
@@ -1034,7 +983,6 @@ version = "0.1.45"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9261c4c33832b1ab2d4467efefbcb48b616461db0bc85dbbb398ef8058d71e77"
 dependencies = [
- "log",
  "pin-project-lite",
  "tracing-attributes",
  "tracing-core",
@@ -1196,7 +1144,7 @@ checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
 [[package]]
 name = "witty"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=bc41817#bc4181796b5141e953938b94faf8ce1ddfea3f66"
+source = "git+https://github.com/wittywilla/WittyModule?rev=a514288#a51428842e4bfe7954680f2e6d7b0afd398547dd"
 dependencies = [
  "axum",
  "base64",
@@ -1214,7 +1162,7 @@ dependencies = [
 [[package]]
 name = "witty-api"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=bc41817#bc4181796b5141e953938b94faf8ce1ddfea3f66"
+source = "git+https://github.com/wittywilla/WittyModule?rev=a514288#a51428842e4bfe7954680f2e6d7b0afd398547dd"
 dependencies = [
  "axum",
  "http-body-util",
@@ -1231,7 +1179,7 @@ dependencies = [
 [[package]]
 name = "witty-disc-fs"
 version = "0.5.0"
-source = "git+https://github.com/wittywilla/WittyDisc?rev=ba78de7c9a8f897e69e44dc535fb87e879d0112e#ba78de7c9a8f897e69e44dc535fb87e879d0112e"
+source = "git+https://github.com/wittywilla/WittyDisc?rev=8a4ea4bd09d967afd535ac316ccc1e2bb99e1460#8a4ea4bd09d967afd535ac316ccc1e2bb99e1460"
 dependencies = [
  "witty-isofs",
 ]
@@ -1239,7 +1187,7 @@ dependencies = [
 [[package]]
 name = "witty-disc-routes"
 version = "0.5.0"
-source = "git+https://github.com/wittywilla/WittyDisc?rev=ba78de7c9a8f897e69e44dc535fb87e879d0112e#ba78de7c9a8f897e69e44dc535fb87e879d0112e"
+source = "git+https://github.com/wittywilla/WittyDisc?rev=8a4ea4bd09d967afd535ac316ccc1e2bb99e1460#8a4ea4bd09d967afd535ac316ccc1e2bb99e1460"
 dependencies = [
  "getrandom 0.4.4",
  "http-body-util",
@@ -1254,7 +1202,7 @@ dependencies = [
 [[package]]
 name = "witty-disc-session"
 version = "0.5.0"
-source = "git+https://github.com/wittywilla/WittyDisc?rev=ba78de7c9a8f897e69e44dc535fb87e879d0112e#ba78de7c9a8f897e69e44dc535fb87e879d0112e"
+source = "git+https://github.com/wittywilla/WittyDisc?rev=8a4ea4bd09d967afd535ac316ccc1e2bb99e1460#8a4ea4bd09d967afd535ac316ccc1e2bb99e1460"
 dependencies = [
  "serde",
  "serde_json",
@@ -1279,7 +1227,7 @@ dependencies = [
 [[package]]
 name = "witty-isofs"
 version = "0.5.0"
-source = "git+https://github.com/wittywilla/WittyDisc?rev=ba78de7c9a8f897e69e44dc535fb87e879d0112e#ba78de7c9a8f897e69e44dc535fb87e879d0112e"
+source = "git+https://github.com/wittywilla/WittyDisc?rev=8a4ea4bd09d967afd535ac316ccc1e2bb99e1460#8a4ea4bd09d967afd535ac316ccc1e2bb99e1460"
 dependencies = [
  "serde",
  "thiserror",
