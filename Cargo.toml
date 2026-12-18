@@ -15,10 +15,11 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
 png = "0.18"
-witty-isofs = { git = "https://github.com/wittywilla/WittyDisc", rev = "2c50be92537fd76af724454cf1b9bb54dc933ff5" }
-witty-disc-session = { git = "https://github.com/wittywilla/WittyDisc", rev = "2c50be92537fd76af724454cf1b9bb54dc933ff5" }
-witty-disc-fs = { git = "https://github.com/wittywilla/WittyDisc", rev = "2c50be92537fd76af724454cf1b9bb54dc933ff5" }
-witty-disc-routes = { git = "https://github.com/wittywilla/WittyDisc", rev = "2c50be92537fd76af724454cf1b9bb54dc933ff5" }
+witty-isofs = { git = "https://github.com/wittywilla/WittyDisc", rev = "92a625e9db9a0e36e2dbdd616defe9ec9ba4a539" }
+witty-disc-session = { git = "https://github.com/wittywilla/WittyDisc", rev = "92a625e9db9a0e36e2dbdd616defe9ec9ba4a539" }
+witty-disc-fs = { git = "https://github.com/wittywilla/WittyDisc", rev = "92a625e9db9a0e36e2dbdd616defe9ec9ba4a539" }
+witty-disc-check = { git = "https://github.com/wittywilla/WittyDisc", rev = "92a625e9db9a0e36e2dbdd616defe9ec9ba4a539" }
+witty-disc-routes = { git = "https://github.com/wittywilla/WittyDisc", rev = "92a625e9db9a0e36e2dbdd616defe9ec9ba4a539" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
