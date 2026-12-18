@@ -6,6 +6,7 @@
 
 use std::io::{Seek, SeekFrom, Write};
 use std::path::Path;
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::*;
@@ -17,7 +18,7 @@ fn fs_of(p: &Path) -> Arc<dyn DiscFs> {
 
 fn run(p: &Path, o: &DiscOptions) -> (Vec<Finding>, CheckOutcome, Collector) {
     let c = Collector::default();
-    let out = check(&c, fs_of(p), o);
+    let out = check(&c, &NoRest, fs_of(p), o);
     (c.findings(), out, c)
 }
 
@@ -120,9 +121,9 @@ fn a_disc_whose_main_index_cannot_be_reached_says_so() {
 #[test]
 fn index_files_and_structure_are_reported() {
     let t = discs::simple_movie().write_folder().unwrap();
-    let (f, _, c) = run(t.path(), &DiscOptions::default());
+    let (f, out, _) = run(t.path(), &DiscOptions::default());
     assert_eq!(find(&f, "This is a DVD").what.split(',').next().unwrap(), "A folder");
-    assert_eq!(c.label(), "", "a disc that has a name keeps it");
+    assert_eq!(out.label, "", "a disc that has a name keeps it");
     let s = find(&f, "What's on this DVD");
     assert_eq!(s.severity, Severity::Info);
     assert!(s.details[0].starts_with("1 title set, 3 titles, "), "{:?}", s.details);
@@ -194,10 +195,10 @@ fn the_crawl_reports_screens_dead_ends_and_stays_on_its_part_of_the_bar() {
     let t = menu_disc().write_folder().unwrap();
     let seen = Arc::new(Mutex::new(Vec::<(f64, String)>::new()));
     let s2 = seen.clone();
-    let c = Collector::with_progress(move |f, p| s2.lock().unwrap().push((f, p.to_string())));
+    let c = Reporting::new(move |f, p| s2.lock().unwrap().push((f, p.to_string())));
     let o = DiscOptions { crawl: true, from: 0.4, to: 0.9, ..Default::default() };
-    check(&c, fs_of(t.path()), &o);
-    let f = c.findings();
+    check(&c, &NoRest, fs_of(t.path()), &o);
+    let f = c.collector().findings();
     let dead = f
         .iter()
         .find(|x| x.title.ends_with("menu buttons lead nowhere"))
@@ -234,28 +235,12 @@ fn the_crawl_reports_screens_dead_ends_and_stays_on_its_part_of_the_bar() {
     assert!(find(&f, "This disc has no menu to press").what.starts_with("On starting, "));
 }
 
-/// A job that is slow to read, as a busy server makes it.
-struct Slow(Collector);
+/// A rest that is slow, as a busy server makes reads.
+struct Slow;
 
-impl Job for Slow {
-    fn step(&self, p: &str, f: f64) {
-        self.0.step(p, f)
-    }
-    fn progress(&self, f: f64) {
-        self.0.progress(f)
-    }
-    fn add(&self, x: Finding) {
-        self.0.add(x)
-    }
-    fn set_label(&self, l: &str) {
-        self.0.set_label(l)
-    }
-    fn rest(&self, _spent: Duration) -> bool {
+impl Rest for Slow {
+    fn rest(&self, _spent: Duration) {
         std::thread::sleep(Duration::from_millis(60));
-        true
-    }
-    fn stopped(&self) -> bool {
-        self.0.stopped()
     }
 }
 
@@ -264,16 +249,16 @@ impl Job for Slow {
 fn a_crawl_that_runs_out_of_time_says_so() {
     let t = menu_disc().write_folder().unwrap();
     let d = Opened::open(t.path()).unwrap();
-    let job = Slow(Collector::default());
-    crawl(&job, &d, &DiscOptions { crawl: true, crawl_budget: Duration::from_millis(30), ..Default::default() });
-    let f = job.0.findings();
+    let job = Collector::default();
+    crawl(&job, &Slow, &d, &DiscOptions { crawl: true, crawl_budget: Duration::from_millis(30), ..Default::default() });
+    let f = job.findings();
     let n = find(&f, "Not every menu was visited");
     assert_eq!(n.severity, Severity::Info);
     assert!(n.what.starts_with("The check stopped at the time limit of 0s, with 0 screens still to see."), "{}", n.what);
     // A check that was told to stop reports nothing more.
     let job = Collector::default();
     job.stop();
-    crawl(&job, &d, &DiscOptions::default());
+    crawl(&job, &NoRest, &d, &DiscOptions::default());
     assert!(job.findings().is_empty());
 }
 
@@ -289,7 +274,7 @@ fn engine_crashes_are_counted_and_end_the_crawl() {
         .unwrap()
         .with_vob_reader(move |sp| if c2.fetch_add(1, Ordering::SeqCst) == 0 { r.reader(sp) } else { panic!("a fault in the engine") });
     let job = Collector::default();
-    crawl(&job, &d, &DiscOptions { crawl: true, ..Default::default() });
+    crawl(&job, &NoRest, &d, &DiscOptions { crawl: true, ..Default::default() });
     let f = job.findings();
     let p = find(&f, "The engine crashed on this disc");
     assert_eq!(p.severity, Severity::Problem);
@@ -300,7 +285,7 @@ fn engine_crashes_are_counted_and_end_the_crawl() {
     // A crash outside a button (here: the first read) is one finding and the check goes on.
     let d = Opened::open(t.path()).unwrap().with_vob_reader(|_| panic!("a fault at the start"));
     let job = Collector::default();
-    crawl(&job, &d, &DiscOptions { crawl: true, ..Default::default() });
+    crawl(&job, &NoRest, &d, &DiscOptions { crawl: true, ..Default::default() });
     assert!(has(&job.findings(), "The engine crashed on this disc"));
 }
 

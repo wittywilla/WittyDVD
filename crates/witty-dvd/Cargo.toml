@@ -20,6 +20,7 @@ png.workspace = true
 witty-isofs.workspace = true
 witty-disc-session.workspace = true
 witty-disc-fs.workspace = true
+witty-disc-check.workspace = true
 
 [dev-dependencies]
 # Counts the bytes the memory budget test allocates (tests/memory_budget.rs).

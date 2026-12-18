@@ -1059,21 +1059,31 @@ async fn a_disc_is_checked_by_an_administrator() {
 // leaves the line.
 #[tokio::test]
 async fn checks_wait_in_a_short_line() {
-    use check::{Line, MAX_WAITING};
     use std::{future::Future, pin::pin, task::Poll};
+    use witty_disc_check::{Line, MAX_WAITING};
     let line = Line::new();
-    let first = line.turn().await.unwrap();
-    let mut waiting: Vec<_> = (0..MAX_WAITING).map(|_| Box::pin(line.turn())).collect();
+    let first = check::turn_in(&line).await.unwrap();
+    let mut waiting: Vec<_> = (0..MAX_WAITING).map(|_| Box::pin(check::turn_in(&line))).collect();
     for w in &mut waiting {
         assert!(std::future::poll_fn(|cx| Poll::Ready(w.as_mut().poll(cx).is_pending())).await);
     }
-    let full = line.turn().await.err().unwrap();
-    assert_eq!((full.status, full.code.as_str()), (429, "WD0429"));
+    let full = check::turn_in(&line).await.err().unwrap();
+    assert_eq!((full.status, full.code.as_str(), full.title.as_str()), (429, "WD0429", "Too many checks are already waiting"));
+    assert_eq!(full.fix, "Try again when one has finished.");
     waiting.pop();
-    let mut next = pin!(line.turn());
+    let mut next = pin!(check::turn_in(&line));
     assert!(std::future::poll_fn(|cx| Poll::Ready(next.as_mut().poll(cx).is_pending())).await, "room again");
     drop(first);
     let _second = waiting.remove(0).await.unwrap();
+}
+
+// A line that was closed because the module is stopping turns checks away with 503.
+#[tokio::test]
+async fn a_closed_line_says_the_checks_have_stopped() {
+    let line = witty_disc_check::Line::new();
+    line.close();
+    let e = check::turn_in(&line).await.err().unwrap();
+    assert_eq!((e.status, e.code.as_str(), e.title.as_str()), (503, "WD0503", "Checks have stopped"));
 }
 
 #[tokio::test]

@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! The damage scan's tests: Go's `TestDiagnoseDamageScan*` and the ones beside them, with the same inputs
-//! and the same expectations, on ISO 9660 images built here and on a Blu-ray stream folder.
+//! The DVD hook of the damage scan: Go's `TestDiagnoseDamageScan` and the pack checks beside it, on ISO 9660
+//! images built here and run through WittyDisc's `scan_damage`. What the scan does with any disc (short
+//! images, unreadable sectors, overlapping files, Blu-ray streams) is tested in `witty-disc-check`.
 
 use std::path::Path;
 
+use witty_disc_check::{Collector, DamageOptions, NoRest, scan_damage};
+use witty_disc_fs::DiscFs;
+
 use super::*;
-use crate::diagnose::Collector;
 use crate::testkit::TempDir;
 
 /// A video pack: the pack start code, a video packet and something that isn't empty.
@@ -114,9 +117,10 @@ fn list_findings(job: &Collector) -> String {
     out
 }
 
-fn scan(fs: &dyn DiscFs, packs: bool, scrambled: bool, where_fn: Option<&WhereFn>) -> Collector {
+fn scan(fs: &dyn DiscFs, scrambled: bool, where_fn: Option<&WhereFn>) -> Collector {
     let job = Collector::default();
-    scan_damage(&job, fs, &DamageOptions { from: 0.0, where_fn, packs, scrambled });
+    let o = DamageOptions { from: 0.0, where_fn, scrambled, formats: vec![Box::new(Vob::new())] };
+    scan_damage(&job, &NoRest, fs, o);
     job
 }
 
@@ -134,7 +138,7 @@ fn damage_scan_of_an_image() {
     let fs = open(&img);
     assert!(fs.has_dir("VIDEO_TS") && fs.format() == "iso9660" && fs.label() == "TESTLABEL");
     let w: WhereFn = Box::new(|_, _| "the main title".to_string());
-    let j = scan(fs.as_ref(), true, false, Some(&w));
+    let j = scan(fs.as_ref(), false, Some(&w));
     assert!(
         has_finding(&j, Some(Severity::Warn), "empty") && has_finding(&j, Some(Severity::Warn), "right format"),
         "{}",
@@ -147,114 +151,53 @@ fn damage_scan_of_an_image() {
 }
 
 #[test]
-fn damage_scan_finds_a_short_image() {
+fn clean_image_is_clean() {
     let t = TempDir::new().unwrap();
     let img = t.path().join("disc.iso");
-    let size = build_iso(&img, &[IsoFile { name: "VTS_01_1.VOB", data: good_vob(16) }], 1000, &[("VTS_01_1.VOB", 2048 * 500)]);
-    assert!(size < 1000 * 2048, "the fixture isn't short");
+    build_iso(&img, &[IsoFile { name: "VTS_01_1.VOB", data: good_vob(64) }], 0, &[]);
     let fs = open(&img);
-    let j = scan(fs.as_ref(), true, false, None);
+    let j = scan(fs.as_ref(), false, None);
+    assert!(has_finding(&j, Some(Severity::Ok), "No damage") && j.findings().len() == 1, "{}", list_findings(&j));
+}
+
+#[test]
+fn packs_are_not_checked_on_scrambled_video() {
+    let mut vob = good_vob(40);
+    vob.extend(vec![0x5au8; 8 * 2048]); // sectors that don't start a pack
+    let t = TempDir::new().unwrap();
+    let img = t.path().join("disc.iso");
+    build_iso(&img, &[IsoFile { name: "VTS_01_1.VOB", data: vob }], 0, &[]);
+    let fs = open(&img);
+    let j = scan(fs.as_ref(), false, None);
+    assert!(has_finding(&j, Some(Severity::Warn), "right format"), "{}", list_findings(&j));
+    assert!(list_findings(&j).contains("VTS_01_1.VOB, at sector 40: 8 sectors"), "{}", list_findings(&j));
+    let j = scan(fs.as_ref(), true, None);
     assert!(
-        has_finding(&j, Some(Severity::Problem), "incomplete") && has_finding(&j, Some(Severity::Problem), "past the end"),
+        !has_finding(&j, Some(Severity::Warn), "right format") && has_finding(&j, Some(Severity::Ok), "No damage"),
         "{}",
         list_findings(&j)
     );
 }
 
 #[test]
-fn clean_image_is_clean() {
-    let t = TempDir::new().unwrap();
-    let img = t.path().join("disc.iso");
-    build_iso(&img, &[IsoFile { name: "VTS_01_1.VOB", data: good_vob(64) }], 0, &[]);
-    let fs = open(&img);
-    let j = scan(fs.as_ref(), true, false, None);
-    assert!(has_finding(&j, Some(Severity::Ok), "No damage") && j.findings().len() == 1, "{}", list_findings(&j));
-}
-
-/// Fails on a few sectors, as a bad patch of a disk does.
-struct FailingReader {
-    data: Vec<u8>,
-    bad: Vec<i64>,
-}
-
-impl Image for FailingReader {
-    fn read_at(&self, p: &mut [u8], off: i64) -> io::Result<usize> {
-        let mut s = off / SECTOR;
-        while s * SECTOR < off + p.len() as i64 {
-            if self.bad.contains(&s) {
-                return Err(io::Error::other("input/output error"));
-            }
-            s += 1;
-        }
-        let off = off as usize;
-        if off >= self.data.len() {
-            return Ok(0);
-        }
-        let n = p.len().min(self.data.len() - off);
-        p[..n].copy_from_slice(&self.data[off..off + n]);
-        Ok(n)
-    }
+fn only_video_files_are_wanted() {
+    let v = Vob::new();
+    assert!(v.wants("VIDEO_TS/VTS_01_1.VOB", false) && v.wants("video_ts/vts_01_1.vob", false));
+    assert!(!v.wants("VIDEO_TS/VTS_01_1.VOB", true));
+    assert!(!v.wants("VIDEO_TS/VIDEO_TS.IFO", false) && !v.wants("BDMV/STREAM/00001.m2ts", false));
+    assert!(v.is_video("VIDEO_TS/VTS_01_1.VOB") && !v.is_video("VIDEO_TS/VTS_01_1.IFO"));
 }
 
 #[test]
-fn unreadable_sectors_are_counted_one_by_one() {
-    let data = good_vob(2048); // 4 MiB: several chunks
-    let h = FailingReader { data: data.clone(), bad: vec![700, 701, 702, 1500] };
-    let job = Collector::default();
-    let o = DamageOptions { from: 0.0, where_fn: None, packs: true, scrambled: false };
-    let mut rd = Reader::new(&job, 0.0);
-    rd.total = data.len() as i64;
-    let mut found = Found::new(&o);
-    let name = "VIDEO_TS/VTS_01_1.VOB";
-    rd.read_all(&h, 0, data.len() as i64, &mut FileSink { found: &mut found, name, kind: Kind::Vob });
-    assert!(found.unread.total == 4 && found.unread.stretches == 2, "{:?}", found.unread);
-    assert_eq!(rd.bytes_read, data.len() as i64 - 4 * SECTOR, "read {}", rd.bytes_read);
-    let s = &found.unread.spots;
-    assert!(s[0].at == 700 && s[0].count == 3 && s[1].at == 1500, "{s:?}");
-    assert_eq!(found.packs.total, 0, "good packs flagged: {:?}", found.packs);
-}
-
-#[test]
-fn damage_scan_of_bluray_streams() {
-    let t = TempDir::new().unwrap();
-    let stream = t.path().join("BDMV/STREAM");
-    std::fs::create_dir_all(&stream).unwrap();
-    // 2000 units, of which 50 in a row lost their sync byte.
-    let mut b = vec![0u8; 2000 * TS_UNIT];
-    for i in 0..2000 {
-        b[i * TS_UNIT] = 1; // the timestamp isn't empty
-        b[i * TS_UNIT + 5] = 0x11;
-        if !(1000..1050).contains(&i) {
-            b[i * TS_UNIT + 4] = 0x47;
-        }
-    }
-    std::fs::write(stream.join("00001.m2ts"), &b).unwrap();
-    let fs = open(t.path());
-    assert!(fs.has_dir("BDMV") && fs.files().len() == 1, "{:?}", fs.files());
-    let j = scan(fs.as_ref(), false, false, None);
-    assert!(has_finding(&j, Some(Severity::Warn), "rhythm"), "{}", list_findings(&j));
-    let all = list_findings(&j);
-    assert!(all.contains("00001.m2ts, at packet 1000: 50 packets"), "{all}");
-    // On a scrambled disc that's expected, and nothing is said.
-    let j = scan(fs.as_ref(), false, true, None);
-    assert!(!has_finding(&j, Some(Severity::Warn), "rhythm") && has_finding(&j, Some(Severity::Ok), "No damage"), "{}", list_findings(&j));
-}
-
-fn file(name: &str, extents: &[(i64, i64)]) -> Placed {
-    Placed { name: name.to_string(), extents: extents.iter().map(|&(o, l)| Extent::new(o, l)).collect() }
-}
-
-#[test]
-fn image_regions_survive_overlaps() {
-    let files = [
-        file("A.VOB", &[(0, 4096), (8192, 2048)]),
-        file("B.VOB", &[(2048, 4096)]),    // overlaps A
-        file("C.VOB", &[(100_000, 4096)]), // past the end
-    ];
-    let regions = image_regions(&files, 16384);
-    let got: Vec<(i64, i64, i64, &str)> = regions.iter().map(|r| (r.start, r.end, r.logical, r.name.as_str())).collect();
-    // The first to claim a byte keeps it: B starts where A's first stretch ends, 2048 bytes into B. Nothing
-    // is read twice, nothing overlaps, and a file past the end has no region.
-    assert_eq!(got, vec![(0, 4096, 0, "A.VOB"), (4096, 6144, 2048, "B.VOB"), (8192, 10240, 4096, "A.VOB")]);
-    assert!(got.windows(2).all(|w| w[0].1 <= w[1].0));
+fn a_hook_checks_sectors_by_their_place_in_the_file() {
+    // Data that starts mid-sector is looked at from the next sector on; empty sectors are left to the scan.
+    let mut v = Vob::new();
+    let mut data = vec![7u8; 100];
+    data.extend(good_vob(1));
+    data.extend(vec![0u8; SCAN_SECTOR]);
+    data.extend(vec![9u8; SCAN_SECTOR]);
+    v.feed("A.VOB", 2048 - 100, &data[..100 + 3 * SCAN_SECTOR], None);
+    let f = v.findings();
+    assert_eq!(f.len(), 1);
+    assert_eq!(f[0].details, vec!["A.VOB, at sector 3: 1 sector"]);
 }

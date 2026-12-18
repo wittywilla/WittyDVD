@@ -1854,6 +1854,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "witty-disc-check"
+version = "0.5.0"
+source = "git+https://github.com/wittywilla/WittyDisc?rev=92a625e9db9a0e36e2dbdd616defe9ec9ba4a539#92a625e9db9a0e36e2dbdd616defe9ec9ba4a539"
+dependencies = [
+ "serde",
+ "thiserror 2.0.21",
+ "tokio",
+ "witty-disc-fs",
+]
+
+[[package]]
 name = "witty-disc-fs"
 version = "0.5.0"
 source = "git+https://github.com/wittywilla/WittyDisc?rev=92a625e9db9a0e36e2dbdd616defe9ec9ba4a539#92a625e9db9a0e36e2dbdd616defe9ec9ba4a539"
@@ -1896,6 +1907,7 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+ "witty-disc-check",
  "witty-disc-fs",
  "witty-disc-session",
  "witty-isofs",

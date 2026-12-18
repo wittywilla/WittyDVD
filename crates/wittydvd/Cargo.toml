@@ -18,6 +18,7 @@ tokio = { version = "1", features = ["fs", "macros", "rt", "sync"] }
 witty = { git = "https://github.com/wittywilla/WittyModule", rev = "9aa9756" }
 # The engine.
 witty-dvd = { path = "../witty-dvd" }
+witty-disc-check.workspace = true
 witty-disc-fs.workspace = true
 witty-disc-routes.workspace = true
 witty-disc-session.workspace = true

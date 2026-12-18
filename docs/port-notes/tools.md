@@ -37,9 +37,8 @@ button it doesn't have, or a place outside any picture.
 | `integration_test.go` `TestIntegrationFile` | dropped: `integration.json` is gone (the host reads `witty.json`/`screens.json`; `witty check --strict` and `commands` replace it) |
 
 ## diagnose
-Pure logic is `witty_dvd::diagnose` (`check(job, Arc<dyn DiscFs>, &DiscOptions) -> CheckOutcome`): the disc is read through
-`DiscFs`, so images, folders and the host's files are one path (Go's `discSource` is gone). `Job` is a trait (`step`,
-`progress`, `add`, `set_label`, `rest`, `stopped`); `Collector` keeps the findings and calls back with progress. A crash in
+Pure logic is `witty_dvd::diagnose` (`check(job, rest, Arc<dyn DiscFs>, &DiscOptions) -> CheckOutcome`): the disc is read through
+`DiscFs`, so images, folders and the host's files are one path (Go's `discSource` is gone). `Job`, `Collector`, `Finding`, `Severity` and `Rest` are WittyDisc's `witty-disc-check` (`step`, `progress`, `add`, `stopped`; `Rest::rest` is asked after each read); `Reporting` is a `Job` that keeps the findings and calls back with progress. The disc's label is `CheckOutcome::label`. A crash in
 the engine is a finding (`engine`, `catch_unwind`), as is a crash on one button. `DiscOptions.crawl_budget` is Go's fixed 10 minutes, now settable for tests.
 Differences: `check` doesn't return the label of a folder unless the file system has none; "damage scan" notes remain only in the texts.
 

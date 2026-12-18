@@ -7,14 +7,18 @@
 //! menu to find the ones that lead nowhere. It writes down counts and numbers, never disc content, so a
 //! report is safe to send with a bug report. Nothing is decrypted.
 //!
-//! The check reports through a [`Job`]: the module's check gives it progress and a way to stop it.
+//! The check reports through a [`Job`] and rests through a [`Rest`], both WittyDisc's (`witty-disc-check`):
+//! the module's check gives it progress, a way to stop it, and a pause when the host is busy.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use witty_disc_fs::DiscFs;
+
+pub use witty_disc_check::{Collector, Finding, Job, NoRest, Rest, Severity, WhereFn, bytes_text, plural};
+use witty_disc_check::{DamageOptions, scan_damage};
 
 use crate::menu::{MenuScanOptions, SectorReader, scan_menu};
 use crate::open::{DvdError, Opened, Space, space_for};
@@ -38,155 +42,39 @@ pub const LONG_TITLE_SEC: f64 = 600.0;
 pub const ENCRYPTED_ADVICE: &str =
     "Encrypted discs aren't supported, and nothing here can change that. A disc without copy protection will play.";
 
-/// How bad a finding is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Severity {
-    /// All is well.
-    Ok,
-    /// Something to know.
-    Info,
-    /// Something that may matter.
-    Warn,
-    /// Something wrong.
-    Problem,
+/// A [`Job`] that keeps what it is told and also calls back with the progress and the phase every time they
+/// change.
+pub struct Reporting<F: Fn(f64, &str) + Send + Sync> {
+    inner: Collector,
+    on_progress: F,
 }
 
-/// One thing found.
-#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct Finding {
-    /// How bad it is.
-    pub severity: Severity,
-    /// A short title.
-    pub title: String,
-    /// What it is.
-    pub what: String,
-    /// What to do about it.
-    pub fix: String,
-    /// The lines under it.
-    pub details: Vec<String>,
-    /// How many more lines there were than are shown.
-    pub more: usize,
-}
-
-impl Finding {
-    /// A finding with a title and a text.
-    pub fn new(severity: Severity, title: impl Into<String>, what: impl Into<String>) -> Finding {
-        Finding { severity, title: title.into(), what: what.into(), fix: String::new(), details: Vec::new(), more: 0 }
+impl<F: Fn(f64, &str) + Send + Sync> Reporting<F> {
+    /// A job that calls `on_progress` with the progress and the phase.
+    pub fn new(on_progress: F) -> Reporting<F> {
+        Reporting { inner: Collector::default(), on_progress }
     }
 
-    fn fix(mut self, fix: impl Into<String>) -> Finding {
-        self.fix = fix.into();
-        self
-    }
-
-    fn details(mut self, details: Vec<String>) -> Finding {
-        self.details = details;
-        self
-    }
-
-    fn more(mut self, more: usize) -> Finding {
-        self.more = more;
-        self
+    /// What the job has been told.
+    pub fn collector(&self) -> &Collector {
+        &self.inner
     }
 }
 
-/// What a check reports to: progress, findings, and whether to stop.
-pub trait Job: Send + Sync {
-    /// Says what the check is doing now and how far along it is (0 to 1).
-    fn step(&self, phase: &str, fraction: f64);
-    /// Says how far along the check is (0 to 1).
-    fn progress(&self, fraction: f64);
-    /// Adds a finding.
-    fn add(&self, finding: Finding);
-    /// Gives the disc's name when nothing else did.
-    fn set_label(&self, label: &str);
-    /// Rests as long as a read took when the host is busy; false when the check should stop.
-    fn rest(&self, spent: Duration) -> bool;
-    /// Whether the check was told to stop.
-    fn stopped(&self) -> bool;
-}
-
-/// A [`Job`] that keeps what it is told: the findings, the label and the last progress.
-#[derive(Default)]
-pub struct Collector {
-    inner: Mutex<CollectorState>,
-    stop: std::sync::atomic::AtomicBool,
-    #[allow(clippy::type_complexity)]
-    on_progress: Option<Box<dyn Fn(f64, &str) + Send + Sync>>,
-}
-
-#[derive(Default)]
-struct CollectorState {
-    findings: Vec<Finding>,
-    label: String,
-    phase: String,
-    fraction: f64,
-}
-
-impl Collector {
-    /// A collector that calls `f` with the progress and the phase every time they change.
-    pub fn with_progress(f: impl Fn(f64, &str) + Send + Sync + 'static) -> Collector {
-        Collector { on_progress: Some(Box::new(f)), ..Default::default() }
-    }
-
-    fn lock(&self) -> std::sync::MutexGuard<'_, CollectorState> {
-        self.inner.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    /// The findings so far.
-    pub fn findings(&self) -> Vec<Finding> {
-        self.lock().findings.clone()
-    }
-
-    /// The label the check gave the disc, if it did.
-    pub fn label(&self) -> String {
-        self.lock().label.clone()
-    }
-
-    /// The progress last reported.
-    pub fn fraction(&self) -> f64 {
-        self.lock().fraction
-    }
-
-    /// Tells the check to stop.
-    pub fn stop(&self) {
-        self.stop.store(true, std::sync::atomic::Ordering::Relaxed);
-    }
-}
-
-impl Job for Collector {
+impl<F: Fn(f64, &str) + Send + Sync> Job for Reporting<F> {
     fn step(&self, phase: &str, fraction: f64) {
-        {
-            let mut s = self.lock();
-            s.phase = phase.to_string();
-            s.fraction = fraction;
-        }
-        if let Some(f) = &self.on_progress {
-            f(fraction, phase);
-        }
+        self.inner.step(phase, fraction);
+        (self.on_progress)(fraction, phase);
     }
     fn progress(&self, fraction: f64) {
-        let phase = {
-            let mut s = self.lock();
-            s.fraction = fraction;
-            s.phase.clone()
-        };
-        if let Some(f) = &self.on_progress {
-            f(fraction, &phase);
-        }
+        self.inner.progress(fraction);
+        (self.on_progress)(fraction, &self.inner.phase());
     }
     fn add(&self, finding: Finding) {
-        self.lock().findings.push(finding);
-    }
-    fn set_label(&self, label: &str) {
-        self.lock().label = label.to_string();
-    }
-    fn rest(&self, _spent: Duration) -> bool {
-        !self.stopped()
+        self.inner.add(finding);
     }
     fn stopped(&self) -> bool {
-        self.stop.load(std::sync::atomic::Ordering::Relaxed)
+        self.inner.stopped()
     }
 }
 
@@ -201,7 +89,7 @@ pub struct DiscOptions {
     pub to: f64,
     /// How long the crawl may take.
     pub crawl_budget: Duration,
-    /// Read everything on the disc to look for damage (see [`damage`]). It runs after the check.
+    /// Read everything on the disc to look for damage (see [`vob`]). It runs after the check.
     pub damage: bool,
     /// Where the damage scan starts on the progress bar.
     pub damage_from: f64,
@@ -231,9 +119,6 @@ impl DiscOptions {
     }
 }
 
-/// Says what a place in a file is used for: the file's name on the disc and a byte offset in.
-pub type WhereFn = Box<dyn Fn(&str, i64) -> String + Send + Sync>;
-
 /// What is known afterwards: whether a damage scan should expect scrambled video, and what a place in a
 /// file is used for.
 pub struct CheckOutcome {
@@ -241,6 +126,8 @@ pub struct CheckOutcome {
     pub scrambled: bool,
     /// Words for a place in a file; empty when the disc was not opened.
     pub where_fn: WhereFn,
+    /// The disc's own name, when the disc itself had none and the index gave one.
+    pub label: String,
 }
 
 /// Keeps the first `max` of a list and says how many were left out.
@@ -280,19 +167,6 @@ fn panic_text(p: &Box<dyn std::any::Any + Send>) -> String {
     }
 }
 
-/// Words a size.
-pub fn bytes_text(n: i64) -> String {
-    if n >= 1 << 30 {
-        format!("{:.1} GB", n as f64 / (1u64 << 30) as f64)
-    } else if n >= 1 << 20 {
-        format!("{:.0} MB", n as f64 / (1u64 << 20) as f64)
-    } else if n >= 1 << 10 {
-        format!("{:.0} KB", n as f64 / 1024.0)
-    } else {
-        format!("{n} bytes")
-    }
-}
-
 /// Words a time as h:mm:ss.
 pub fn hms(sec: f64) -> String {
     let s = (sec + 0.5) as i64;
@@ -312,10 +186,6 @@ fn plain_io(e: &std::io::Error) -> String {
     if e.kind() == std::io::ErrorKind::NotFound { "file does not exist".to_string() } else { e.to_string() }
 }
 
-fn plural(n: usize, one: &str, many: &str) -> String {
-    if n == 1 { format!("1 {one}") } else { format!("{n} {many}") }
-}
-
 fn go_duration(d: Duration) -> String {
     let s = d.as_secs();
     if s >= 60 { format!("{}m{}s", s / 60, s % 60) } else { format!("{s}s") }
@@ -327,17 +197,24 @@ fn go_duration(d: Duration) -> String {
 
 /// Checks a disc, and when `o.damage` is set reads all of it to look for damage, as the check's last part.
 /// The disc is only read.
-pub fn check_all(job: &dyn Job, fs: Arc<dyn DiscFs>, o: &DiscOptions) -> CheckOutcome {
-    let out = check(job, fs.clone(), o);
+///
+/// While the long parts read, `rest` is asked after every read, so that a busy host can slow them down.
+pub fn check_all(job: &dyn Job, rest: &dyn Rest, fs: Arc<dyn DiscFs>, o: &DiscOptions) -> CheckOutcome {
+    let out = check(job, rest, fs.clone(), o);
     if o.damage && !job.stopped() {
-        let d = damage::DamageOptions { from: o.damage_from, where_fn: Some(&out.where_fn), packs: true, scrambled: out.scrambled };
-        damage::scan_damage(job, fs.as_ref(), &d);
+        let d = DamageOptions {
+            from: o.damage_from,
+            where_fn: Some(&out.where_fn),
+            scrambled: out.scrambled,
+            formats: vec![Box::new(vob::Vob::new())],
+        };
+        scan_damage(job, rest, fs.as_ref(), d);
     }
     out
 }
 
 /// Checks a disc, reporting to `job`. The disc is only read.
-pub fn check(job: &dyn Job, fs: Arc<dyn DiscFs>, o: &DiscOptions) -> CheckOutcome {
+pub fn check(job: &dyn Job, rest: &dyn Rest, fs: Arc<dyn DiscFs>, o: &DiscOptions) -> CheckOutcome {
     let none = || -> WhereFn { Box::new(|_, _| String::new()) };
     job.step("Reading the DVD's index files", 0.05);
     engine(job, "reading the DVD's index files", || index_files(job, fs.as_ref()));
@@ -347,7 +224,7 @@ pub fn check(job: &dyn Job, fs: Arc<dyn DiscFs>, o: &DiscOptions) -> CheckOutcom
         Ok(d) => opened = Some(d),
         Err(e) => err = Some(e),
     }) {
-        return CheckOutcome { scrambled: false, where_fn: none() };
+        return CheckOutcome { scrambled: false, where_fn: none(), label: String::new() };
     }
     let Some(d) = opened else {
         let said = err.map(|e| plain_ifo_err(&e)).unwrap_or_default();
@@ -360,20 +237,18 @@ pub fn check(job: &dyn Job, fs: Arc<dyn DiscFs>, o: &DiscOptions) -> CheckOutcom
             .fix("If the damage scan was on, it follows below. Otherwise make a new copy of the disc.")
             .details(vec![format!("The engine said: {said}")]),
         );
-        return CheckOutcome { scrambled: false, where_fn: none() };
+        return CheckOutcome { scrambled: false, where_fn: none(), label: String::new() };
     };
-    if fs.label().is_empty() {
-        job.set_label(&d.label);
-    }
+    let label = if fs.label().is_empty() { d.label.clone() } else { String::new() };
     let size: i64 = fs.files().iter().map(|f| f.size).sum();
     job.add(Finding::new(Severity::Ok, "This is a DVD", format!("{}, {}.", kind_sentence(fs.as_ref()), bytes_text(size))));
 
     job.step("Checking whether the video is scrambled", 0.1);
     let (mut scrambled, mut menus_scrambled) = (false, false);
-    engine(job, "checking whether the video is scrambled", || (scrambled, menus_scrambled) = encryption(job, &d));
+    engine(job, "checking whether the video is scrambled", || (scrambled, menus_scrambled) = encryption(job, rest, &d));
     if job.stopped() {
         let _ = d.close();
-        return CheckOutcome { scrambled, where_fn: none() };
+        return CheckOutcome { scrambled, where_fn: none(), label };
     }
 
     job.step("Reading the titles and menus", 0.18);
@@ -402,13 +277,13 @@ pub fn check(job: &dyn Job, fs: Arc<dyn DiscFs>, o: &DiscOptions) -> CheckOutcom
             ));
         } else {
             job.step("Pressing every menu button", o.from);
-            crawl(job, &d, o);
+            crawl(job, rest, &d, o);
         }
     }
     let sizes: HashMap<String, i64> = fs.files().iter().map(|f| (f.path.to_uppercase(), f.size)).collect();
     let where_fn = where_words(sizes, titles, main.as_ref().map_or(0, |m| m.number));
     let _ = d.close();
-    CheckOutcome { scrambled, where_fn }
+    CheckOutcome { scrambled, where_fn, label }
 }
 
 fn kind_sentence(fs: &dyn DiscFs) -> String {
@@ -548,7 +423,7 @@ pub fn pack_holds_stream(pack: &[u8]) -> bool {
 
 /// Looks at a few packs from evenly spaced places across some stretches of a VOB space. This looks only
 /// at the scrambling flag: nothing is decrypted.
-fn sample_packs(job: &dyn Job, rd: &dyn SectorReader, ranges: &[PackRange], points: i64) -> PackTally {
+fn sample_packs(job: &dyn Job, rest: &dyn Rest, rd: &dyn SectorReader, ranges: &[PackRange], points: i64) -> PackTally {
     const PER_POINT: i64 = 8;
     let total: i64 = ranges.iter().filter(|r| r.last >= r.first).map(|r| i64::from(r.last - r.first) + 1).sum();
     let mut t = PackTally::default();
@@ -580,7 +455,8 @@ fn sample_packs(job: &dyn Job, rd: &dyn SectorReader, ranges: &[PackRange], poin
                 t.scrambled += 1;
             }
         }
-        if !job.rest(start.elapsed()) {
+        rest.rest(start.elapsed());
+        if job.stopped() {
             return t;
         }
     }
@@ -593,7 +469,7 @@ fn space_sectors(d: &Opened, sp: Space) -> u32 {
 
 /// Samples the main title, the rest and the menus: some discs are scrambled only in part, so a sample of
 /// one place wouldn't do. Says (anything scrambled, the menus scrambled).
-fn encryption(job: &dyn Job, d: &Opened) -> (bool, bool) {
+fn encryption(job: &dyn Job, rest: &dyn Rest, d: &Opened) -> (bool, bool) {
     let (mut main_t, mut other, mut menu) = (PackTally::default(), PackTally::default(), PackTally::default());
     let mut main_vts = 0;
     let main = d.disc.main_title();
@@ -615,7 +491,7 @@ fn encryption(job: &dyn Job, d: &Opened) -> (bool, bool) {
                 }
                 ranges.push(r);
             }
-            main_t = sample_packs(job, rd.as_ref(), &ranges, 32);
+            main_t = sample_packs(job, rest, rd.as_ref(), &ranges, 32);
         }
     }
     let whole = |sp: Space, points: i64, into: &mut PackTally| {
@@ -624,7 +500,7 @@ fn encryption(job: &dyn Job, d: &Opened) -> (bool, bool) {
             return;
         }
         let Ok(rd) = d.reader(sp) else { return };
-        into.add(sample_packs(job, rd.as_ref(), &[PackRange { first: 0, last: n - 1 }], points));
+        into.add(sample_packs(job, rest, rd.as_ref(), &[PackRange { first: 0, last: n - 1 }], points));
     };
     whole(Space { domain: Domain::Vmgm, vts: 0 }, 6, &mut menu);
     for n in 1..=99 {
@@ -931,6 +807,7 @@ fn ranking_report(job: &dyn Job, r: &Ranking, main: Option<&TitleSummary>) {
 /// A sector reader that stops when the check does or its time is up, and rests when the host is busy.
 struct SlowReader<'a> {
     job: &'a dyn Job,
+    rest: &'a dyn Rest,
     deadline: Instant,
     rd: Arc<dyn SectorReader>,
 }
@@ -942,7 +819,7 @@ impl SectorReader for SlowReader<'_> {
         }
         let start = Instant::now();
         let b = self.rd.read_sectors(first, count);
-        self.job.rest(start.elapsed());
+        self.rest.rest(start.elapsed());
         b
     }
 }
@@ -1019,6 +896,7 @@ impl DeadEnds {
 
 struct Crawler<'a> {
     job: &'a dyn Job,
+    rest: &'a dyn Rest,
     d: &'a Opened,
     deadline: Instant,
     menus: HashMap<MenuKey, Arc<CrawlMenu>>,
@@ -1057,7 +935,7 @@ impl Crawler<'_> {
             return Ok(m.clone());
         }
         let rd = self.d.reader(sp).map_err(|e| e.to_string())?;
-        let slow = SlowReader { job: self.job, deadline: self.deadline, rd };
+        let slow = SlowReader { job: self.job, rest: self.rest, deadline: self.deadline, rd };
         let opt = MenuScanOptions {
             palette: s.palette,
             video,
@@ -1153,9 +1031,10 @@ fn screen_key(s: &Step) -> String {
 
 /// Presses every button of every menu it can reach, breadth first, and says where each ends. The disc's
 /// random numbers come from a fixed seed, so two runs agree.
-fn crawl(job: &dyn Job, d: &Opened, o: &DiscOptions) {
+fn crawl(job: &dyn Job, rest: &dyn Rest, d: &Opened, o: &DiscOptions) {
     let mut c = Crawler {
         job,
+        rest,
         d,
         deadline: Instant::now() + o.crawl_budget,
         menus: HashMap::new(),
@@ -1323,7 +1202,7 @@ fn where_words(sizes: HashMap<String, i64>, titles: Vec<TitleSummary>, main_no: 
     })
 }
 
-pub mod damage;
+mod vob;
 
 #[cfg(test)]
 mod tests;

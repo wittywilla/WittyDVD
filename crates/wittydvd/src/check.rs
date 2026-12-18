@@ -10,7 +10,7 @@
 //! - the host's diagnostics ask the `disc` check (`extends.checks`, `runCheck`): it checks the DVDs of the
 //!   library, a few at a time, and says whether any of them has a problem.
 //!
-//! One check runs at a time, with a short line behind it ([`Line`]): a check reads a whole disc, and two at once
+//! One check runs at a time, with a short line behind it ([`LINE`]): a check reads a whole disc, and two at once
 //! would only make both slower on a small computer. Only the host's library items can be checked, so a check
 //! never reads outside the libraries.
 
@@ -20,62 +20,27 @@ use crate::{
     routes::{SMALL_BODY, read_json},
 };
 use serde::{Deserialize, Serialize};
-use std::{
-    future::Future,
-    sync::{
-        Arc,
-        atomic::{AtomicUsize, Ordering},
-    },
-};
-use tokio::sync::{Semaphore, SemaphorePermit};
+use std::{future::Future, sync::Arc};
 use witty::{Cx, Problem, host::Item, module::CheckResult};
-use witty_dvd::diagnose::{self, Collector, DiscOptions, Finding, Severity};
+use witty_disc_check::{Line, LineError, Turn};
+use witty_dvd::diagnose::{self, DiscOptions, Finding, Reporting, Severity};
 
-/// How many checks may wait for the one running (Go: `maxWaiting`).
-pub const MAX_WAITING: usize = 8;
-
-/// One check at a time, and at most [`MAX_WAITING`] more waiting their turn.
-pub struct Line {
-    gate: Semaphore,
-    waiting: AtomicUsize,
-}
-
-impl Line {
-    /// An empty line.
-    pub const fn new() -> Self {
-        Self { gate: Semaphore::const_new(1), waiting: AtomicUsize::new(0) }
-    }
-
-    /// Waits for this check's turn. 429 when the line is full.
-    pub async fn turn(&self) -> Result<SemaphorePermit<'_>, Problem> {
-        if let Ok(p) = self.gate.try_acquire() {
-            return Ok(p);
-        }
-        if self.waiting.fetch_add(1, Ordering::SeqCst) >= MAX_WAITING {
-            self.waiting.fetch_sub(1, Ordering::SeqCst);
-            return Err(Problem::new(429, "WD0429", "Too many checks are already waiting", "the disc check line is full")
-                .fix("Try again when one has finished."));
-        }
-        // Leaves the line however the wait ends, also when the caller gives up.
-        struct Waiting<'a>(&'a AtomicUsize);
-        impl Drop for Waiting<'_> {
-            fn drop(&mut self) {
-                self.0.fetch_sub(1, Ordering::SeqCst);
-            }
-        }
-        let _w = Waiting(&self.waiting);
-        self.gate.acquire().await.map_err(|_| Problem::new(503, "WD0503", "Checks have stopped", "the module is stopping"))
-    }
-}
-
-impl Default for Line {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-/// The line every check of this process stands in.
+/// The line every check of this process stands in, and rests by when the host is busy.
 pub static LINE: Line = Line::new();
+
+/// Waits for a check's turn in the [`LINE`]. 429 when it is full.
+async fn turn() -> Result<Turn<'static>, Problem> {
+    turn_in(&LINE).await
+}
+
+/// Waits for a turn in `line`: 429 when it is full, 503 when it was closed.
+pub async fn turn_in(line: &Line) -> Result<Turn<'_>, Problem> {
+    line.turn().await.map_err(|e| match e {
+        LineError::Full => Problem::new(429, "WD0429", "Too many checks are already waiting", "the disc check line is full")
+            .fix("Try again when one has finished."),
+        LineError::Closed => Problem::new(503, "WD0503", "Checks have stopped", "the module is stopping"),
+    })
+}
 
 /// How many of the library's discs the host's `disc` check looks at.
 pub const MOST_DISCS: usize = 20;
@@ -126,10 +91,10 @@ pub struct Real<'a>(pub &'a Cx);
 
 /// Checks a disc's files (blocking), reporting to the job.
 pub fn check_fs(fs: Arc<dyn witty_disc_fs::DiscFs>, o: &DiscOptions, progress: impl Fn(f64, &str) + Send + Sync + 'static) -> CheckAnswer {
-    let job = Collector::with_progress(progress);
-    let out = diagnose::check_all(&job, fs, o);
-    let findings = job.findings();
-    CheckAnswer { ok: is_ok(&findings), scrambled: out.scrambled, label: job.label(), findings }
+    let job = Reporting::new(progress);
+    let out = diagnose::check_all(&job, &LINE, fs, o);
+    let findings = job.collector().findings();
+    CheckAnswer { ok: is_ok(&findings), scrambled: out.scrambled, label: out.label, findings }
 }
 
 impl Checks for Real<'_> {
@@ -180,7 +145,7 @@ pub async fn do_check<S: Server, K: Checks>(s: &S, k: &K, id: &str, body: CheckB
     }
     let item = crate::routes::disc(s, id).await?;
     let o = DiscOptions { crawl: body.crawl, damage: body.damage, ..Default::default() }.with_bar();
-    let _turn = LINE.turn().await?;
+    let _turn = turn().await?;
     Ok(witty::web::Json(k.check(&item, o, body.run).await?))
 }
 
@@ -188,7 +153,7 @@ pub async fn do_check<S: Server, K: Checks>(s: &S, k: &K, id: &str, body: CheckB
 /// none has a problem, and otherwise which discs and what is wrong with them.
 pub async fn do_library_check<K: Checks>(k: &K) -> Result<CheckResult, Problem> {
     let discs = k.discs().await?;
-    let _turn = LINE.turn().await?;
+    let _turn = turn().await?;
     if discs.is_empty() {
         return Ok(CheckResult { ok: true, detail: Some("The library has no DVDs to check.".into()), fix: None });
     }

@@ -225,10 +225,20 @@ confirmed with the SDUI session (it passes `witty check --strict`).
 
 ## Disc check: damage scan, line, seam check (SYS-168, SYS-169, SYS-289)
 
-- `POST /discs/{item}/check` takes `damage: true` ("read everything"): after the check, `witty_dvd::diagnose::damage`
-  reads every sector once, reporting unreadable sectors, empty stretches and broken pack or packet framing. Tests:
-  `witty-dvd diagnose::damage::tests::*` (one per Go test), `wittydvd tests::a_check_can_read_everything_to_look_for_damage`.
-- One check at a time, 8 may wait, the next gets 429 (`check::Line`). Test: `tests::checks_wait_in_a_short_line`.
+- `POST /discs/{item}/check` takes `damage: true` ("read everything"): after the check, WittyDisc's shared
+  `witty_disc_check::scan_damage` reads every sector once, reporting unreadable sectors, empty stretches and, through
+  WittyDVD's `Vob` hook (`witty_dvd::diagnose::vob`), sectors of a `*.VOB` that don't start a pack. Tests kept:
+  `witty-dvd diagnose::vob::tests::{damage_scan_of_an_image, clean_image_is_clean}`, plus new
+  `packs_are_not_checked_on_scrambled_video`, `only_video_files_are_wanted`,
+  `a_hook_checks_sectors_by_their_place_in_the_file`; `wittydvd tests::a_check_can_read_everything_to_look_for_damage`.
+  Moved to `witty-disc-check` (deleted here, the crate has the same inputs): `damage_scan_finds_a_short_image`
+  (crate: `damage_scan_finds_a_short_image`), `unreadable_sectors_are_counted_one_by_one` (same name),
+  `damage_scan_of_bluray_streams` (same name), `image_regions_survive_overlaps` (same name).
+- One check at a time, 8 may wait, the next gets 429 (`check::LINE`, a `witty_disc_check::Line`; any other refusal,
+  a closed line, is 503 WD0503). Tests: `tests::checks_wait_in_a_short_line`, `tests::a_closed_line_says_the_checks_have_stopped`.
+  The line is also the check's `Rest`: `Line::set_busy` makes a running check rest after each read. Its tests are
+  the crate's (`a_free_host_means_no_rest`, `a_busy_host_makes_reads_rest_as_long_as_they_took`,
+  `a_rest_is_never_longer_than_the_cap`, `a_rest_ends_when_the_host_stops_being_busy`).
 - The seam check (`witty_dvd::testkit::seamcheck`) measures lost and repeated frames and sound drop-outs at cell
   joins. Its FFmpeg tests skip when FFmpeg isn't installed. Tests: `testkit::seamcheck::tests::*`,
   `testkit::seamcheck::stream_tests::*`.
