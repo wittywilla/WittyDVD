@@ -67,8 +67,16 @@
   },
   "declares": {
     "logTopics": [
-      "nav",
-      "menus"
+      {
+        "id": "nav",
+        "label": "Navigation",
+        "description": "Every step the DVD navigator takes: program chains, cells and commands."
+      },
+      {
+        "id": "menus",
+        "label": "Menus and buttons",
+        "description": "Each menu read from the disc, and each button pressed."
+      }
     ]
   },
   "data": {
