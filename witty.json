@@ -141,6 +141,14 @@
         "discs"
       ],
       "process": "main",
+      "identify": true,
+      "extensions": [
+        ".iso",
+        ".img",
+        ".bin",
+        ".nrg",
+        ".chd"
+      ],
       "describe": true
     },
     "setup": [

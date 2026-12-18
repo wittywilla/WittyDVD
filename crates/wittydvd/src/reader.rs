@@ -80,6 +80,42 @@ impl Fetch for HostFile {
     }
 }
 
+/// A file the scan just sent to `scanIdentify`, read by range through the Host API's `readScanFile`
+/// (`GET /v1/scan/files`, capability `media.read`, at most 1 MiB a call, for ten minutes after it was sent).
+pub struct ScanFile {
+    host: HostClient,
+    runtime: Handle,
+    library: String,
+    path: String,
+}
+
+impl ScanFile {
+    /// The file at `path` of `library`, as `scanIdentify` named it. `runtime` is the module's own runtime.
+    pub fn new(host: HostClient, runtime: Handle, library: &str, path: &str) -> Self {
+        Self { host, runtime, library: library.into(), path: path.into() }
+    }
+}
+
+impl Fetch for ScanFile {
+    fn fetch(&self, offset: u64, length: usize) -> io::Result<Vec<u8>> {
+        if length == 0 {
+            return Ok(vec![]);
+        }
+        let q = witty::host::ReadScanFileParams {
+            library: self.library.clone(),
+            path: self.path.clone(),
+            range: format!("bytes={offset}-{}", offset + length as u64 - 1),
+        };
+        self.runtime.block_on(async {
+            let r = self.host.read_scan_file(&q, HeaderMap::new()).await.map_err(problem)?;
+            let bytes = axum::body::to_bytes(r.into_body(), length.saturating_add(1))
+                .await
+                .map_err(|e| io::Error::other(format!("the host didn't answer the range: {e}")))?;
+            Ok(bytes.iter().take(length).copied().collect())
+        })
+    }
+}
+
 /// A file as the engine reads it: positioned reads of at most [`MAX_PIECE`] at a time, beyond the end giving
 /// what is left.
 pub struct Reader<F: Fetch> {
@@ -129,6 +165,13 @@ pub fn open_with(item: &Item, make: impl Fn(i64, u64) -> Arc<dyn Image>) -> io::
         .collect::<Vec<_>>();
     if files.is_empty() {
         return Err(io::Error::new(io::ErrorKind::NotFound, "the item has no files"));
+    }
+    // One image file: a DVD in it is found whatever form the image is in, as the scan found it (LIB-022).
+    if let [one] = files.as_slice()
+        && crate::images::is_image(&one.path)
+        && let Ok(fs) = crate::images::open_dvd_boxed(&one.path, one.reader.clone(), u64::try_from(one.size).unwrap_or(0))
+    {
+        return Ok(fs);
     }
     from_listed(&item.title, files)
 }

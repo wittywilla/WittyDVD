@@ -15,11 +15,13 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
 png = "0.18"
-witty-isofs = { git = "https://github.com/wittywilla/WittyDisc", rev = "85be2f2" }
-witty-disc-session = { git = "https://github.com/wittywilla/WittyDisc", rev = "85be2f2" }
-witty-disc-fs = { git = "https://github.com/wittywilla/WittyDisc", rev = "85be2f2" }
-witty-disc-check = { git = "https://github.com/wittywilla/WittyDisc", rev = "85be2f2" }
-witty-disc-routes = { git = "https://github.com/wittywilla/WittyDisc", rev = "85be2f2" }
+witty-isofs = { git = "https://github.com/wittywilla/WittyDisc", rev = "77f96e3" }
+witty-disc-session = { git = "https://github.com/wittywilla/WittyDisc", rev = "77f96e3" }
+witty-disc-fs = { git = "https://github.com/wittywilla/WittyDisc", rev = "77f96e3" }
+witty-disc-check = { git = "https://github.com/wittywilla/WittyDisc", rev = "77f96e3" }
+witty-disc-routes = { git = "https://github.com/wittywilla/WittyDisc", rev = "77f96e3" }
+# Disc images (BIN, NRG, CHD and the rest) read as discs, without its CD-audio side.
+witty-disc-image = { git = "https://github.com/wittywilla/WittyDisc", rev = "77f96e3", default-features = false }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

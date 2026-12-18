@@ -670,6 +670,18 @@ impl Server for OnHost {
 
 /// WittyDVD's package in a folder of its own, started on the SDK's made-up host.
 fn made_up_host(o: impl FnOnce(witty_host::Options) -> witty_host::Options) -> (tempfile::TempDir, witty_host::WittyHost) {
+    made_up_host_with(vec!["true".to_owned()], o)
+}
+
+/// A made-up host whose main process is `command`: the module itself, for a test that calls it.
+fn made_up_host_running(command: Vec<String>) -> (tempfile::TempDir, witty_host::WittyHost) {
+    made_up_host_with(command, |o| o)
+}
+
+fn made_up_host_with(
+    command: Vec<String>,
+    o: impl FnOnce(witty_host::Options) -> witty_host::Options,
+) -> (tempfile::TempDir, witty_host::WittyHost) {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let dir = tempfile::tempdir().unwrap();
     for f in ["witty.json", "api.json", "settings.json", "screens.json", witty_disc_routes::playback::CONTRACT_FILE] {
@@ -685,7 +697,7 @@ fn made_up_host(o: impl FnOnce(witty_host::Options) -> witty_host::Options) -> (
         std::fs::copy(f.path(), setup.join(f.file_name())).unwrap();
     }
     let c = witty_manifest::check(dir.path(), None);
-    let commands = BTreeMap::from([("main".to_owned(), vec!["true".to_owned()])]);
+    let commands = BTreeMap::from([("main".to_owned(), command)]);
     let h =
         witty_host::WittyHost::start(o(witty_host::Options::new(dir.path(), c.manifest.expect("witty.json reads"), c.routes, commands)))
             .unwrap();
@@ -958,8 +970,103 @@ fn a_dvd_image_is_claimed_and_nothing_else_is() {
         assert!(!identify(&ask(path, kind, size), fetch.clone()).claim, "{path}");
     }
     assert_eq!(*reads.lock().unwrap(), 0, "a file not wanted was read");
-    // Until readScanFile is in the SDK, the scan sends nothing to identify.
-    assert!(file("witty.json")["extends"]["scan"].get("identify").is_none());
+    // A sheet's image is never claimed: the rest of it can't be read.
+    for path in ["Films/film.cue", "Films/film.ccd", "Films/film.mds", "Films/film.mdf"] {
+        assert!(!wanted(&ask(path, "movies", size)), "{path}");
+    }
+    // The scan sends the module exactly the one-file images it reads.
+    let scan = &file("witty.json")["extends"]["scan"];
+    assert_eq!(scan["identify"], true);
+    assert_eq!(scan["extensions"], json!([".iso", ".img", ".bin", ".nrg", ".chd"]));
+}
+
+/// A DVD image's 2048-byte sectors as a CD-style image stores them: raw 2352-byte Mode 1 sectors, each with its
+/// sync and header (and its error correction left empty).
+fn raw_mode1(iso: &[u8]) -> Vec<u8> {
+    let bcd = |v: usize| (((v / 10) << 4) | (v % 10)) as u8;
+    let mut out = Vec::with_capacity(iso.len() / 2048 * 2352);
+    for (lba, data) in iso.chunks(2048).enumerate() {
+        let at = lba + 150;
+        out.push(0);
+        out.extend([0xff; 10]);
+        out.push(0);
+        out.extend([bcd(at / 4500), bcd(at / 75 % 60), bcd(at % 75), 1]);
+        out.extend_from_slice(data);
+        out.resize(out.len() + 2048 - data.len(), 0);
+        out.extend([0; 288]);
+    }
+    out
+}
+
+// LIB-022: a DVD inside a CD-style image (raw 2352-byte sectors) is found through its data track, claimed, and
+// plays: the scan and the player read it the same way. The same image with no DVD in it is neither.
+#[test]
+fn a_dvd_in_a_raw_sector_image_is_claimed_and_plays() {
+    use crate::identify::identify;
+    let img = testkit::simple_movie().write_image(testkit::ImageOptions { udf: true, iso: true, ..Default::default() }).unwrap();
+    let raw = Arc::new(raw_mode1(&std::fs::read(img.path()).unwrap()));
+    let size = raw.len() as i64;
+    let ask = |path: &str| witty::module::Identify {
+        library: "lib-1".into(),
+        kind: "movies".into(),
+        path: path.into(),
+        size: Some(size),
+        modified: None,
+    };
+    for path in ["Films/Film.bin", "Films/Film.img", "Films/Film.iso"] {
+        let got = identify(&ask(path), Scanned(raw.clone(), Arc::default()));
+        assert!(got.claim, "{path}");
+        assert_eq!((got.kind.as_deref(), got.title.as_deref()), (Some("dvd-iso"), Some("Film")));
+    }
+
+    let files = vec![ItemFile { index: 0, name: "Film.bin".into(), size, mime: None, path: "Films/Film.bin".into() }];
+    let item = Item { id: "9".into(), kind: "dvd-iso".into(), title: "Film".into(), files, ..Default::default() };
+    let bytes = raw.clone();
+    let make = move |_: i64, size: u64| -> Arc<dyn Image> { Arc::new(Reader::new(Scanned(bytes.clone(), Arc::default()), size)) };
+    let o = witty_dvd::Opened::from_fs(open_with(&item, make).unwrap(), &item.title).unwrap();
+    let (info, g) = engine_glue::analyze(&o);
+    o.close().unwrap();
+    assert_eq!((info.kind.as_str(), info.engine_main), ("dvd", 1));
+    assert_eq!(g.feature.as_ref().unwrap().title, 1, "the film plays");
+
+    // The same container with its folder's name spoiled holds data, not a DVD.
+    let mut data = (*raw).clone();
+    let mut at = 0;
+    while let Some(i) = data[at..].windows(8).position(|w| w.eq_ignore_ascii_case(b"VIDEO_TS")) {
+        data[at + i..at + i + 8].copy_from_slice(b"DATA_DIR");
+        at += i + 8;
+    }
+    assert!(!identify(&ask("Films/Data.bin"), Scanned(Arc::new(data), Arc::default())).claim);
+}
+
+/// Not a test: WittyDVD itself, as the made-up host's process. Without the variable it does nothing.
+#[tokio::test(flavor = "multi_thread")]
+async fn child() {
+    if std::env::var(witty::env::PROCESS).is_err() {
+        return;
+    }
+    crate::module().run().await;
+}
+
+// LIB-022 on a host: the scan sends WittyDVD each image, and WittyDVD reads it through readScanFile, by range,
+// to claim the DVDs and nothing else.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_scan_claims_dvd_images_it_reads_on_the_host() {
+    let img = testkit::simple_movie().write_image(testkit::ImageOptions { udf: true, iso: true, ..Default::default() }).unwrap();
+    let iso = std::fs::read(img.path()).unwrap();
+    let raw = raw_mode1(&iso);
+    let noise: Vec<u8> = (0..iso.len()).map(|i| (i * 7 % 251) as u8).collect();
+    let exe = std::env::current_exe().unwrap().to_string_lossy().into_owned();
+    let (_dir, h) = made_up_host_running(vec![exe, "--exact".into(), "tests::child".into(), "--nocapture".into()]);
+    let got = h
+        .scan_identify("lib-1", "movies", &[("Films/My Film.iso", &iso), ("Films/Raw Film.bin", &raw), ("Films/noise.img", &noise)])
+        .await
+        .unwrap();
+    let claims: Vec<_> = got.iter().map(|i| (i.claim, i.kind.as_deref(), i.title.as_deref())).collect();
+    assert_eq!(claims, [(true, Some("dvd-iso"), Some("My Film")), (true, Some("dvd-iso"), Some("Raw Film")), (false, None, None)]);
+    // A music library's images are another module's, and aren't read.
+    assert!(!h.scan_identify("lib-2", "music", &[("Albums/album.iso", &iso)]).await.unwrap()[0].claim);
+    h.stop().await;
 }
 
 // SYS-168: while anyone plays something on the server, a running check rests after each read, as long as the

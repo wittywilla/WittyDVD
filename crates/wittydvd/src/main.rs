@@ -11,9 +11,8 @@ mod cli;
 mod disckey;
 mod engine_glue;
 mod host;
-// LIB-022: ready for the Host API's readScanFile, which module-sdk is adding; not wired until it is.
-#[cfg_attr(not(test), allow(dead_code))]
 mod identify;
+mod images;
 mod model;
 mod prefs;
 mod reader;
@@ -77,6 +76,12 @@ async fn main() -> std::process::ExitCode {
     if let Some(cmd) = args.first().filter(|a| cli::is_command(a)) {
         return cli::run(cmd, &args[1..]);
     }
+    module().run().await
+}
+
+/// The module: every route, event, check and call it answers. The tests run it too, as the made-up host's
+/// process.
+fn module() -> witty::Module {
     let mut module = witty::Module::new()
         .routes(routes::router())
         .event(events::LIBRARY_ITEM_REMOVED, item_removed)
@@ -85,6 +90,7 @@ async fn main() -> std::process::ExitCode {
         .start(start)
         .uninstall(uninstall)
         .check("disc", check::run_library_check)
+        .identify(identify::on_host)
         .describe(|cx, d| async move {
             // Only a DVD's route needs the setting; other items cost no call.
             let s = CxServer(&cx);
@@ -97,5 +103,5 @@ async fn main() -> std::process::ExitCode {
         module =
             module.source(name, move |cx, req| async move { sources::answer(&CxServer(&cx), &engine_glue::Real(&cx), name, &req).await });
     }
-    module.run().await
+    module
 }
