@@ -1025,6 +1025,7 @@ fn a_dvd_in_a_raw_sector_image_is_claimed_and_plays() {
     for path in ["Films/Film.bin", "Films/Film.img", "Films/Film.iso"] {
         let got = scan_one(&ask(path), Scanned(raw.clone(), Arc::default()));
         assert!(got.claim, "{path}");
+        assert!(got.files.is_empty(), "one file is the whole item");
         assert_eq!((got.kind.as_deref(), got.title.as_deref()), (Some("dvd-iso"), Some("Film")));
     }
 
@@ -1078,6 +1079,7 @@ fn a_dvd_behind_a_cue_sheet_is_claimed_and_plays() {
     let got = crate::identify::identify(&ask, both());
     assert!(got.claim);
     assert_eq!((got.kind.as_deref(), got.title.as_deref()), (Some("dvd-iso"), Some("Film")));
+    assert_eq!(got.files, ["Films/Film.bin"], "the item is the sheet and the file it names");
     // Without the file it names, it is nothing.
     assert!(!crate::identify::identify(&ask, Arc::new(Files::new([("Films/Film.cue".to_owned(), file(&cue), cue.len() as u64)]))).claim);
 
@@ -1144,6 +1146,7 @@ async fn the_scan_claims_dvd_images_it_reads_on_the_host() {
     let sheet = cue_for("Sheet Film.bin");
     let got = h.scan_identify("lib-1", "movies", &[("Films/Sheet/Sheet Film.cue", &sheet)]).await.unwrap();
     assert_eq!((got[0].claim, got[0].title.as_deref()), (true, Some("Sheet Film")));
+    assert_eq!(got[0].files, ["Films/Sheet/Sheet Film.bin"]);
     let lost = cue_for("Elsewhere.bin");
     assert!(!h.scan_identify("lib-1", "movies", &[("Films/Sheet/Lost.cue", &lost)]).await.unwrap()[0].claim);
     // A music library's images are another module's, and aren't read.

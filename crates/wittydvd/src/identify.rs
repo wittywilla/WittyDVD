@@ -12,7 +12,10 @@
 //! beside it.
 
 use crate::reader::ScanFiles;
-use std::{path::Path, sync::Arc};
+use std::{
+    path::Path,
+    sync::{Arc, Mutex},
+};
 use witty::{
     Cx, Problem,
     module::{Identified, Identify},
@@ -44,13 +47,42 @@ pub fn identify(i: &Identify, src: Arc<dyn RangeSource>) -> Identified {
         return Identified::default();
     }
     let name = Path::new(&i.path).file_name().and_then(|n| n.to_str()).unwrap_or_default();
-    match crate::images::open_dvd(src, &i.path) {
+    let seen = Arc::new(Seen { src, sent: i.path.clone(), read: Mutex::new(vec![]) });
+    match crate::images::open_dvd(seen.clone(), &i.path) {
         Ok(_) => {
             let stem = Path::new(name).file_stem().and_then(|s| s.to_str()).unwrap_or(name).trim();
-            Identified { claim: true, kind: Some("dvd-iso".into()), title: Some(stem.to_owned()), ..Default::default() }
+            // A sheet's item is the sheet and the files it named, as they were read: the host makes them one item.
+            let files = seen.read.lock().unwrap_or_else(|e| e.into_inner()).clone();
+            Identified { claim: true, kind: Some("dvd-iso".into()), title: Some(stem.to_owned()), files, ..Default::default() }
         }
         // Another disc, a data image, or no image at all: not WittyDVD's.
         Err(_) => Identified::default(),
+    }
+}
+
+/// The most files a claim may name beside its own.
+pub const MAX_FILES: usize = 64;
+
+/// A source that remembers which other files of the same folder were read, in order: the files a sheet named.
+struct Seen {
+    src: Arc<dyn RangeSource>,
+    sent: String,
+    read: Mutex<Vec<String>>,
+}
+
+impl RangeSource for Seen {
+    fn read_range(&self, path: &str, off: u64, len: u64) -> std::io::Result<witty_disc_image::fs::range::RangePart> {
+        let part = self.src.read_range(path, off, len)?;
+        let folder = |p: &str| p.rsplit_once('/').map_or("", |(f, _)| f).to_owned();
+        let mut read = self.read.lock().unwrap_or_else(|e| e.into_inner());
+        if path != self.sent && folder(path) == folder(&self.sent) && !read.iter().any(|p| p == path) && read.len() < MAX_FILES {
+            read.push(path.to_owned());
+        }
+        Ok(part)
+    }
+
+    fn size(&self, path: &str) -> Option<u64> {
+        self.src.size(path)
     }
 }
 
