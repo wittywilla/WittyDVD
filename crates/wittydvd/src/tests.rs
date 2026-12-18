@@ -616,7 +616,8 @@ async fn describing_a_dvd_sets_its_play_route() {
     let w = file("witty.json");
     assert_eq!(
         w["extends"]["scan"],
-        json!({"libraryKinds": ["movies", "shows", "anime", "videos", "discs"], "process": "main", "describe": true})
+        json!({"libraryKinds": ["movies", "shows", "anime", "videos", "discs"], "process": "main", "identify": true,
+            "extensions": [".iso", ".img", ".bin", ".nrg", ".chd"], "describe": true})
     );
     assert!(w["permissions"].as_array().unwrap().iter().any(|p| p["capability"] == "library.write"));
 }
