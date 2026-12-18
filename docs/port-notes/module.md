@@ -215,3 +215,10 @@ confirmed with the SDUI session (it passes `witty check --strict`).
   `tests::the_host_takes_the_route_of_a_described_disc_and_keeps_another_modules`. A described item gets the route;
   over another module's route the host answers 403 WM4009 and `describe` leaves it be.
 - `extends.scan.libraryKinds` match WittyBluray's: movies, shows, anime, videos, discs.
+
+## dvdStart (SET-105, RT4-204)
+
+- `settings.json` has `dvdStart`: `menu` (the default; the disc's own start) or `title` (straight into the main film).
+  It goes into every DVD's play route as `mode=title`, and a disc's own "Disc settings" choice comes first.
+- On `settings.changed`, when `dvdStart` is among the keys, every DVD's route is set again; other keys change nothing.
+- Tests: `tests::dvd_start_goes_into_the_play_route`, `tests::a_new_dvd_start_sets_every_dvds_route_again`.

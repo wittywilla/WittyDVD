@@ -37,6 +37,22 @@ async fn item_removed(cx: Cx, event: Event) -> Result<(), Problem> {
     Ok(())
 }
 
+/// The module's `dvdStart` says discs start with their main film.
+async fn start_title(cx: &Cx) -> Result<bool, Problem> {
+    Ok(prefs::Prefs::from_values(&cx.host().get_settings().await?.values).start_title)
+}
+
+/// An administrator changed the module's settings: a new `dvdStart` goes into every DVD's play route.
+async fn settings_changed(cx: Cx, event: Event) -> Result<(), Problem> {
+    let keys: Vec<String> = event.data.get("keys").and_then(|k| serde_json::from_value(k.clone()).ok()).unwrap_or_default();
+    if !keys.iter().any(|k| k == "dvdStart") {
+        return Ok(());
+    }
+    use check::Checks as _;
+    let discs: Vec<String> = check::Real(&cx).discs().await?.into_iter().map(|i| i.id).collect();
+    scan::settings_changed(&CxServer(&cx), &keys, &discs, start_title(&cx).await?).await
+}
+
 /// The module is removed: its names and choices go unless the administrator keeps the data.
 async fn uninstall(cx: Cx, u: Uninstall) -> Result<(), Problem> {
     if u.remove_data { store::forget_all(&CxServer(&cx)).await } else { Ok(()) }
@@ -52,9 +68,14 @@ async fn main() -> std::process::ExitCode {
     let mut module = witty::Module::new()
         .routes(routes::router())
         .event(events::LIBRARY_ITEM_REMOVED, item_removed)
+        .event(events::SETTINGS_CHANGED, settings_changed)
         .uninstall(uninstall)
         .check("disc", check::run_library_check)
-        .describe(|cx, d| async move { scan::describe(&CxServer(&cx), &d).await });
+        .describe(|cx, d| async move {
+            // Only a DVD's route needs the setting; other items cost no call.
+            let start_title = engine_glue::KINDS.contains(&d.kind.as_str()) && start_title(&cx).await?;
+            scan::describe(&CxServer(&cx), &d, start_title).await
+        });
     // `disc.playback`: other modules (TV channels, clip previews) play a disc's titles without its menus.
     module = witty_disc_routes::playback::playback(module, &engine_glue::disc_config());
     for name in sources::NAMES {

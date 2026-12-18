@@ -53,6 +53,16 @@
       "title": "Low power",
       "description": "Cheaper picture handling for discs, for a small computer: faster to start, a little less sharp.",
       "default": false
+    },
+    "dvdStart": {
+      "type": "string",
+      "title": "How a disc starts",
+      "description": "menu: the disc's own start, with its menus. title: straight into the main film. A disc without menus starts with its film either way, and a disc's own settings can choose differently.",
+      "enum": [
+        "menu",
+        "title"
+      ],
+      "default": "menu"
     }
   }
 }

@@ -70,7 +70,8 @@
   },
   "events": {
     "subscribe": [
-      "library.item.removed"
+      "library.item.removed",
+      "settings.changed"
     ]
   },
   "declares": {

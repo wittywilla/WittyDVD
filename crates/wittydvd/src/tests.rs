@@ -470,7 +470,7 @@ fn the_manifest_matches_the_program() {
     keys.sort();
     assert_eq!(
         keys,
-        ["audioLanguage", "dvdParental", "dvdRegion", "discCountry", "lowPower", "menuLanguage", "subtitleLanguage"]
+        ["audioLanguage", "dvdParental", "dvdRegion", "dvdStart", "discCountry", "lowPower", "menuLanguage", "subtitleLanguage"]
             .map(String::from)
             .iter()
             .cloned()
@@ -577,7 +577,7 @@ async fn describing_a_dvd_sets_its_play_route() {
     let s = Fake { identified: vec!["7".into(), "8".into(), "10".into()], ..Default::default() };
     let d = |item: &str, kind: &str| witty::module::Describe { item: item.into(), library: "1".into(), kind: kind.into() };
     for (item, kind) in [("7", "dvd-iso"), ("8", "dvd-folder"), ("10", "movie"), ("9", "dvd-iso")] {
-        let got = crate::scan::describe(&s, &d(item, kind)).await.unwrap();
+        let got = crate::scan::describe(&s, &d(item, kind), false).await.unwrap();
         assert_eq!(got, witty::module::Described::default(), "{item}: the description is the host's");
     }
     let routes = s.routes.lock().unwrap().clone();
@@ -620,7 +620,7 @@ impl Server for OnHost {
         unreachable!("describe reads no item")
     }
     async fn stored(&self, _: &str) -> Result<Option<Value>, Problem> {
-        unreachable!("describe keeps nothing")
+        Ok(None)
     }
     async fn store(&self, _: &str, _: Value) -> Result<(), Problem> {
         unreachable!("describe keeps nothing")
@@ -654,6 +654,54 @@ fn made_up_host(o: impl FnOnce(witty_host::Options) -> witty_host::Options) -> (
     (dir, h)
 }
 
+// SET-105, RT4-204: `dvdStart` says how a disc starts. The disc's own settings come first; `menu` (the default) is
+// the disc's own start and needs nothing in the address.
+#[test]
+fn dvd_start_goes_into_the_play_route() {
+    use crate::scan::play_route;
+    use witty_disc_routes::DiscSettings;
+    let own = |mode: &str, fx: &str| DiscSettings { play_mode: mode.into(), insert_fx: fx.into(), ..Default::default() };
+    for (stored, start_title, want) in [
+        (own("", ""), false, "/play/disc/wittydvd/item-1"),
+        (own("", ""), true, "/play/disc/wittydvd/item-1?mode=title"),
+        (own("menu", ""), true, "/play/disc/wittydvd/item-1?mode=menu"),
+        (own("title", ""), false, "/play/disc/wittydvd/item-1?mode=title"),
+        (own("", "off"), true, "/play/disc/wittydvd/item-1?mode=title&fx=off"),
+    ] {
+        assert_eq!(play_route("item-1", &stored, start_title), want, "{stored:?} {start_title}");
+    }
+    let p = |v: Value| Prefs::from_values(&serde_json::from_value(v).unwrap()).start_title;
+    assert!(p(json!({"dvdStart": "title"})));
+    assert!(!p(json!({"dvdStart": "menu"})));
+    assert!(!p(json!({"dvdStart": "chapter"})));
+    assert!(!p(json!({})));
+    let s = file("settings.json");
+    assert_eq!(s["properties"]["dvdStart"]["default"], "menu");
+    assert_eq!(s["properties"]["dvdStart"]["enum"], json!(["menu", "title"]));
+}
+
+// SET-105: describing reads the disc's own settings, and a new `dvdStart` sets every DVD's route again; other
+// settings leave the routes be.
+#[tokio::test]
+async fn a_new_dvd_start_sets_every_dvds_route_again() {
+    let s = Fake { identified: vec!["item-1".into(), "item-2".into()], ..Default::default() };
+    s.store.lock().unwrap().insert(witty_disc_routes::settings_key("item-2"), json!({"playMode": "menu"}));
+    let d = witty::module::Describe { item: "item-1".into(), library: "lib-1".into(), kind: "dvd-iso".into() };
+    crate::scan::describe(&s, &d, true).await.unwrap();
+    assert_eq!(s.routes.lock().unwrap()["item-1"], "/play/disc/wittydvd/item-1?mode=title");
+
+    let discs = ["item-1".to_owned(), "item-2".to_owned()];
+    crate::scan::settings_changed(&s, &["lowPower".into()], &discs, false).await.unwrap();
+    assert_eq!(s.routes.lock().unwrap()["item-1"], "/play/disc/wittydvd/item-1?mode=title", "another setting");
+    assert!(!s.routes.lock().unwrap().contains_key("item-2"));
+
+    crate::scan::settings_changed(&s, &["dvdStart".into()], &discs, false).await.unwrap();
+    let r = s.routes.lock().unwrap().clone();
+    assert_eq!(r["item-1"], "/play/disc/wittydvd/item-1");
+    assert_eq!(r["item-2"], "/play/disc/wittydvd/item-2?mode=menu", "the disc's own choice");
+    assert!(file("witty.json")["events"]["subscribe"].as_array().unwrap().contains(&json!("settings.changed")));
+}
+
 // DSC-026 on the SDK's host: describing a disc sets its route; over another module's route the host refuses,
 // and the module leaves it be.
 #[tokio::test]
@@ -667,7 +715,7 @@ async fn the_host_takes_the_route_of_a_described_disc_and_keeps_another_modules(
 
     let (_dir, h) = made_up_host(|o| o.described(&["item-7"]));
     let c = h.client_with(None, &caps);
-    crate::scan::describe(&OnHost(c.clone()), &d).await.unwrap();
+    crate::scan::describe(&OnHost(c.clone()), &d, false).await.unwrap();
     assert_eq!(route(&c).await.as_deref(), Some("/play/disc/wittydvd/item-7"));
 
     let theirs = "/play/disc/wittybluray/item-7";
@@ -675,7 +723,7 @@ async fn the_host_takes_the_route_of_a_described_disc_and_keeps_another_modules(
     let c = h.client_with(None, &caps);
     let refused = c.set_play_route("item-7", &witty::host::PlayRoute { route: "/play/disc/wittydvd/item-7".into() }).await.unwrap_err();
     assert_eq!((refused.status, refused.code.as_str()), (403, "WM4009"));
-    crate::scan::describe(&OnHost(c.clone()), &d).await.expect("a refusal is someone else's link, not an error");
+    crate::scan::describe(&OnHost(c.clone()), &d, false).await.expect("a refusal is someone else's link, not an error");
     assert_eq!(route(&c).await.as_deref(), Some(theirs));
 }
 

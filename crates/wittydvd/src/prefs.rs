@@ -3,8 +3,8 @@
 
 //! The module's settings (`settings.json`), as the disc sessions use them. The values are the ones 0.9 kept as
 //! the server's `dvdRegion`, `dvdParental`, `discCountry`, `menuLanguage`, `audioLanguage`,
-//! `subtitleLanguage` and `lowPower`. Quality, maximum height, audio codec and the picture's shape are the
-//! host's transcoder's, and how a viewer likes to start a disc is the app's, not the module's.
+//! `subtitleLanguage`, `lowPower` and `dvdStart`. Quality, maximum height, audio codec and the picture's shape are the
+//! host's transcoder's. `dvdStart` is the start every viewer gets; a viewer's own choice is the app's.
 
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -26,6 +26,8 @@ pub struct Prefs {
     pub subtitle_language: String,
     /// Cheaper picture handling.
     pub low_power: bool,
+    /// Discs start with their main film rather than their own start (`dvdStart` is `title`).
+    pub start_title: bool,
 }
 
 impl Default for Prefs {
@@ -38,6 +40,7 @@ impl Default for Prefs {
             audio_language: String::new(),
             subtitle_language: String::new(),
             low_power: false,
+            start_title: false,
         }
     }
 }
@@ -58,6 +61,7 @@ impl Prefs {
             audio_language: text("audioLanguage", &d.audio_language),
             subtitle_language: text("subtitleLanguage", &d.subtitle_language),
             low_power: v.get("lowPower").and_then(Value::as_bool).unwrap_or(false),
+            start_title: v.get("dvdStart").and_then(Value::as_str) == Some("title"),
         }
     }
 }
