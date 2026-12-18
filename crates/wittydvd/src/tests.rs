@@ -1025,6 +1025,61 @@ fn a_real_disc_is_a_page_a_ranking_and_a_guide() {
     assert_eq!(copy.last().unwrap()["id"], "diagnose", "an administrator may check the disc");
 }
 
+/// A file on this computer, read by range as the host's `readItemFile` would give it.
+struct OnDisk(std::path::PathBuf);
+
+impl Fetch for OnDisk {
+    fn fetch(&self, offset: u64, length: usize) -> io::Result<Vec<u8>> {
+        use std::io::{Read, Seek, SeekFrom};
+        let mut f = std::fs::File::open(&self.0)?;
+        f.seek(SeekFrom::Start(offset))?;
+        let mut out = Vec::with_capacity(length);
+        f.take(length as u64).read_to_end(&mut out)?;
+        Ok(out)
+    }
+}
+
+// LIB-021: a disc folder is one disc whatever the case of its names. The library's scan finds `video_ts` in any
+// case (wms-scan names/discs.rs); the module then reads and plays a disc whose folder and files are all lower case.
+#[test]
+fn a_lower_case_video_ts_folder_opens_and_plays() {
+    let dir = testkit::TempDir::new().unwrap();
+    testkit::simple_movie().write_folder_at(dir.path()).unwrap();
+    let low = dir.path().join("video_ts");
+    std::fs::rename(dir.path().join("VIDEO_TS"), &low).unwrap();
+    let mut names: Vec<String> = std::fs::read_dir(&low).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+    names.sort();
+    for n in &names {
+        std::fs::rename(low.join(n), low.join(n.to_lowercase())).unwrap();
+    }
+    let paths: Vec<std::path::PathBuf> = names.iter().map(|n| low.join(n.to_lowercase())).collect();
+    assert!(paths.iter().any(|p| p.ends_with("video_ts.ifo")) && paths.iter().any(|p| p.ends_with("vts_01_1.vob")));
+    let files = paths
+        .iter()
+        .enumerate()
+        .map(|(i, p)| {
+            let name = p.file_name().unwrap().to_string_lossy().into_owned();
+            ItemFile {
+                index: i as i64,
+                name: name.clone(),
+                size: std::fs::metadata(p).unwrap().len() as i64,
+                mime: None,
+                path: format!("Film/video_ts/{name}"),
+            }
+        })
+        .collect();
+    let item = Item { id: "7".into(), kind: "dvd-folder".into(), title: "Film".into(), files, ..Default::default() };
+    let make = |index: i64, size: u64| -> Arc<dyn Image> { Arc::new(Reader::new(OnDisk(paths[index as usize].clone()), size)) };
+    let fs = open_with(&item, make).unwrap();
+    assert!(!fs.is_image());
+    let o = witty_dvd::Opened::from_fs(fs, &item.title).unwrap();
+    let (info, g) = engine_glue::analyze(&o);
+    o.close().unwrap();
+    assert_eq!((info.kind.as_str(), info.engine_main), ("dvd", 1));
+    assert_eq!(info.page.as_ref().unwrap().main.as_ref().unwrap().chapters.len(), 30);
+    assert_eq!(g.feature.as_ref().unwrap().title, 1, "the film plays");
+}
+
 #[test]
 fn episodes_versions_and_decoys_of_real_discs() {
     let none = Labels::default();
