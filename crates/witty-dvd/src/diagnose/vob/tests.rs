@@ -161,7 +161,7 @@ fn clean_image_is_clean() {
 }
 
 #[test]
-fn packs_are_not_checked_on_scrambled_video() {
+fn packs_are_checked_on_scrambled_video_too() {
     let mut vob = good_vob(40);
     vob.extend(vec![0x5au8; 8 * 2048]); // sectors that don't start a pack
     let t = TempDir::new().unwrap();
@@ -171,19 +171,17 @@ fn packs_are_not_checked_on_scrambled_video() {
     let j = scan(fs.as_ref(), false, None);
     assert!(has_finding(&j, Some(Severity::Warn), "right format"), "{}", list_findings(&j));
     assert!(list_findings(&j).contains("VTS_01_1.VOB, at sector 40: 8 sectors"), "{}", list_findings(&j));
+    // A scrambled disc keeps its pack headers in the clear: the same bad stretch is found.
     let j = scan(fs.as_ref(), true, None);
-    assert!(
-        !has_finding(&j, Some(Severity::Warn), "right format") && has_finding(&j, Some(Severity::Ok), "No damage"),
-        "{}",
-        list_findings(&j)
-    );
+    assert!(has_finding(&j, Some(Severity::Warn), "right format"), "{}", list_findings(&j));
+    assert!(list_findings(&j).contains("VTS_01_1.VOB, at sector 40: 8 sectors"), "{}", list_findings(&j));
 }
 
 #[test]
 fn only_video_files_are_wanted() {
     let v = Vob::new();
     assert!(v.wants("VIDEO_TS/VTS_01_1.VOB", false) && v.wants("video_ts/vts_01_1.vob", false));
-    assert!(!v.wants("VIDEO_TS/VTS_01_1.VOB", true));
+    assert!(v.wants("VIDEO_TS/VTS_01_1.VOB", true));
     assert!(!v.wants("VIDEO_TS/VIDEO_TS.IFO", false) && !v.wants("BDMV/STREAM/00001.m2ts", false));
     assert!(v.is_video("VIDEO_TS/VTS_01_1.VOB") && !v.is_video("VIDEO_TS/VTS_01_1.IFO"));
 }

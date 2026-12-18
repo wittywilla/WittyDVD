@@ -31,9 +31,10 @@ impl Vob {
 }
 
 impl Format for Vob {
-    fn wants(&self, path: &str, scrambled: bool) -> bool {
-        // In a scrambled stream the framing says nothing, so packs are checked only on clear ones.
-        !scrambled && is_vob(path)
+    fn wants(&self, path: &str, _scrambled: bool) -> bool {
+        // Scrambling leaves a sector's first 128 bytes in the clear, pack header included, so packs are checked
+        // on scrambled discs too (as 0.9 did). Only clear bytes are compared; nothing is unscrambled.
+        is_vob(path)
     }
 
     fn is_video(&self, path: &str) -> bool {
