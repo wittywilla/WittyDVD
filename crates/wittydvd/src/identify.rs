@@ -19,9 +19,6 @@ use witty::{
     module::{Identified, Identify},
 };
 
-/// The endings looked inside, as `extends.scan.extensions` lists them (with the dot there).
-pub use crate::images::ENDINGS;
-
 /// The library kinds a DVD image is looked for in: the module's `libraryKinds`. A music library's images are
 /// audio CDs (WittyCD's).
 pub const LIBRARY_KINDS: [&str; 5] = ["movies", "shows", "anime", "videos", "discs"];
