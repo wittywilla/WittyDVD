@@ -201,11 +201,33 @@ pub struct DiscOptions {
     pub to: f64,
     /// How long the crawl may take.
     pub crawl_budget: Duration,
+    /// Read everything on the disc to look for damage (see [`damage`]). It runs after the check.
+    pub damage: bool,
+    /// Where the damage scan starts on the progress bar.
+    pub damage_from: f64,
 }
 
 impl Default for DiscOptions {
     fn default() -> DiscOptions {
-        DiscOptions { crawl: false, from: 0.0, to: 1.0, crawl_budget: CRAWL_BUDGET }
+        DiscOptions { crawl: false, from: 0.0, to: 1.0, crawl_budget: CRAWL_BUDGET, damage: false, damage_from: 0.0 }
+    }
+}
+
+/// Shares out the progress bar among the long parts of a check: where the crawl starts and ends, and where
+/// the damage scan starts.
+pub fn bar_spans(crawl: bool, damage: bool) -> (f64, f64, f64) {
+    match (crawl, damage) {
+        (true, true) => (0.2, 0.45, 0.45),
+        (_, true) => (0.2, 0.2, 0.2),
+        _ => (0.2, 0.98, 0.98),
+    }
+}
+
+impl DiscOptions {
+    /// These options with the crawl and the damage scan laid out on the progress bar as [`bar_spans`] says.
+    pub fn with_bar(mut self) -> DiscOptions {
+        (self.from, self.to, self.damage_from) = bar_spans(self.crawl, self.damage);
+        self
     }
 }
 
@@ -302,6 +324,17 @@ fn go_duration(d: Duration) -> String {
 // ---------------------------------------------------------------------------
 // The check
 // ---------------------------------------------------------------------------
+
+/// Checks a disc, and when `o.damage` is set reads all of it to look for damage, as the check's last part.
+/// The disc is only read.
+pub fn check_all(job: &dyn Job, fs: Arc<dyn DiscFs>, o: &DiscOptions) -> CheckOutcome {
+    let out = check(job, fs.clone(), o);
+    if o.damage && !job.stopped() {
+        let d = damage::DamageOptions { from: o.damage_from, where_fn: Some(&out.where_fn), packs: true, scrambled: out.scrambled };
+        damage::scan_damage(job, fs.as_ref(), &d);
+    }
+    out
+}
 
 /// Checks a disc, reporting to `job`. The disc is only read.
 pub fn check(job: &dyn Job, fs: Arc<dyn DiscFs>, o: &DiscOptions) -> CheckOutcome {
@@ -1289,6 +1322,8 @@ fn where_words(sizes: HashMap<String, i64>, titles: Vec<TitleSummary>, main_no: 
         if hit.is_empty() { "not used by any title".to_string() } else { format!("title {}", hit.join(", ")) }
     })
 }
+
+pub mod damage;
 
 #[cfg(test)]
 mod tests;

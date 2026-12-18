@@ -1023,7 +1023,7 @@ impl Checks for Folders {
 async fn a_disc_is_checked_by_an_administrator() {
     let t = testkit::simple_movie().write_folder().unwrap();
     let k = Folders(BTreeMap::from([("7".to_string(), t.path().to_path_buf())]));
-    let body = || CheckBody { crawl: false, run: Some("run-1".into()) };
+    let body = || CheckBody { crawl: false, damage: false, run: Some("run-1".into()) };
     let a = check::do_check(&Fake::as_person(1, true), &k, "7", body()).await.unwrap().0;
     assert!(a.ok && !a.scrambled);
     assert!(a.findings.iter().any(|f| f.title == "This is a DVD") && a.findings.iter().any(|f| f.title == "How the main title was chosen"));
@@ -1035,6 +1035,28 @@ async fn a_disc_is_checked_by_an_administrator() {
     let json = serde_json::to_value(&a).unwrap();
     assert_eq!(json["findings"][0]["severity"], "ok");
     assert_eq!(serde_json::from_value::<CheckAnswer>(json).unwrap(), a);
+}
+
+#[tokio::test]
+async fn a_check_can_read_everything_to_look_for_damage() {
+    // The made-up disc's video files hold only navigation packs and empty stretches, which is what a
+    // damage scan reports as empty stretches.
+    let t = testkit::simple_movie().write_folder().unwrap();
+    let k = Folders(BTreeMap::from([("7".to_string(), t.path().to_path_buf())]));
+    let asked = |damage| CheckBody { crawl: false, damage, run: Some("run-1".into()) };
+    let plain = check::do_check(&Fake::as_person(1, true), &k, "7", asked(false)).await.unwrap().0;
+    assert!(!plain.findings.iter().any(|f| f.title == "Long stretches of the video are empty" || f.title == "No damage found"));
+    let a = check::do_check(&Fake::as_person(1, true), &k, "7", asked(true)).await.unwrap().0;
+    let titles: Vec<&str> = a.findings.iter().map(|f| f.title.as_str()).collect();
+    assert!(titles.contains(&"Long stretches of the video are empty"), "{titles:?}");
+    // The scan comes after the check's own findings, and says where in the film: the main title.
+    assert_eq!(titles[0], "This is a DVD");
+    let empty = a.findings.iter().find(|f| f.title == "Long stretches of the video are empty").unwrap();
+    assert_eq!(empty.severity, witty_dvd::diagnose::Severity::Warn);
+    assert!(empty.details.iter().any(|d| d.contains("VTS_01_1.VOB, at sector") && d.contains("(the main title)")), "{:?}", empty.details);
+    // The check's other findings are as they were.
+    assert_eq!(a.findings[..plain.findings.len()], plain.findings[..]);
+    assert_eq!(a.ok, plain.ok);
 }
 
 #[tokio::test]
