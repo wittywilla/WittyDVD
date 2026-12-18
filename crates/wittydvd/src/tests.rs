@@ -852,7 +852,7 @@ async fn the_setup_step_reads_and_saves_how_dvds_start() {
     let now = do_setup(&s).await.unwrap().0;
     assert_eq!(now, DiscSetup { dvd_start: "menu".into(), insert_fx: true }, "the defaults");
     let want = DiscSetup { dvd_start: "title".into(), insert_fx: false };
-    do_setup_save(&s, want.clone()).await.unwrap();
+    assert_eq!(do_setup_save(&s, want.clone()).await.unwrap().0, want, "it answers what it saved");
     assert_eq!(*s.settings.lock().unwrap(), BTreeMap::from([("dvdStart".into(), json!("title")), ("insertFx".into(), json!(false))]));
     assert_eq!(do_setup(&s).await.unwrap().0, want);
 
