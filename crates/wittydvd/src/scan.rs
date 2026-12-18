@@ -58,9 +58,9 @@ pub async fn set_route_with<S: Server>(s: &S, item: &str, own: &DiscSettings, d:
 }
 
 /// Describes an item: for a DVD, sets its play route. It adds nothing to the description.
-pub async fn describe<S: Server>(s: &S, d: &Describe, d: Defaults) -> Result<Described, Problem> {
+pub async fn describe<S: Server>(s: &S, d: &Describe, defaults: Defaults) -> Result<Described, Problem> {
     if KINDS.contains(&d.kind.as_str()) && crate::store::valid_id(&d.item) {
-        set_route(s, &d.item, d).await?;
+        set_route(s, &d.item, defaults).await?;
     }
     Ok(Described::default())
 }

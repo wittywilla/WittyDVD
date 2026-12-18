@@ -603,7 +603,7 @@ async fn describing_a_dvd_sets_its_play_route() {
     let s = Fake { identified: vec!["7".into(), "8".into(), "10".into()], ..Default::default() };
     let d = |item: &str, kind: &str| witty::module::Describe { item: item.into(), library: "1".into(), kind: kind.into() };
     for (item, kind) in [("7", "dvd-iso"), ("8", "dvd-folder"), ("10", "movie"), ("9", "dvd-iso")] {
-        let got = crate::scan::describe(&s, &d(item, kind), false).await.unwrap();
+        let got = crate::scan::describe(&s, &d(item, kind), Defaults::default()).await.unwrap();
         assert_eq!(got, witty::module::Described::default(), "{item}: the description is the host's");
     }
     let routes = s.routes.lock().unwrap().clone();
