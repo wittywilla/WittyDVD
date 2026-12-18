@@ -33,7 +33,16 @@ pub fn play_route(item: &str, own: &DiscSettings, start_title: bool) -> String {
 /// tried again; only the server failing is an error.
 pub async fn set_route<S: Server>(s: &S, item: &str, start_title: bool) -> Result<(), Problem> {
     let own: DiscSettings = s.stored(&settings_key(item)).await?.and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default();
-    match s.set_play_route(item, &play_route(item, &own, start_title)).await {
+    set_route_with(s, item, &own, start_title).await
+}
+
+/// Sets a DVD's play route from its own settings as given (the dialog's save, which already wrote them). Only
+/// a DVD's route; anything else is left alone.
+pub async fn set_route_with<S: Server>(s: &S, item: &str, own: &DiscSettings, start_title: bool) -> Result<(), Problem> {
+    if !crate::store::valid_id(item) {
+        return Ok(());
+    }
+    match s.set_play_route(item, &play_route(item, own, start_title)).await {
         Err(p) if p.status >= 500 => Err(p),
         _ => Ok(()),
     }

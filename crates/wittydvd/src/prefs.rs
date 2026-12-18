@@ -65,3 +65,8 @@ impl Prefs {
         }
     }
 }
+
+/// The module's `dvdStart` says discs start with their main film.
+pub async fn start_title(cx: &witty::Cx) -> Result<bool, witty::Problem> {
+    Ok(Prefs::from_values(&cx.host().get_settings().await?.values).start_title)
+}

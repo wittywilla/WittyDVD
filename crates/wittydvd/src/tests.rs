@@ -702,6 +702,24 @@ async fn a_new_dvd_start_sets_every_dvds_route_again() {
     assert!(file("witty.json")["events"]["subscribe"].as_array().unwrap().contains(&json!("settings.changed")));
 }
 
+// DSC-024: saving a disc's settings in its dialog sets its play route again, with the module's `dvdStart` under
+// it. WittyDisc calls `Config::settings_saved` after the save.
+#[tokio::test]
+async fn saving_a_discs_settings_sets_its_play_route_again() {
+    use witty_disc_routes::DiscSettings;
+    assert!(crate::engine_glue::disc_config().settings_saved.is_some());
+    let s = Fake { identified: vec!["item-3".into()], ..Default::default() };
+    let saved = DiscSettings { play_mode: "menu".into(), insert_fx: "off".into(), ..Default::default() };
+    crate::scan::set_route_with(&s, "item-3", &saved, true).await.unwrap();
+    assert_eq!(s.routes.lock().unwrap()["item-3"], "/play/disc/wittydvd/item-3?mode=menu&fx=off");
+    crate::scan::set_route_with(&s, "item-3", &DiscSettings::default(), true).await.unwrap();
+    assert_eq!(s.routes.lock().unwrap()["item-3"], "/play/disc/wittydvd/item-3?mode=title", "back to the module's start");
+    // Another module's disc is refused by the host, which is no error; a made-up id isn't tried.
+    crate::scan::set_route_with(&s, "item-4", &saved, false).await.unwrap();
+    crate::scan::set_route_with(&s, "../x", &saved, false).await.unwrap();
+    assert_eq!(s.routes.lock().unwrap().len(), 1);
+}
+
 // DSC-026 on the SDK's host: describing a disc sets its route; over another module's route the host refuses,
 // and the module leaves it be.
 #[tokio::test]
