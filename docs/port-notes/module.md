@@ -206,3 +206,12 @@ confirmed with the SDUI session (it passes `witty check --strict`).
 - `disc.playback`: `engine_glue::disc_config()` is shared by the routes and `playback()`, and `build.rs` writes
   `disc.playback.json` (gitignored). `provides` waits for a `witty test` host with a DVD. Test:
   `tests::disc_playback_contract_is_written`.
+
+## WittyDisc a34508a, witty f187cea
+
+- `disc.playback` 1.1 is declared (`provides`, `features.provide`). Its contract's examples now ask for a missing item,
+  so `witty test` passes. Test: `tests::disc_playback_is_offered_with_its_contract`.
+- DSC-026 on the SDK's made-up host (`witty-host`, a dev-dependency):
+  `tests::the_host_takes_the_route_of_a_described_disc_and_keeps_another_modules`. A described item gets the route;
+  over another module's route the host answers 403 WM4009 and `describe` leaves it be.
+- `extends.scan.libraryKinds` match WittyBluray's: movies, shows, anime, videos, discs.

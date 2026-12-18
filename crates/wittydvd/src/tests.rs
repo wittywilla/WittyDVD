@@ -588,18 +588,95 @@ async fn describing_a_dvd_sets_its_play_route() {
     );
     // The manifest asks for the scan hook and the capability it needs.
     let w = file("witty.json");
-    assert_eq!(w["extends"]["scan"], json!({"libraryKinds": ["movies", "shows"], "process": "main", "describe": true}));
+    assert_eq!(
+        w["extends"]["scan"],
+        json!({"libraryKinds": ["movies", "shows", "anime", "videos", "discs"], "process": "main", "describe": true})
+    );
     assert!(w["permissions"].as_array().unwrap().iter().any(|p| p["capability"] == "library.write"));
 }
 
-// disc.playback: the calls are answered (main.rs) and the build writes the contract. witty.json declares
-// `provides` once `witty test`'s host has a DVD the contract's examples can ask about (docs/RUST-PORT.md).
+// disc.playback: witty.json offers it as WittyDisc says, and the build wrote its contract.
 #[test]
-fn disc_playback_contract_is_written() {
+fn disc_playback_is_offered_with_its_contract() {
+    let w = file("witty.json");
+    let f = witty_disc_routes::playback::manifest_fragment();
+    assert_eq!(w["provides"], f["provides"]);
+    for p in f["permissions"].as_array().unwrap() {
+        assert!(w["permissions"].as_array().unwrap().iter().any(|q| q["capability"] == p["capability"]), "{p}");
+    }
     let contract = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").join(witty_disc_routes::playback::CONTRACT_FILE);
     let c: Value = serde_json::from_str(&std::fs::read_to_string(&contract).expect("the build wrote the contract")).unwrap();
     assert_eq!(c["name"], "disc.playback");
-    assert_eq!(c["version"], witty_disc_routes::playback::manifest_fragment()["provides"][0]["version"]);
+}
+
+/// The module as the SDK's made-up host sees it, for setPlayRoute: only the play route is asked for.
+struct OnHost(witty::host::HostClient);
+
+impl Server for OnHost {
+    fn who(&self) -> Option<Who> {
+        None
+    }
+    async fn item(&self, _: &str) -> Result<Item, Problem> {
+        unreachable!("describe reads no item")
+    }
+    async fn stored(&self, _: &str) -> Result<Option<Value>, Problem> {
+        unreachable!("describe keeps nothing")
+    }
+    async fn store(&self, _: &str, _: Value) -> Result<(), Problem> {
+        unreachable!("describe keeps nothing")
+    }
+    async fn forget(&self, _: &str) -> Result<(), Problem> {
+        unreachable!("describe keeps nothing")
+    }
+    async fn keys(&self, _: &str) -> Result<Vec<String>, Problem> {
+        unreachable!("describe keeps nothing")
+    }
+    async fn set_play_route(&self, item: &str, route: &str) -> Result<(), Problem> {
+        self.0.set_play_route(item, &witty::host::PlayRoute { route: route.into() }).await
+    }
+}
+
+/// WittyDVD's package in a folder of its own, started on the SDK's made-up host.
+fn made_up_host(o: impl FnOnce(witty_host::Options) -> witty_host::Options) -> (tempfile::TempDir, witty_host::WittyHost) {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let dir = tempfile::tempdir().unwrap();
+    for f in ["witty.json", "api.json", "settings.json", "screens.json", witty_disc_routes::playback::CONTRACT_FILE] {
+        std::fs::copy(root.join(f), dir.path().join(f)).unwrap();
+    }
+    std::fs::create_dir_all(dir.path().join("docs")).unwrap();
+    std::fs::copy(root.join("docs/description.md"), dir.path().join("docs/description.md")).unwrap();
+    witty_disc_routes::views::write_to(dir.path().join("views")).unwrap();
+    let c = witty_manifest::check(dir.path(), None);
+    let commands = BTreeMap::from([("main".to_owned(), vec!["true".to_owned()])]);
+    let h =
+        witty_host::WittyHost::start(o(witty_host::Options::new(dir.path(), c.manifest.expect("witty.json reads"), c.routes, commands)))
+            .unwrap();
+    (dir, h)
+}
+
+// DSC-026 on the SDK's host: describing a disc sets its route; over another module's route the host refuses,
+// and the module leaves it be.
+#[tokio::test]
+async fn the_host_takes_the_route_of_a_described_disc_and_keeps_another_modules() {
+    let d = witty::module::Describe { item: "item-7".into(), library: "lib-1".into(), kind: "dvd-folder".into() };
+    let caps = ["library.read".to_owned(), "library.write".to_owned()];
+    let route = |c: &witty::host::HostClient| {
+        let c = c.clone();
+        async move { c.get_item("item-7", &witty::host::GetItemParams::default()).await.unwrap().play_route }
+    };
+
+    let (_dir, h) = made_up_host(|o| o.described(&["item-7"]));
+    let c = h.client_with(None, &caps);
+    crate::scan::describe(&OnHost(c.clone()), &d).await.unwrap();
+    assert_eq!(route(&c).await.as_deref(), Some("/play/disc/wittydvd/item-7"));
+
+    let theirs = "/play/disc/wittybluray/item-7";
+    let (_dir, h) = made_up_host(|o| o.described(&["item-7"]).play_route_by("item-7", "wittybluray", theirs));
+    let c = h.client_with(None, &caps);
+    let refused = c.set_play_route("item-7", &witty::host::PlayRoute { route: "/play/disc/wittydvd/item-7".into() }).await.unwrap_err();
+    assert_eq!((refused.status, refused.code.as_str()), (403, "WM4009"));
+    crate::scan::describe(&OnHost(c.clone()), &d).await.expect("a refusal is someone else's link, not an error");
+    assert_eq!(route(&c).await.as_deref(), Some(theirs));
 }
 
 // The disc's own insert-animation setting (WittyDisc's per-disc dialog) goes into every play address.

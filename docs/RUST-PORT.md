@@ -21,8 +21,8 @@ test is a binary of its own (`[[test]] memory_budget`), so no other test's alloc
 
 | Decision | Why |
 |---|---|
-| DVD items get their play route from the scan's `describe` hook: for `dvd-iso` and `dvd-folder`, it calls `setPlayRoute` with `/play/disc/wittydvd/{item}` and answers an empty description. The host still identifies the files. A refusal means another module owns the link; it is not an error. | The server's own cards, rows and item pages then open the disc player (DSC-026). Agreed with rust-discs; core counts `describe` as identifying (RS5b). |
-| `disc.playback` is answered (`playback()` in main.rs) and its contract is written by the build, but `witty.json` doesn't declare `provides` yet. | `witty test` runs the contract's examples on its own host, whose only disc (`item-7`) is a Blu-ray folder of kind `disc`. A DVD module can't answer them until WittyDisc's contract or the SDK's test host changes. |
+| WittyDVD offers `disc.playback` 1.1 (WittyTV's disc channels and clip previews): `playback()` answers it, `witty.json` declares it, and the build writes its contract. | 0.9 had it, and it shares the routes' config, so its rules (protection, parental limits) are the player's. |
+| DVD items get their play route from the scan's `describe` hook: for `dvd-iso` and `dvd-folder`, it calls `setPlayRoute` with `/play/disc/wittydvd/{item}` and answers an empty description. The host still identifies the files. A refusal means another module owns the link; it is not an error. | The server's own cards, rows and item pages then open the disc player (DSC-026). Agreed with rust-discs; core counts `describe` as identifying (RS5b): a describer may set a route when none is set or it set the current one. The libraries scanned (`movies`, `shows`, `anime`, `videos`, `discs`) match WittyBluray's. |
 | Names of titles and chapters come from WittyDisc's shared store (`StoredLabels::shared()`, written by its "Name titles and scenes" dialog). WittyDVD's own labels route and store are gone, with no migration; agreed with rust-discs. The dialogs' web apps are written into `views/` by `crates/wittydvd/build.rs`, and `views/` is not kept in git. | One place for names, shared by every disc module. "No backwards compatibility" means there is nothing to migrate. A build script puts the files on disk before every `witty check` and `witty pack`, locally and in CI. |
 | A play address takes only `fx` from the disc's own settings (WittyDisc's per-disc dialog). Each row keeps its own `mode`: the film, a chapter or a menu. | A row says what it plays. The disc's start mode belongs to Play on a card, which the server builds. |
 | Every row that plays goes to the module's disc player, `/play/disc/wittydvd/{item}?mode=…`, and carries it as `playRoute` (DSC-026). The film's row adds `&t=<seconds>` when the source is asked with a resume point `t`. The host's `Item` has no resume point, so the module can't find one itself. | The host turns a play on a card into going to `playRoute`. That way every app opens the same disc player instead of its own file player. |
@@ -178,7 +178,6 @@ New in Rust, with no Go test before them, among others: `player::tests::disc_loc
 
 ## Gaps left for others
 
-- **`disc.playback` isn't declared yet**: see the decision above. Declaring it is adding `playback::manifest_fragment()` to `witty.json`.
 
 - **A host check can't name a disc** (`runCheck` has no body). The library-wide check (`extends.checks` `disc`) checks
   up to 20 DVDs without pressing buttons; an administrator's **Check this disc** is the module's own route

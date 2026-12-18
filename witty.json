@@ -39,6 +39,10 @@
     {
       "capability": "library.write",
       "why": "Makes a DVD the host found play in WittyDVD's disc player, with its menus, from every card and page. It changes nothing else about the item."
+    },
+    {
+      "capability": "features.provide",
+      "why": "Lets TV channels and previews play a disc's titles."
     }
   ],
   "processes": {
@@ -129,7 +133,10 @@
     "scan": {
       "libraryKinds": [
         "movies",
-        "shows"
+        "shows",
+        "anime",
+        "videos",
+        "discs"
       ],
       "process": "main",
       "describe": true
@@ -148,5 +155,12 @@
       "display": "dialog",
       "fallback": false
     }
-  }
+  },
+  "provides": [
+    {
+      "name": "disc.playback",
+      "version": "1.1.0",
+      "contract": "disc.playback.json"
+    }
+  ]
 }
