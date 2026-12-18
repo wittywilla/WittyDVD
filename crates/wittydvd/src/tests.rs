@@ -1037,6 +1037,27 @@ async fn a_disc_is_checked_by_an_administrator() {
     assert_eq!(serde_json::from_value::<CheckAnswer>(json).unwrap(), a);
 }
 
+// SYS-168: one check at a time, eight more may wait, and the next is told to try again; a check that gives up
+// leaves the line.
+#[tokio::test]
+async fn checks_wait_in_a_short_line() {
+    use check::{Line, MAX_WAITING};
+    use std::{future::Future, pin::pin, task::Poll};
+    let line = Line::new();
+    let first = line.turn().await.unwrap();
+    let mut waiting: Vec<_> = (0..MAX_WAITING).map(|_| Box::pin(line.turn())).collect();
+    for w in &mut waiting {
+        assert!(std::future::poll_fn(|cx| Poll::Ready(w.as_mut().poll(cx).is_pending())).await);
+    }
+    let full = line.turn().await.err().unwrap();
+    assert_eq!((full.status, full.code.as_str()), (429, "WD0429"));
+    waiting.pop();
+    let mut next = pin!(line.turn());
+    assert!(std::future::poll_fn(|cx| Poll::Ready(next.as_mut().poll(cx).is_pending())).await, "room again");
+    drop(first);
+    let _second = waiting.remove(0).await.unwrap();
+}
+
 #[tokio::test]
 async fn a_check_can_read_everything_to_look_for_damage() {
     // The made-up disc's video files hold only navigation packs and empty stretches, which is what a
