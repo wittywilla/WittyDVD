@@ -97,7 +97,9 @@ impl Image for Bytes {
 }
 
 /// An item's files as a [`RangeSource`], by their paths: each read through its own reader, its size from the
-/// item's listing.
+/// item's listing. A name is found as the host's `readScanFile` finds a sheet's file: exactly, or else the one
+/// file in the same folder whose name differs only in ASCII case (two such are neither), so what the scan claimed
+/// plays.
 pub struct Files(HashMap<String, (Arc<dyn Image>, u64)>);
 
 impl Files {
@@ -105,11 +107,26 @@ impl Files {
     pub fn new(files: impl IntoIterator<Item = (String, Arc<dyn Image>, u64)>) -> Self {
         Self(files.into_iter().map(|(p, r, n)| (p, (r, n))).collect())
     }
+
+    fn find(&self, path: &str) -> Option<&(Arc<dyn Image>, u64)> {
+        if let Some(f) = self.0.get(path) {
+            return Some(f);
+        }
+        let (folder, name) = path.rsplit_once('/').unwrap_or(("", path));
+        let mut like = self.0.iter().filter(|(p, _)| {
+            let (f, n) = p.rsplit_once('/').unwrap_or(("", p));
+            f == folder && n.eq_ignore_ascii_case(name)
+        });
+        match (like.next(), like.next()) {
+            (Some((_, f)), None) => Some(f),
+            _ => None,
+        }
+    }
 }
 
 impl RangeSource for Files {
     fn read_range(&self, path: &str, off: u64, len: u64) -> io::Result<RangePart> {
-        let (reader, total) = self.0.get(path).ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))?;
+        let (reader, total) = self.find(path).ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))?;
         let want = len.min(RANGE_PART).min(total.saturating_sub(off));
         let mut bytes = vec![0; want as usize];
         let n = if want == 0 { 0 } else { reader.read_at(&mut bytes, i64::try_from(off).unwrap_or(i64::MAX))? };
@@ -118,7 +135,7 @@ impl RangeSource for Files {
     }
 
     fn size(&self, path: &str) -> Option<u64> {
-        self.0.get(path).map(|(_, n)| *n)
+        self.find(path).map(|(_, n)| *n)
     }
 }
 

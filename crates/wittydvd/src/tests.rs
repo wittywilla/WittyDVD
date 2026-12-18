@@ -1095,6 +1095,23 @@ fn a_dvd_behind_a_cue_sheet_is_claimed_and_plays() {
     o.close().unwrap();
     assert_eq!((info.kind.as_str(), info.engine_main), ("dvd", 1));
     assert_eq!(g.feature.as_ref().unwrap().title, 1, "the film plays");
+
+    // A sheet that names its file in other letters finds it, as the host does; two files that differ only so are
+    // neither.
+    let loud = Arc::new(cue_for("FILM.BIN"));
+    let with = |extra: Option<&str>| {
+        let mut f = vec![
+            ("Films/Film.cue".to_owned(), file(&loud), loud.len() as u64),
+            ("Films/film.bin".to_owned(), file(&raw), raw.len() as u64),
+        ];
+        if let Some(p) = extra {
+            f.push((p.to_owned(), file(&raw), raw.len() as u64));
+        }
+        Arc::new(Files::new(f))
+    };
+    assert!(crate::identify::identify(&ask, with(None)).claim);
+    assert!(!crate::identify::identify(&ask, with(Some("Films/Film.Bin"))).claim);
+    assert!(crate::identify::identify(&ask, with(Some("Other/FILM.BIN"))).claim, "another folder's file is no rival");
 }
 
 /// Not a test: WittyDVD itself, as the made-up host's process. Without the variable it does nothing.
