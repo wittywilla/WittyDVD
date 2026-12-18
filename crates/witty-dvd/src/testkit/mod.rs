@@ -19,6 +19,7 @@ use crate::open::{DvdError, FileExtent, Opened, Source, SourceError, Space, open
 
 pub mod discs;
 pub mod fixture;
+pub mod seamcheck;
 pub mod synth;
 
 pub use discs::*;
