@@ -179,7 +179,6 @@ New in Rust, with no Go test before them, among others: `player::tests::disc_loc
 - **A host check can't name a disc** (`runCheck` has no body). The library-wide check (`extends.checks` `disc`) checks
   up to 20 DVDs without pressing buttons; an administrator's **Check this disc** is the module's own route
   `POST /discs/{item}/check`.
-- **`declares.logTopics`** carries ids only; the topics' labels are in `docs/description.md`.
 - **`api.json` has no per-route time or body limit**; body limits are enforced in the handlers.
 
 ## Windows handoff

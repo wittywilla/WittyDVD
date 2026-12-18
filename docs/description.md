@@ -6,5 +6,4 @@ DVD images, played with their own menus, chapters, camera angles and subtitles.
 - An administrator can name titles and chapters, and choose another film than the engine's pick.
 - The module reads the disc itself and never decrypts anything: an encrypted disc is refused.
 
-Log topics: `nav` (Navigation: every step the DVD navigator takes, program chains, cells and commands) and
-`menus` (Menus and buttons: each menu read from the disc, and each button pressed).
+Log topics: `nav` (Navigation) and `menus` (Menus and buttons), with their labels in `witty.json`.

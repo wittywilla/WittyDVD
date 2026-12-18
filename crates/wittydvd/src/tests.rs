@@ -551,6 +551,20 @@ fn the_disc_dialogs_are_in_the_manifest_and_on_disk() {
     }
 }
 
+// disc.playback: witty.json offers it as WittyDisc says, and the build wrote its contract.
+#[test]
+fn disc_playback_is_offered_with_its_contract() {
+    let w = file("witty.json");
+    let f = witty_disc_routes::playback::manifest_fragment();
+    assert_eq!(w["provides"], f["provides"]);
+    for p in f["permissions"].as_array().unwrap() {
+        assert!(w["permissions"].as_array().unwrap().iter().any(|q| q["capability"] == p["capability"]), "{p}");
+    }
+    let contract = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").join(witty_disc_routes::playback::CONTRACT_FILE);
+    let c: Value = serde_json::from_str(&std::fs::read_to_string(&contract).expect("the build wrote the contract")).unwrap();
+    assert!(c.is_object());
+}
+
 // The disc's own insert-animation setting (WittyDisc's per-disc dialog) goes into every play address.
 #[tokio::test]
 async fn play_addresses_take_the_discs_own_animation_setting() {
