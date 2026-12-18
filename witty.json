@@ -35,6 +35,10 @@
     {
       "capability": "data",
       "why": "A folder of its own for what it works out about a disc (its titles and which one is the film), so a disc isn't read again until it changes."
+    },
+    {
+      "capability": "features.provide",
+      "why": "Lets TV channels and previews play a disc's titles."
     }
   ],
   "processes": {
@@ -136,5 +140,12 @@
       "display": "dialog",
       "fallback": false
     }
-  }
+  },
+  "provides": [
+    {
+      "name": "disc.playback",
+      "version": "1.0.0",
+      "contract": "disc.playback.json"
+    }
+  ]
 }

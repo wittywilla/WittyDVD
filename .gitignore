@@ -15,3 +15,4 @@ target/
 
 # The per-disc dialogs, written by crates/wittydvd/build.rs from the WittyDisc pin
 views/
+disc.playback.json

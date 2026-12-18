@@ -235,14 +235,14 @@ pub fn analyze(o: &Opened) -> (DiscInfo, witty_dvd::player::Guide) {
     (info, g)
 }
 
-/// What the module tells `witty-disc-routes`: its discs, its engine's opener, how its settings become a
-/// session's preferences, how a title's bytes become a stream, and the limits (16 open, 4 per account, a disc
-/// left alone for 30 minutes is closed).
 /// The media kinds that are this module's discs.
 pub const KINDS: [&str; 2] = ["dvd-iso", "dvd-folder"];
 
-pub fn disc_routes() -> witty::web::Router {
-    witty_disc_routes::routes(witty_disc_routes::Config {
+/// What the module tells `witty-disc-routes`: its discs, its engine's opener, how its settings become a
+/// session's preferences, how a title's bytes become a stream, and the limits (16 open, 4 per account, a disc
+/// left alone for 30 minutes is closed). The routes and the `disc.playback` feature share it.
+pub fn disc_config() -> witty_disc_routes::Config {
+    witty_disc_routes::Config {
         module: "wittydvd",
         kinds: &KINDS,
         opener: player::opener(),
@@ -251,7 +251,12 @@ pub fn disc_routes() -> witty::web::Router {
         // The per-disc "Name titles and scenes" dialog's names, shared by every disc module.
         labels: witty_disc_routes::StoredLabels::shared(),
         limits: witty_disc_routes::Limits::default(),
-    })
+    }
+}
+
+/// The disc sessions' routes (open, presentation, action, close, pictures, sounds, subtitles, dialogs).
+pub fn disc_routes() -> witty::web::Router {
+    witty_disc_routes::routes(disc_config())
 }
 
 /// The module's settings as a session's preferences (the viewer's own choices of language and screen are

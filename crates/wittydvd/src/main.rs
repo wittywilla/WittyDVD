@@ -53,6 +53,8 @@ async fn main() -> std::process::ExitCode {
         .event(events::LIBRARY_ITEM_REMOVED, item_removed)
         .uninstall(uninstall)
         .check("disc", check::run_library_check);
+    // `disc.playback`: other modules (TV channels, clip previews) play a disc's titles without its menus.
+    module = witty_disc_routes::playback::playback(module, &engine_glue::disc_config());
     for name in sources::NAMES {
         module =
             module.source(name, move |cx, req| async move { sources::answer(&CxServer(&cx), &engine_glue::Real(&cx), name, &req).await });
