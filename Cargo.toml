@@ -15,11 +15,11 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
 png = "0.18"
-witty-isofs = { git = "https://github.com/wittywilla/WittyDisc", rev = "a21ed5b" }
-witty-disc-session = { git = "https://github.com/wittywilla/WittyDisc", rev = "a21ed5b" }
-witty-disc-fs = { git = "https://github.com/wittywilla/WittyDisc", rev = "a21ed5b" }
-witty-disc-check = { git = "https://github.com/wittywilla/WittyDisc", rev = "a21ed5b" }
-witty-disc-routes = { git = "https://github.com/wittywilla/WittyDisc", rev = "a21ed5b" }
+witty-isofs = { git = "https://github.com/wittywilla/WittyDisc", rev = "9bdeeb0" }
+witty-disc-session = { git = "https://github.com/wittywilla/WittyDisc", rev = "9bdeeb0" }
+witty-disc-fs = { git = "https://github.com/wittywilla/WittyDisc", rev = "9bdeeb0" }
+witty-disc-check = { git = "https://github.com/wittywilla/WittyDisc", rev = "9bdeeb0" }
+witty-disc-routes = { git = "https://github.com/wittywilla/WittyDisc", rev = "9bdeeb0" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
