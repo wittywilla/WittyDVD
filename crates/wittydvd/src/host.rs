@@ -34,6 +34,8 @@ pub trait Server: Send + Sync {
     fn forget(&self, key: &str) -> impl Future<Output = Result<(), Problem>> + Send;
     /// Every key that begins with a prefix.
     fn keys(&self, prefix: &str) -> impl Future<Output = Result<Vec<String>, Problem>> + Send;
+    /// Sets the route an item plays with (setPlayRoute, capability `library.write`).
+    fn set_play_route(&self, item: &str, route: &str) -> impl Future<Output = Result<(), Problem>> + Send;
 }
 
 /// The server, from inside a route or an event.
@@ -65,6 +67,10 @@ impl Server for CxServer<'_> {
             Err(p) if p.status != 404 => Err(p),
             _ => Ok(()),
         }
+    }
+
+    async fn set_play_route(&self, item: &str, route: &str) -> Result<(), Problem> {
+        self.0.host_as_module().set_play_route(item, &witty::host::PlayRoute { route: route.into() }).await
     }
 
     async fn keys(&self, prefix: &str) -> Result<Vec<String>, Problem> {

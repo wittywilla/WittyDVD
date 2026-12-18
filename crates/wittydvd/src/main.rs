@@ -15,6 +15,7 @@ mod model;
 mod prefs;
 mod reader;
 mod routes;
+mod scan;
 mod sections;
 mod sources;
 mod store;
@@ -52,7 +53,8 @@ async fn main() -> std::process::ExitCode {
         .routes(routes::router())
         .event(events::LIBRARY_ITEM_REMOVED, item_removed)
         .uninstall(uninstall)
-        .check("disc", check::run_library_check);
+        .check("disc", check::run_library_check)
+        .describe(|cx, d| async move { scan::describe(&CxServer(&cx), &d).await });
     // `disc.playback`: other modules (TV channels, clip previews) play a disc's titles without its menus.
     module = witty_disc_routes::playback::playback(module, &engine_glue::disc_config());
     for name in sources::NAMES {

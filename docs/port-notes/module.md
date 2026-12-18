@@ -198,3 +198,11 @@ confirmed with the SDUI session (it passes `witty check --strict`).
   (RS5c/f), so DSC-024/025 are `partial`.
 - ba78de7: the views routes in `api.json` are the contract's own, with its named schemas (`DiscSettings`,
   `DiscSettingsDialog`, `DiscNames`, `DiscNamesDialog` and the parts they use). My stand-in `DiscDialog` is gone.
+
+## WittyDisc 030abff, witty dcf5cd0, Rust 1.96
+
+- `scan.rs`: the `describe` hook sets a DVD's play route (DSC-026). Test: `tests::describing_a_dvd_sets_its_play_route`.
+  `extends.scan` = `{libraryKinds: [movies, shows], process: main, describe: true}`, plus `library.write`.
+- `disc.playback`: `engine_glue::disc_config()` is shared by the routes and `playback()`, and `build.rs` writes
+  `disc.playback.json` (gitignored). `provides` waits for a `witty test` host with a DVD. Test:
+  `tests::disc_playback_contract_is_written`.

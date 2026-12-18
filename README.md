@@ -86,7 +86,7 @@ disc starts in, low power) are drawn by the host from `settings.json`.
 
 ## Building and testing
 
-You need Rust 1.95 and the `witty` tool (`cargo install --locked --git https://github.com/wittywilla/WittyModule --branch sdk/witty-0.10 witty-cli`).
+You need Rust 1.96 and the `witty` tool (`cargo install --locked --git https://github.com/wittywilla/WittyModule --branch sdk/witty-0.10 witty-cli`).
 Tests that write synthetic discs use sparse files: on a disk without them, point `TMPDIR` at one that has them.
 
 ```bash

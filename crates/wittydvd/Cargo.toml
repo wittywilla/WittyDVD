@@ -15,7 +15,7 @@ serde_json = "1"
 png.workspace = true
 tokio = { version = "1", features = ["fs", "macros", "rt", "sync"] }
 # The same revision witty-disc-routes is built on, so the routes and `Cx` are one type.
-witty = { git = "https://github.com/wittywilla/WittyModule", rev = "a514288" }
+witty = { git = "https://github.com/wittywilla/WittyModule", rev = "dcf5cd0" }
 # The engine.
 witty-dvd = { path = "../witty-dvd" }
 witty-disc-fs.workspace = true

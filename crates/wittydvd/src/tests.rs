@@ -36,6 +36,10 @@ use witty_dvd::testkit;
 struct Fake {
     who: Option<Who>,
     store: Mutex<BTreeMap<String, Value>>,
+    /// The play routes set, by item.
+    routes: Mutex<BTreeMap<String, String>>,
+    /// The items the host lets this module set a route on, as witty-host's `Options::identified` does.
+    identified: Vec<String>,
 }
 
 impl Fake {
@@ -47,6 +51,14 @@ impl Fake {
 impl Server for Fake {
     fn who(&self) -> Option<Who> {
         self.who
+    }
+    async fn set_play_route(&self, item: &str, route: &str) -> Result<(), Problem> {
+        if !self.identified.iter().any(|i| i == item) {
+            return Err(Problem::new(403, "WM4009", "The module doesn't hold it", item));
+        }
+        route_fits(route)?;
+        self.routes.lock().unwrap().insert(item.into(), route.into());
+        Ok(())
     }
     async fn item(&self, id: &str) -> Result<Item, Problem> {
         let kind = match id {
@@ -551,18 +563,43 @@ fn the_disc_dialogs_are_in_the_manifest_and_on_disk() {
     }
 }
 
-// disc.playback: witty.json offers it as WittyDisc says, and the build wrote its contract.
-#[test]
-fn disc_playback_is_offered_with_its_contract() {
-    let w = file("witty.json");
-    let f = witty_disc_routes::playback::manifest_fragment();
-    assert_eq!(w["provides"], f["provides"]);
-    for p in f["permissions"].as_array().unwrap() {
-        assert!(w["permissions"].as_array().unwrap().iter().any(|q| q["capability"] == p["capability"]), "{p}");
+/// What witty-host checks of a play route: this module's own player, `/play/<kind>/wittydvd/<what>`.
+fn route_fits(route: &str) -> Result<(), Problem> {
+    let mut p = route.strip_prefix("/play/").unwrap_or_default().splitn(3, '/');
+    let ok = p.next().is_some_and(|k| !k.is_empty()) && p.next() == Some("wittydvd") && p.next().is_some_and(|w| !w.is_empty());
+    if ok { Ok(()) } else { Err(Problem::mismatch(format!("not this module's player: {route}"))) }
+}
+
+// DSC-026: describing a DVD the host found sets its play route to the disc player; other kinds, and items
+// another module owns, are left alone, and the description stays the host's.
+#[tokio::test]
+async fn describing_a_dvd_sets_its_play_route() {
+    let s = Fake { identified: vec!["7".into(), "8".into(), "10".into()], ..Default::default() };
+    let d = |item: &str, kind: &str| witty::module::Describe { item: item.into(), library: "1".into(), kind: kind.into() };
+    for (item, kind) in [("7", "dvd-iso"), ("8", "dvd-folder"), ("10", "movie"), ("9", "dvd-iso")] {
+        let got = crate::scan::describe(&s, &d(item, kind)).await.unwrap();
+        assert_eq!(got, witty::module::Described::default(), "{item}: the description is the host's");
     }
+    let routes = s.routes.lock().unwrap().clone();
+    assert_eq!(
+        routes,
+        BTreeMap::from([("7".to_owned(), "/play/disc/wittydvd/7".to_owned()), ("8".to_owned(), "/play/disc/wittydvd/8".to_owned())]),
+        "only DVDs; item 9 belongs to another module, which is not an error"
+    );
+    // The manifest asks for the scan hook and the capability it needs.
+    let w = file("witty.json");
+    assert_eq!(w["extends"]["scan"], json!({"libraryKinds": ["movies", "shows"], "process": "main", "describe": true}));
+    assert!(w["permissions"].as_array().unwrap().iter().any(|p| p["capability"] == "library.write"));
+}
+
+// disc.playback: the calls are answered (main.rs) and the build writes the contract. witty.json declares
+// `provides` once `witty test`'s host has a DVD the contract's examples can ask about (docs/RUST-PORT.md).
+#[test]
+fn disc_playback_contract_is_written() {
     let contract = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").join(witty_disc_routes::playback::CONTRACT_FILE);
     let c: Value = serde_json::from_str(&std::fs::read_to_string(&contract).expect("the build wrote the contract")).unwrap();
-    assert!(c.is_object());
+    assert_eq!(c["name"], "disc.playback");
+    assert_eq!(c["version"], witty_disc_routes::playback::manifest_fragment()["provides"][0]["version"]);
 }
 
 // The disc's own insert-animation setting (WittyDisc's per-disc dialog) goes into every play address.
