@@ -6,7 +6,7 @@
 //!
 //! - `POST /discs/{item}/check` (`checkDisc`, administrators): checks one disc and answers every finding.
 //!   The body may carry a job's `run`: progress is then reported to the host through `cx.progress`, and the
-//!   menu crawl, which can take minutes, is the last part of the bar.
+//!   menu crawl and the damage scan, which can take minutes, are the last parts of the bar.
 //! - the host's diagnostics ask the `disc` check (`extends.checks`, `runCheck`): it checks the DVDs of the
 //!   library, a few at a time, and says whether any of them has a problem.
 
@@ -22,8 +22,6 @@ use witty_dvd::diagnose::{self, Collector, DiscOptions, Finding, Severity};
 
 /// How many of the library's discs the host's `disc` check looks at.
 pub const MOST_DISCS: usize = 20;
-/// Where the long part of a check starts and ends on the progress bar, when the crawl is asked for.
-pub const CRAWL_FROM: f64 = 0.25;
 
 /// What POST /discs/{item}/check may say.
 #[derive(Debug, Default, Deserialize)]
@@ -32,6 +30,9 @@ pub struct CheckBody {
     /// Press every menu button (can take minutes).
     #[serde(default)]
     pub crawl: bool,
+    /// Read everything on the disc to look for damage (can take minutes).
+    #[serde(default)]
+    pub damage: bool,
     /// The job's run, to report progress to.
     #[serde(default)]
     pub run: Option<String>,
@@ -69,20 +70,17 @@ pub struct Real<'a>(pub &'a Cx);
 /// Checks a disc's files (blocking), reporting to the job.
 pub fn check_fs(fs: Arc<dyn witty_disc_fs::DiscFs>, o: &DiscOptions, progress: impl Fn(f64, &str) + Send + Sync + 'static) -> CheckAnswer {
     let job = Collector::with_progress(progress);
-    let out = diagnose::check(&job, fs, o);
+    let out = diagnose::check_all(&job, fs, o);
     let findings = job.findings();
     CheckAnswer { ok: is_ok(&findings), scrambled: out.scrambled, label: job.label(), findings }
 }
 
 impl Checks for Real<'_> {
-    async fn check(&self, item: &Item, mut o: DiscOptions, run: Option<String>) -> Result<CheckAnswer, Problem> {
+    async fn check(&self, item: &Item, o: DiscOptions, run: Option<String>) -> Result<CheckAnswer, Problem> {
         let host = self.0.host().clone();
         let cx = self.0.clone();
         let rt = tokio::runtime::Handle::current();
         let it = item.clone();
-        if o.crawl {
-            (o.from, o.to) = (CRAWL_FROM, 1.0);
-        }
         tokio::task::spawn_blocking(move || {
             let fs: Arc<dyn witty_disc_fs::DiscFs> = Arc::from(reader::open_item(&host, &rt, &it).map_err(unreadable)?);
             let progress = move |done: f64, note: &str| {
@@ -124,7 +122,7 @@ pub async fn do_check<S: Server, K: Checks>(s: &S, k: &K, id: &str, body: CheckB
         None => return Err(Problem::new(401, "WM2006", "Nobody is signed in", "a disc check is for administrators")),
     }
     let item = crate::routes::disc(s, id).await?;
-    let o = DiscOptions { crawl: body.crawl, ..Default::default() };
+    let o = DiscOptions { crawl: body.crawl, damage: body.damage, ..Default::default() }.with_bar();
     Ok(witty::web::Json(k.check(&item, o, body.run).await?))
 }
 
