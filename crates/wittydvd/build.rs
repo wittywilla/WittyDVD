@@ -18,4 +18,10 @@ fn main() {
         panic!("can't write the disc.playback contract into {}: {e}", package.display());
     }
     println!("cargo:rerun-if-changed=build.rs");
+    // Written files are watched too: a fresh checkout that keeps an old target folder (`git clean`, a CI
+    // cache) has none of them, and a missing one makes cargo run this again.
+    for (name, _) in witty_disc_routes::views::files() {
+        println!("cargo:rerun-if-changed={}", root.join(name).display());
+    }
+    println!("cargo:rerun-if-changed={}", package.join(witty_disc_routes::playback::CONTRACT_FILE).display());
 }
