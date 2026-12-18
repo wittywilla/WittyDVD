@@ -60,7 +60,7 @@ async fn activity_changed(_: Cx, event: Event) -> Result<(), Problem> {
 
 /// The module starts: it learns whether anyone is watching now. A host that can't say leaves the checks at
 /// full speed until the next change is told.
-async fn start(cx: Cx, (): ()) -> Result<(), Problem> {
+async fn start(cx: Cx) -> Result<(), Problem> {
     let _ = check::read_activity(&cx.host_as_module(), &check::LINE).await;
     Ok(())
 }
