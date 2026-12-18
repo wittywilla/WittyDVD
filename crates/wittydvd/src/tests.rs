@@ -895,6 +895,73 @@ async fn the_setup_step_is_offered_and_saves_on_the_host() {
     assert_eq!(wrong.status, 400, "settings.json says what dvdStart may be");
 }
 
+/// An image's bytes, as readScanFile will give them; it counts what was asked for.
+#[derive(Clone)]
+struct Scanned(Arc<Vec<u8>>, Arc<Mutex<u64>>);
+
+impl Fetch for Scanned {
+    fn fetch(&self, offset: u64, length: usize) -> io::Result<Vec<u8>> {
+        assert!(length <= crate::reader::MAX_PIECE, "a call asked for more than readScanFile gives");
+        *self.1.lock().unwrap() += length as u64;
+        let from = (offset as usize).min(self.0.len());
+        Ok(self.0[from..(from + length).min(self.0.len())].to_vec())
+    }
+}
+
+// LIB-022: an ISO or IMG holding a DVD is claimed as `dvd-iso`, read only as far as its file systems need; any
+// other image, file or library is left alone, and what isn't wanted isn't read.
+#[test]
+fn a_dvd_image_is_claimed_and_nothing_else_is() {
+    use crate::identify::{MIN_SIZE, identify, wanted};
+    let img = testkit::simple_movie().write_image(testkit::ImageOptions { udf: true, iso: true, ..Default::default() }).unwrap();
+    let bytes = Arc::new(std::fs::read(img.path()).unwrap());
+    let size = bytes.len() as i64;
+    let ask = |path: &str, kind: &str, size: i64| witty::module::Identify {
+        library: "lib-1".into(),
+        kind: kind.into(),
+        path: path.into(),
+        size: Some(size),
+        modified: None,
+    };
+    let reads = Arc::new(Mutex::new(0u64));
+    let fetch = Scanned(bytes.clone(), reads.clone());
+
+    let got = identify(&ask("Films/My Film (2001).ISO", "movies", size), fetch.clone());
+    assert!(got.claim);
+    assert_eq!((got.kind.as_deref(), got.title.as_deref()), (Some("dvd-iso"), Some("My Film (2001)")));
+    let read = *reads.lock().unwrap();
+    assert!(read > 0 && read < bytes.len() as u64, "read {read} of {} bytes", bytes.len());
+    assert!(identify(&ask("Discs/film.img", "discs", size), fetch.clone()).claim, "an IMG is read the same way");
+
+    // Not a disc at all: the same size of noise.
+    let noise = Scanned(Arc::new((0..bytes.len()).map(|i| (i * 7 % 251) as u8).collect()), Arc::default());
+    assert_eq!(identify(&ask("Films/noise.iso", "movies", size), noise), witty::module::Identified::default());
+    // An image with no VIDEO_TS (a data disc): the DVD's own bytes with its folder's name spoiled.
+    let mut data = (*bytes).clone();
+    let mut at = 0;
+    while let Some(i) = data[at..].windows(8).position(|w| w.eq_ignore_ascii_case(b"VIDEO_TS")) {
+        data[at + i..at + i + 8].copy_from_slice(b"DATA_DIR");
+        at += i + 8;
+    }
+    assert!(at > 0, "the image names its folder");
+    assert!(!identify(&ask("Films/data.iso", "movies", size), Scanned(Arc::new(data), Arc::default())).claim);
+
+    // Not wanted, so not read.
+    *reads.lock().unwrap() = 0;
+    for (path, kind, size) in [
+        ("Music/album.iso", "music", size),
+        ("Films/film.mkv", "movies", size),
+        ("Films/._film.iso", "movies", size),
+        ("Films/tiny.iso", "movies", MIN_SIZE - 1),
+    ] {
+        assert!(!wanted(&ask(path, kind, size)), "{path}");
+        assert!(!identify(&ask(path, kind, size), fetch.clone()).claim, "{path}");
+    }
+    assert_eq!(*reads.lock().unwrap(), 0, "a file not wanted was read");
+    // Until readScanFile is in the SDK, the scan sends nothing to identify.
+    assert!(file("witty.json")["extends"]["scan"].get("identify").is_none());
+}
+
 const ADMIN: Who = Who { id: 1, admin: true };
 const VIEWER: Who = Who { id: 2, admin: false };
 

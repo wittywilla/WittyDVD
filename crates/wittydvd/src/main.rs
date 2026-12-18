@@ -11,6 +11,9 @@ mod cli;
 mod disckey;
 mod engine_glue;
 mod host;
+// LIB-022: ready for the Host API's readScanFile, which module-sdk is adding; not wired until it is.
+#[cfg_attr(not(test), allow(dead_code))]
+mod identify;
 mod model;
 mod prefs;
 mod reader;
