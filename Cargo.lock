@@ -1739,7 +1739,7 @@ dependencies = [
 [[package]]
 name = "witty-disc-check"
 version = "0.5.0"
-source = "git+https://github.com/wittywilla/WittyDisc?rev=4e02d93#4e02d936a0b221f7ecbe355bcfa6311aba3c9399"
+source = "git+https://github.com/wittywilla/WittyDisc?rev=9fd7d02#9fd7d02f3704a7b82bc77c485aca50f4bda2528e"
 dependencies = [
  "serde",
  "thiserror 2.0.21",
@@ -1750,7 +1750,7 @@ dependencies = [
 [[package]]
 name = "witty-disc-fs"
 version = "0.5.0"
-source = "git+https://github.com/wittywilla/WittyDisc?rev=4e02d93#4e02d936a0b221f7ecbe355bcfa6311aba3c9399"
+source = "git+https://github.com/wittywilla/WittyDisc?rev=9fd7d02#9fd7d02f3704a7b82bc77c485aca50f4bda2528e"
 dependencies = [
  "witty-isofs",
 ]
@@ -1758,7 +1758,7 @@ dependencies = [
 [[package]]
 name = "witty-disc-routes"
 version = "0.5.0"
-source = "git+https://github.com/wittywilla/WittyDisc?rev=4e02d93#4e02d936a0b221f7ecbe355bcfa6311aba3c9399"
+source = "git+https://github.com/wittywilla/WittyDisc?rev=9fd7d02#9fd7d02f3704a7b82bc77c485aca50f4bda2528e"
 dependencies = [
  "getrandom 0.4.4",
  "http-body-util",
@@ -1773,7 +1773,7 @@ dependencies = [
 [[package]]
 name = "witty-disc-session"
 version = "0.5.0"
-source = "git+https://github.com/wittywilla/WittyDisc?rev=4e02d93#4e02d936a0b221f7ecbe355bcfa6311aba3c9399"
+source = "git+https://github.com/wittywilla/WittyDisc?rev=9fd7d02#9fd7d02f3704a7b82bc77c485aca50f4bda2528e"
 dependencies = [
  "serde",
  "serde_json",
@@ -1861,7 +1861,7 @@ dependencies = [
 [[package]]
 name = "witty-isofs"
 version = "0.5.0"
-source = "git+https://github.com/wittywilla/WittyDisc?rev=4e02d93#4e02d936a0b221f7ecbe355bcfa6311aba3c9399"
+source = "git+https://github.com/wittywilla/WittyDisc?rev=9fd7d02#9fd7d02f3704a7b82bc77c485aca50f4bda2528e"
 dependencies = [
  "serde",
  "thiserror 2.0.21",
