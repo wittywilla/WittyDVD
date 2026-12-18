@@ -617,7 +617,7 @@ async fn describing_a_dvd_sets_its_play_route() {
     assert_eq!(
         w["extends"]["scan"],
         json!({"libraryKinds": ["movies", "shows", "anime", "videos", "discs"], "process": "main", "identify": true,
-            "extensions": [".iso", ".img", ".bin", ".nrg", ".chd"], "describe": true})
+            "extensions": [".iso", ".img", ".bin", ".nrg", ".chd", ".cue", ".ccd", ".toc", ".mds"], "describe": true})
     );
     assert!(w["permissions"].as_array().unwrap().iter().any(|p| p["capability"] == "library.write"));
 }
@@ -908,6 +908,13 @@ async fn the_setup_step_is_offered_and_saves_on_the_host() {
     assert_eq!(wrong.status, 400, "settings.json says what dvdStart may be");
 }
 
+/// Asks whether the file `i` names is a DVD, with `f` as its bytes and nothing beside it.
+fn scan_one(i: &witty::module::Identify, f: Scanned) -> witty::module::Identified {
+    let n = f.0.len() as u64;
+    let file: Arc<dyn Image> = Arc::new(Reader::new(f, n));
+    crate::identify::identify(i, Arc::new(crate::images::Files::new([(i.path.clone(), file, n)])))
+}
+
 /// An image's bytes, as readScanFile will give them; it counts what was asked for.
 #[derive(Clone)]
 struct Scanned(Arc<Vec<u8>>, Arc<Mutex<u64>>);
@@ -925,7 +932,7 @@ impl Fetch for Scanned {
 // other image, file or library is left alone, and what isn't wanted isn't read.
 #[test]
 fn a_dvd_image_is_claimed_and_nothing_else_is() {
-    use crate::identify::{MIN_SIZE, identify, wanted};
+    use crate::identify::{MIN_SIZE, wanted};
     let img = testkit::simple_movie().write_image(testkit::ImageOptions { udf: true, iso: true, ..Default::default() }).unwrap();
     let bytes = Arc::new(std::fs::read(img.path()).unwrap());
     let size = bytes.len() as i64;
@@ -939,16 +946,16 @@ fn a_dvd_image_is_claimed_and_nothing_else_is() {
     let reads = Arc::new(Mutex::new(0u64));
     let fetch = Scanned(bytes.clone(), reads.clone());
 
-    let got = identify(&ask("Films/My Film (2001).ISO", "movies", size), fetch.clone());
+    let got = scan_one(&ask("Films/My Film (2001).ISO", "movies", size), fetch.clone());
     assert!(got.claim);
     assert_eq!((got.kind.as_deref(), got.title.as_deref()), (Some("dvd-iso"), Some("My Film (2001)")));
     let read = *reads.lock().unwrap();
     assert!(read > 0 && read < bytes.len() as u64, "read {read} of {} bytes", bytes.len());
-    assert!(identify(&ask("Discs/film.img", "discs", size), fetch.clone()).claim, "an IMG is read the same way");
+    assert!(scan_one(&ask("Discs/film.img", "discs", size), fetch.clone()).claim, "an IMG is read the same way");
 
     // Not a disc at all: the same size of noise.
     let noise = Scanned(Arc::new((0..bytes.len()).map(|i| (i * 7 % 251) as u8).collect()), Arc::default());
-    assert_eq!(identify(&ask("Films/noise.iso", "movies", size), noise), witty::module::Identified::default());
+    assert_eq!(scan_one(&ask("Films/noise.iso", "movies", size), noise), witty::module::Identified::default());
     // An image with no VIDEO_TS (a data disc): the DVD's own bytes with its folder's name spoiled.
     let mut data = (*bytes).clone();
     let mut at = 0;
@@ -957,7 +964,7 @@ fn a_dvd_image_is_claimed_and_nothing_else_is() {
         at += i + 8;
     }
     assert!(at > 0, "the image names its folder");
-    assert!(!identify(&ask("Films/data.iso", "movies", size), Scanned(Arc::new(data), Arc::default())).claim);
+    assert!(!scan_one(&ask("Films/data.iso", "movies", size), Scanned(Arc::new(data), Arc::default())).claim);
 
     // Not wanted, so not read.
     *reads.lock().unwrap() = 0;
@@ -968,17 +975,19 @@ fn a_dvd_image_is_claimed_and_nothing_else_is() {
         ("Films/tiny.iso", "movies", MIN_SIZE - 1),
     ] {
         assert!(!wanted(&ask(path, kind, size)), "{path}");
-        assert!(!identify(&ask(path, kind, size), fetch.clone()).claim, "{path}");
+        assert!(!scan_one(&ask(path, kind, size), fetch.clone()).claim, "{path}");
     }
     assert_eq!(*reads.lock().unwrap(), 0, "a file not wanted was read");
-    // A sheet's image is never claimed: the rest of it can't be read.
-    for path in ["Films/film.cue", "Films/film.ccd", "Films/film.mds", "Films/film.mdf"] {
-        assert!(!wanted(&ask(path, "movies", size)), "{path}");
+    // A sheet is small and still read; an Alcohol image is read through its sheet, the .mds, and not alone.
+    for path in ["Films/film.cue", "Films/film.ccd", "Films/film.toc", "Films/film.mds"] {
+        assert!(wanted(&ask(path, "movies", 300)), "{path}");
     }
-    // The scan sends the module exactly the one-file images it reads.
+    assert!(!wanted(&ask("Films/film.mdf", "movies", size)));
+    assert!(!wanted(&ask("Films/empty.cue", "movies", 0)));
+    // The scan sends the module exactly the images it reads.
     let scan = &file("witty.json")["extends"]["scan"];
     assert_eq!(scan["identify"], true);
-    assert_eq!(scan["extensions"], json!([".iso", ".img", ".bin", ".nrg", ".chd"]));
+    assert_eq!(scan["extensions"], json!([".iso", ".img", ".bin", ".nrg", ".chd", ".cue", ".ccd", ".toc", ".mds"]));
 }
 
 /// A DVD image's 2048-byte sectors as a CD-style image stores them: raw 2352-byte Mode 1 sectors, each with its
@@ -1003,7 +1012,6 @@ fn raw_mode1(iso: &[u8]) -> Vec<u8> {
 // plays: the scan and the player read it the same way. The same image with no DVD in it is neither.
 #[test]
 fn a_dvd_in_a_raw_sector_image_is_claimed_and_plays() {
-    use crate::identify::identify;
     let img = testkit::simple_movie().write_image(testkit::ImageOptions { udf: true, iso: true, ..Default::default() }).unwrap();
     let raw = Arc::new(raw_mode1(&std::fs::read(img.path()).unwrap()));
     let size = raw.len() as i64;
@@ -1015,7 +1023,7 @@ fn a_dvd_in_a_raw_sector_image_is_claimed_and_plays() {
         modified: None,
     };
     for path in ["Films/Film.bin", "Films/Film.img", "Films/Film.iso"] {
-        let got = identify(&ask(path), Scanned(raw.clone(), Arc::default()));
+        let got = scan_one(&ask(path), Scanned(raw.clone(), Arc::default()));
         assert!(got.claim, "{path}");
         assert_eq!((got.kind.as_deref(), got.title.as_deref()), (Some("dvd-iso"), Some("Film")));
     }
@@ -1037,7 +1045,56 @@ fn a_dvd_in_a_raw_sector_image_is_claimed_and_plays() {
         data[at + i..at + i + 8].copy_from_slice(b"DATA_DIR");
         at += i + 8;
     }
-    assert!(!identify(&ask("Films/Data.bin"), Scanned(Arc::new(data), Arc::default())).claim);
+    assert!(!scan_one(&ask("Films/Data.bin"), Scanned(Arc::new(data), Arc::default())).claim);
+}
+
+/// A cue sheet for one raw Mode 1 data file.
+fn cue_for(bin: &str) -> Vec<u8> {
+    format!("FILE \"{bin}\" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n").into_bytes()
+}
+
+// LIB-022: a DVD in an image whose sheet (here a cue) names the data file beside it is claimed through the sheet
+// and plays from the item's two files; a sheet whose file isn't there, or holds no DVD, is not claimed.
+#[test]
+fn a_dvd_behind_a_cue_sheet_is_claimed_and_plays() {
+    use crate::images::Files;
+    let img = testkit::simple_movie().write_image(testkit::ImageOptions { udf: true, iso: true, ..Default::default() }).unwrap();
+    let raw = Arc::new(raw_mode1(&std::fs::read(img.path()).unwrap()));
+    let cue = Arc::new(cue_for("Film.bin"));
+    let file = |b: &Arc<Vec<u8>>| -> Arc<dyn Image> { Arc::new(Reader::new(Scanned(b.clone(), Arc::default()), b.len() as u64)) };
+    let both = || {
+        Arc::new(Files::new([
+            ("Films/Film.cue".to_owned(), file(&cue), cue.len() as u64),
+            ("Films/Film.bin".to_owned(), file(&raw), raw.len() as u64),
+        ]))
+    };
+    let ask = witty::module::Identify {
+        library: "lib-1".into(),
+        kind: "movies".into(),
+        path: "Films/Film.cue".into(),
+        size: Some(cue.len() as i64),
+        modified: None,
+    };
+    let got = crate::identify::identify(&ask, both());
+    assert!(got.claim);
+    assert_eq!((got.kind.as_deref(), got.title.as_deref()), (Some("dvd-iso"), Some("Film")));
+    // Without the file it names, it is nothing.
+    assert!(!crate::identify::identify(&ask, Arc::new(Files::new([("Films/Film.cue".to_owned(), file(&cue), cue.len() as u64)]))).claim);
+
+    let files = vec![
+        ItemFile { index: 0, name: "Film.cue".into(), size: cue.len() as i64, mime: None, path: "Films/Film.cue".into() },
+        ItemFile { index: 1, name: "Film.bin".into(), size: raw.len() as i64, mime: None, path: "Films/Film.bin".into() },
+    ];
+    let item = Item { id: "9".into(), kind: "dvd-iso".into(), title: "Film".into(), files, ..Default::default() };
+    let parts = [cue.clone(), raw.clone()];
+    let make = move |index: i64, size: u64| -> Arc<dyn Image> {
+        Arc::new(Reader::new(Scanned(parts[index as usize].clone(), Arc::default()), size))
+    };
+    let o = witty_dvd::Opened::from_fs(open_with(&item, make).unwrap(), &item.title).unwrap();
+    let (info, g) = engine_glue::analyze(&o);
+    o.close().unwrap();
+    assert_eq!((info.kind.as_str(), info.engine_main), ("dvd", 1));
+    assert_eq!(g.feature.as_ref().unwrap().title, 1, "the film plays");
 }
 
 /// Not a test: WittyDVD itself, as the made-up host's process. Without the variable it does nothing.
@@ -1065,6 +1122,13 @@ async fn the_scan_claims_dvd_images_it_reads_on_the_host() {
         .unwrap();
     let claims: Vec<_> = got.iter().map(|i| (i.claim, i.kind.as_deref(), i.title.as_deref())).collect();
     assert_eq!(claims, [(true, Some("dvd-iso"), Some("My Film")), (true, Some("dvd-iso"), Some("Raw Film")), (false, None, None)]);
+    // A sheet is read with the file it names beside it, which the scan doesn't send on its own.
+    h.scan_folder_file("lib-1", "Films/Sheet/Sheet Film.bin", &raw);
+    let sheet = cue_for("Sheet Film.bin");
+    let got = h.scan_identify("lib-1", "movies", &[("Films/Sheet/Sheet Film.cue", &sheet)]).await.unwrap();
+    assert_eq!((got[0].claim, got[0].title.as_deref()), (true, Some("Sheet Film")));
+    let lost = cue_for("Elsewhere.bin");
+    assert!(!h.scan_identify("lib-1", "movies", &[("Films/Sheet/Lost.cue", &lost)]).await.unwrap()[0].claim);
     // A music library's images are another module's, and aren't read.
     assert!(!h.scan_identify("lib-2", "music", &[("Albums/album.iso", &iso)]).await.unwrap()[0].claim);
     h.stop().await;

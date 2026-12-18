@@ -1,83 +1,88 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! A DVD that is one image file, in any form the scan and the player both read (LIB-022):
+//! A DVD that is a disc image, in any form the scan and the player both read (LIB-022):
 //!
-//! - an `.iso` or `.img` of 2048-byte sectors, read by `witty-isofs` straight away;
-//! - a CD-style container, an `.nrg` or `.chd`, or an `.img`, `.bin` or `.iso` of raw 2352-byte sectors, whose data
-//!   track `witty-disc-image` unwraps (`Disc::user_data`) into the 2048-byte sectors a file system is written in.
+//! - an `.iso`, `.img` or `.bin` of 2048-byte sectors, read by `witty-isofs` straight away;
+//! - a CD-style image, whose data track `witty-disc-image` unwraps (`Disc::user_data`) into the 2048-byte sectors
+//!   a file system is written in: an `.nrg` or `.chd`, an `.img`, `.bin` or `.iso` of raw 2352-byte sectors, or a
+//!   sheet (`.cue`, `.ccd`, `.toc`, `.mds`) with the data file it names beside it.
 //!
-//! The one file is all there is: a scan may read only the path it was sent (`readScanFile`) and an item's player
-//! only its own files. So an image that needs a sheet beside it (`.cue`, `.ccd`, `.toc`, `.mds`) isn't looked
-//! for, which is the same in the scan as in the player.
+//! Every file is read by range through a [`RangeSource`]: in the scan, the Host API's `readScanFile`, which serves
+//! the file the scan sent and, for a sheet, the files beside it; in the player, the item's own files
+//! (`readItemFile`). `witty-disc-image`'s [`RangeFs`] makes that a file system the image readers open.
 
-use std::{
-    io,
-    path::{Path, PathBuf},
-    sync::Arc,
-};
+use std::{collections::HashMap, io, sync::Arc};
 use witty_disc_fs::{DiscFs, Image, ImageFs, Kind, kind};
 use witty_disc_image::{
     Disc,
-    fs::{Entry, Fs, Meta, ReadAt, Src},
+    fs::{
+        Fs, ReadAt, Src,
+        range::{RANGE_PART, RangeFs, RangePart, RangeSource},
+    },
 };
 
-/// The endings of a one-file disc image, lower case and without the dot, as `extends.scan.extensions` lists them.
-pub const ENDINGS: [&str; 5] = ["iso", "img", "bin", "nrg", "chd"];
+/// The endings of a disc image, lower case and without the dot, as `extends.scan.extensions` lists them (with
+/// the dot there).
+pub const ENDINGS: [&str; 9] = ["iso", "img", "bin", "nrg", "chd", "cue", "ccd", "toc", "mds"];
 
-/// Whether a file's name ends as a one-file image does.
-pub fn is_image(name: &str) -> bool {
-    let ending = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
-    ENDINGS.contains(&ending.as_str())
+/// The endings that may be plain 2048-byte sectors, tried with `witty-isofs` first.
+const PLAIN: [&str; 3] = ["iso", "img", "bin"];
+
+/// A sheet: the image is in the files it names beside it.
+pub const SHEETS: [&str; 4] = ["cue", "ccd", "toc", "mds"];
+
+fn ending(name: &str) -> String {
+    name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default()
 }
 
-/// Opens one image file as a DVD. `name` is the file's name, `image` its bytes. An image that holds no DVD,
-/// whatever else it holds, is a `NotFound` error, so nothing that isn't WittyDVD's is ever played or claimed as
-/// a DVD.
-pub fn open_dvd(name: &str, image: Arc<dyn Image>, size: u64) -> io::Result<ImageFs> {
+/// Whether a file's name ends as a disc image does.
+pub fn is_image(name: &str) -> bool {
+    ENDINGS.contains(&ending(name).as_str())
+}
+
+/// Whether a file's name ends as a sheet does.
+pub fn is_sheet(name: &str) -> bool {
+    SHEETS.contains(&ending(name).as_str())
+}
+
+/// Opens the image at `path` (relative to the library, `/` between folders) as a DVD, reading it and anything
+/// beside it through `src`. An image that holds no DVD, whatever else it holds, is a `NotFound` error, so nothing
+/// that isn't WittyDVD's is ever played or claimed as a DVD.
+pub fn open_dvd(src: Arc<dyn RangeSource>, path: &str) -> io::Result<ImageFs> {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    let fs = Arc::new(RangeFs::new(src));
+    let rooted = RangeFs::path_of(path);
     // The common case first: a plain image of 2048-byte sectors needs no unwrapping.
-    if let Ok(fs) = ImageFs::from_image(name, Shared(image.clone()), size)
-        && kind(&fs) == Some(Kind::Dvd)
-    {
-        return Ok(fs);
+    if PLAIN.contains(&ending(name).as_str()) {
+        let size = fs.stat(&rooted)?.len;
+        if let Ok(dvd) = ImageFs::from_image(name, Bytes(fs.open(&rooted)?), size)
+            && kind(&dvd) == Some(Kind::Dvd)
+        {
+            return Ok(dvd);
+        }
     }
-    let path = PathBuf::from(name);
-    let one = OneFile { path: path.clone(), image, size };
-    let disc = Arc::new(Disc::open(Arc::new(one), &path).map_err(|e| not_a_dvd(&e.to_string()))?);
+    let disc = Arc::new(Disc::open(fs, &rooted).map_err(|e| not_a_dvd(&e.to_string()))?);
     for t in disc.tracks.iter().filter(|t| !t.audio) {
         let Some(data) = disc.user_data(t.number) else { continue };
         let len = data.len();
-        if let Ok(fs) = ImageFs::from_image(name, UserData(data), len)
-            && kind(&fs) == Some(Kind::Dvd)
+        if let Ok(dvd) = ImageFs::from_image(name, Bytes(Arc::new(data)), len)
+            && kind(&dvd) == Some(Kind::Dvd)
         {
-            return Ok(fs);
+            return Ok(dvd);
         }
     }
     Err(not_a_dvd("no track of it holds a DVD"))
-}
-
-/// Opens one image file as a DVD's files, boxed as the engine takes them.
-pub fn open_dvd_boxed(name: &str, image: Arc<dyn Image>, size: u64) -> io::Result<Box<dyn DiscFs>> {
-    Ok(Box::new(open_dvd(name, image, size)?))
 }
 
 fn not_a_dvd(why: &str) -> io::Error {
     io::Error::new(io::ErrorKind::NotFound, format!("not a DVD image: {why}"))
 }
 
-struct Shared(Arc<dyn Image>);
+/// Bytes read at offsets, as `witty-isofs` reads an image: every read filled unless the bytes end.
+struct Bytes(Src);
 
-impl Image for Shared {
-    fn read_at(&self, buf: &mut [u8], offset: i64) -> io::Result<usize> {
-        self.0.read_at(buf, offset)
-    }
-}
-
-/// A data track's user data as a file system reads it: every read filled unless the track ends, where
-/// `witty-disc-image` gives at most 64 sectors a call.
-struct UserData(witty_disc_image::UserData);
-
-impl Image for UserData {
+impl Image for Bytes {
     fn read_at(&self, buf: &mut [u8], offset: i64) -> io::Result<usize> {
         let Ok(offset) = u64::try_from(offset) else { return Err(io::Error::from(io::ErrorKind::InvalidInput)) };
         let mut done = 0;
@@ -91,45 +96,33 @@ impl Image for UserData {
     }
 }
 
-/// The one file `witty-disc-image` may open: the image itself. Anything beside it (a sheet, a sidecar) isn't
-/// there, so the image is read for what it is alone.
-struct OneFile {
-    path: PathBuf,
-    image: Arc<dyn Image>,
-    size: u64,
-}
+/// An item's files as a [`RangeSource`], by their paths: each read through its own reader, its size from the
+/// item's listing.
+pub struct Files(HashMap<String, (Arc<dyn Image>, u64)>);
 
-impl OneFile {
-    fn is(&self, path: &Path) -> io::Result<()> {
-        if path == self.path { Ok(()) } else { Err(io::Error::from(io::ErrorKind::NotFound)) }
+impl Files {
+    /// The files, as `(path, reader, size)`.
+    pub fn new(files: impl IntoIterator<Item = (String, Arc<dyn Image>, u64)>) -> Self {
+        Self(files.into_iter().map(|(p, r, n)| (p, (r, n))).collect())
     }
 }
 
-impl Fs for OneFile {
-    fn stat(&self, path: &Path) -> io::Result<Meta> {
-        self.is(path)?;
-        Ok(Meta { is_file: true, len: self.size, ..Meta::default() })
+impl RangeSource for Files {
+    fn read_range(&self, path: &str, off: u64, len: u64) -> io::Result<RangePart> {
+        let (reader, total) = self.0.get(path).ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))?;
+        let want = len.min(RANGE_PART).min(total.saturating_sub(off));
+        let mut bytes = vec![0; want as usize];
+        let n = if want == 0 { 0 } else { reader.read_at(&mut bytes, i64::try_from(off).unwrap_or(i64::MAX))? };
+        bytes.truncate(n);
+        Ok(RangePart { bytes, total: *total })
     }
-    fn lstat(&self, path: &Path) -> io::Result<Meta> {
-        self.stat(path)
-    }
-    fn open(&self, path: &Path) -> io::Result<Src> {
-        self.is(path)?;
-        Ok(Arc::new(Bytes(self.image.clone())))
-    }
-    fn read_dir(&self, _: &Path) -> io::Result<Vec<Entry>> {
-        Ok(vec![])
-    }
-    fn real_path(&self, path: &Path) -> io::Result<PathBuf> {
-        Ok(path.to_path_buf())
+
+    fn size(&self, path: &str) -> Option<u64> {
+        self.0.get(path).map(|(_, n)| *n)
     }
 }
 
-struct Bytes(Arc<dyn Image>);
-
-impl ReadAt for Bytes {
-    fn read_at(&self, buf: &mut [u8], off: u64) -> io::Result<usize> {
-        let Ok(off) = i64::try_from(off) else { return Ok(0) };
-        self.0.read_at(buf, off)
-    }
+/// Opens an item's image as a DVD's files, boxed as the engine takes them: `main` is the image (or its sheet).
+pub fn open_item_dvd(files: Files, main: &str) -> io::Result<Box<dyn DiscFs>> {
+    Ok(Box::new(open_dvd(Arc::new(files), main)?))
 }

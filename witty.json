@@ -147,7 +147,11 @@
         ".img",
         ".bin",
         ".nrg",
-        ".chd"
+        ".chd",
+        ".cue",
+        ".ccd",
+        ".toc",
+        ".mds"
       ],
       "describe": true
     },

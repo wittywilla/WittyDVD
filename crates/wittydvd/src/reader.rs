@@ -80,39 +80,60 @@ impl Fetch for HostFile {
     }
 }
 
-/// A file the scan just sent to `scanIdentify`, read by range through the Host API's `readScanFile`
-/// (`GET /v1/scan/files`, capability `media.read`, at most 1 MiB a call, for ten minutes after it was sent).
-pub struct ScanFile {
+/// The files a scan may read, by range through the Host API's `readScanFile` (`GET /v1/scan/files`, capability
+/// `media.read`, at most 1 MiB a call): for ten minutes, the file it sent to `scanIdentify` and, for a sheet, the
+/// files beside it.
+pub struct ScanFiles {
     host: HostClient,
     runtime: Handle,
     library: String,
-    path: String,
+    /// The file the scan sent, and its size.
+    sent: (String, u64),
 }
 
-impl ScanFile {
-    /// The file at `path` of `library`, as `scanIdentify` named it. `runtime` is the module's own runtime.
-    pub fn new(host: HostClient, runtime: Handle, library: &str, path: &str) -> Self {
-        Self { host, runtime, library: library.into(), path: path.into() }
+impl ScanFiles {
+    /// The files of `library`, where `sent` (of `size` bytes) was just sent. `runtime` is the module's own.
+    pub fn new(host: HostClient, runtime: Handle, library: &str, sent: &str, size: u64) -> Self {
+        Self { host, runtime, library: library.into(), sent: (sent.into(), size) }
     }
 }
 
-impl Fetch for ScanFile {
-    fn fetch(&self, offset: u64, length: usize) -> io::Result<Vec<u8>> {
-        if length == 0 {
-            return Ok(vec![]);
+/// The whole size in a `Content-Range` such as `bytes 0-99/2048`.
+fn total_of(v: &str) -> Option<u64> {
+    v.rsplit_once('/')?.1.trim().parse().ok()
+}
+
+impl witty_disc_image::fs::range::RangeSource for ScanFiles {
+    fn read_range(&self, path: &str, off: u64, len: u64) -> io::Result<witty_disc_image::fs::range::RangePart> {
+        use witty_disc_image::fs::range::{RANGE_PART, RangePart};
+        let len = len.min(RANGE_PART);
+        if len == 0 {
+            return Ok(RangePart { bytes: vec![], total: self.size(path).unwrap_or(off) });
         }
         let q = witty::host::ReadScanFileParams {
             library: self.library.clone(),
-            path: self.path.clone(),
-            range: format!("bytes={offset}-{}", offset + length as u64 - 1),
+            path: path.into(),
+            range: format!("bytes={off}-{}", off + len - 1),
         };
         self.runtime.block_on(async {
-            let r = self.host.read_scan_file(&q, HeaderMap::new()).await.map_err(problem)?;
-            let bytes = axum::body::to_bytes(r.into_body(), length.saturating_add(1))
+            let r = match self.host.read_scan_file(&q, HeaderMap::new()).await {
+                Ok(r) => r,
+                // From its end on there is nothing more.
+                Err(p) if p.status == 416 => return Ok(RangePart { bytes: vec![], total: self.size(path).unwrap_or(off) }),
+                Err(p) => return Err(problem(p)),
+            };
+            let total = r.headers().get(header::CONTENT_RANGE).and_then(|v| v.to_str().ok()).and_then(total_of);
+            let bytes = axum::body::to_bytes(r.into_body(), len as usize + 1)
                 .await
                 .map_err(|e| io::Error::other(format!("the host didn't answer the range: {e}")))?;
-            Ok(bytes.iter().take(length).copied().collect())
+            let bytes: Vec<u8> = bytes.iter().take(len as usize).copied().collect();
+            let total = total.unwrap_or(off + bytes.len() as u64);
+            Ok(RangePart { bytes, total })
         })
+    }
+
+    fn size(&self, path: &str) -> Option<u64> {
+        (path == self.sent.0).then_some(self.sent.1)
     }
 }
 
@@ -166,12 +187,19 @@ pub fn open_with(item: &Item, make: impl Fn(i64, u64) -> Arc<dyn Image>) -> io::
     if files.is_empty() {
         return Err(io::Error::new(io::ErrorKind::NotFound, "the item has no files"));
     }
-    // One image file: a DVD in it is found whatever form the image is in, as the scan found it (LIB-022).
-    if let [one] = files.as_slice()
-        && crate::images::is_image(&one.path)
-        && let Ok(fs) = crate::images::open_dvd_boxed(&one.path, one.reader.clone(), u64::try_from(one.size).unwrap_or(0))
-    {
-        return Ok(fs);
+    // A disc image (one file, or a sheet with the files it names): a DVD in it is found whatever form the image
+    // is in, as the scan found it (LIB-022).
+    let sheets: Vec<&Listed> = files.iter().filter(|f| crate::images::is_sheet(&f.path)).collect();
+    let main = match (files.as_slice(), sheets.as_slice()) {
+        ([one], _) if crate::images::is_image(&one.path) => Some(one.path.clone()),
+        (_, [sheet]) => Some(sheet.path.clone()),
+        _ => None,
+    };
+    if let Some(main) = main {
+        let all = crate::images::Files::new(files.iter().map(|f| (f.path.clone(), f.reader.clone(), u64::try_from(f.size).unwrap_or(0))));
+        if let Ok(fs) = crate::images::open_item_dvd(all, &main) {
+            return Ok(fs);
+        }
     }
     from_listed(&item.title, files)
 }
