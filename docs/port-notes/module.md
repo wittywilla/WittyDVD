@@ -222,3 +222,13 @@ confirmed with the SDUI session (it passes `witty check --strict`).
   It goes into every DVD's play route as `mode=title`, and a disc's own "Disc settings" choice comes first.
 - On `settings.changed`, when `dvdStart` is among the keys, every DVD's route is set again; other keys change nothing.
 - Tests: `tests::dvd_start_goes_into_the_play_route`, `tests::a_new_dvd_start_sets_every_dvds_route_again`.
+
+## Disc check: damage scan, line, seam check (SYS-168, SYS-169, SYS-289)
+
+- `POST /discs/{item}/check` takes `damage: true` ("read everything"): after the check, `witty_dvd::diagnose::damage`
+  reads every sector once, reporting unreadable sectors, empty stretches and broken pack or packet framing. Tests:
+  `witty-dvd diagnose::damage::tests::*` (one per Go test), `wittydvd tests::a_check_can_read_everything_to_look_for_damage`.
+- One check at a time, 8 may wait, the next gets 429 (`check::Line`). Test: `tests::checks_wait_in_a_short_line`.
+- The seam check (`witty_dvd::testkit::seamcheck`) measures lost and repeated frames and sound drop-outs at cell
+  joins. Its FFmpeg tests skip when FFmpeg isn't installed. Tests: `testkit::seamcheck::tests::*`,
+  `testkit::seamcheck::stream_tests::*`.
