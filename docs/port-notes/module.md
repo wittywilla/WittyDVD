@@ -229,7 +229,7 @@ confirmed with the SDUI session (it passes `witty check --strict`).
   `witty_disc_check::scan_damage` reads every sector once, reporting unreadable sectors, empty stretches and, through
   WittyDVD's `Vob` hook (`witty_dvd::diagnose::vob`), sectors of a `*.VOB` that don't start a pack. Tests kept:
   `witty-dvd diagnose::vob::tests::{damage_scan_of_an_image, clean_image_is_clean}`, plus new
-  `packs_are_not_checked_on_scrambled_video`, `only_video_files_are_wanted`,
+  `packs_are_checked_on_scrambled_video_too`, `only_video_files_are_wanted`,
   `a_hook_checks_sectors_by_their_place_in_the_file`; `wittydvd tests::a_check_can_read_everything_to_look_for_damage`.
   Moved to `witty-disc-check` (deleted here, the crate has the same inputs): `damage_scan_finds_a_short_image`
   (crate: `damage_scan_finds_a_short_image`), `unreadable_sectors_are_counted_one_by_one` (same name),
