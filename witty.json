@@ -71,7 +71,8 @@
   "events": {
     "subscribe": [
       "library.item.removed",
-      "settings.changed"
+      "settings.changed",
+      "activity.changed"
     ]
   },
   "declares": {

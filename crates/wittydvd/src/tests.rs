@@ -962,6 +962,35 @@ fn a_dvd_image_is_claimed_and_nothing_else_is() {
     assert!(file("witty.json")["extends"]["scan"].get("identify").is_none());
 }
 
+// SYS-168: while anyone plays something on the server, a running check rests after each read, as long as the
+// read took (at most 5 s); when they stop, it goes on at full speed. The module asks the host once as it starts
+// (getActivity) and hears each change (activity.changed, `{"playing": n}`).
+#[tokio::test]
+async fn checks_rest_while_someone_is_watching() {
+    let line = witty_disc_check::Line::new();
+    let read = std::time::Duration::from_millis(40);
+    let (_dir, h) = made_up_host(|o| o.playing(2));
+    let c = h.client_with(None, &[]);
+    check::read_activity(&c, &line).await.unwrap();
+    assert!(line.is_busy(), "two people are watching");
+    assert_eq!(line.rest_for(read), read);
+
+    h.set_playing(0);
+    check::activity_changed(&line, &json!({"playing": 0}));
+    assert!(!line.is_busy());
+    assert_eq!(line.rest_for(read), std::time::Duration::ZERO, "nobody watching: no rest");
+    check::read_activity(&c, &line).await.unwrap();
+    assert!(!line.is_busy(), "the host says the same");
+
+    h.set_playing(1);
+    check::activity_changed(&line, &json!({"playing": 1}));
+    assert!(line.is_busy());
+    check::activity_changed(&line, &json!({}));
+    assert!(line.is_busy(), "an event with no count changes nothing");
+    let subscribed = file("witty.json")["events"]["subscribe"].clone();
+    assert!(subscribed.as_array().unwrap().contains(&json!("activity.changed")), "{subscribed}");
+}
+
 const ADMIN: Who = Who { id: 1, admin: true };
 const VIEWER: Who = Who { id: 2, admin: false };
 
@@ -975,7 +1004,7 @@ fn sources() {
     assert_eq!(f[0]["subtitle"], "1 hr 30 min");
     assert_eq!(f[1]["subtitle"], "2 chapters");
     let s = rows_of(&info, &none, None, VIEWER, "wittydvd.scenes");
-    assert!(s.len() == 2 && s[1]["images"]["backdrop"] == "/api/modules/wittydvd/discs/7/thumb/2/2", "scenes: {s:?}");
+    assert!(s.len() == 2 && s[1]["images"]["backdrop"] == "/api/v2/modules/wittydvd/discs/7/thumb/2/2", "scenes: {s:?}");
     assert_eq!(s[0]["title"], "Scene 1");
     assert_eq!(s[1]["route"], "/play/disc/wittydvd/7?mode=title&ttn=2&chapter=2");
     let why = rows_of(&info, &none, None, ADMIN, "wittydvd.why");

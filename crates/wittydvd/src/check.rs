@@ -13,6 +13,9 @@
 //! One check runs at a time, with a short line behind it ([`LINE`]): a check reads a whole disc, and two at once
 //! would only make both slower on a small computer. Only the host's library items can be checked, so a check
 //! never reads outside the libraries.
+//!
+//! While anyone is playing something on the server, a running check rests after each read (SYS-168): the module
+//! reads the host's activity when it starts (`getActivity`) and hears each change (`activity.changed`).
 
 use crate::{
     host::{Server, Who},
@@ -27,6 +30,24 @@ use witty_dvd::diagnose::{self, DiscOptions, Finding, Reporting, Severity};
 
 /// The line every check of this process stands in, and rests by when the host is busy.
 pub static LINE: Line = Line::new();
+
+/// Tells the line how many play sessions are active: while there is one or more, a check rests after each read.
+pub fn playing_now(line: &Line, playing: i64) {
+    line.set_busy(playing > 0);
+}
+
+/// `activity.changed`: the data says how many play sessions are active now (`{"playing": n}`).
+pub fn activity_changed(line: &Line, data: &serde_json::Value) {
+    if let Some(n) = data.get("playing").and_then(serde_json::Value::as_i64) {
+        playing_now(line, n);
+    }
+}
+
+/// Reads the host's activity once (`getActivity`), as the module starts.
+pub async fn read_activity(host: &witty::host::HostClient, line: &Line) -> Result<(), Problem> {
+    playing_now(line, host.get_activity().await?.playing);
+    Ok(())
+}
 
 /// Waits for a check's turn in the [`LINE`]. 429 when it is full.
 async fn turn() -> Result<Turn<'static>, Problem> {

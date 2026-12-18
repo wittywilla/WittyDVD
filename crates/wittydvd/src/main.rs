@@ -52,6 +52,19 @@ async fn settings_changed(cx: Cx, event: Event) -> Result<(), Problem> {
     scan::settings_changed(&s, &keys, &discs, prefs::defaults(&s).await?).await
 }
 
+/// Someone started or stopped playing: a running check rests while anyone is watching.
+async fn activity_changed(_: Cx, event: Event) -> Result<(), Problem> {
+    check::activity_changed(&check::LINE, &event.data);
+    Ok(())
+}
+
+/// The module starts: it learns whether anyone is watching now. A host that can't say leaves the checks at
+/// full speed until the next change is told.
+async fn start(cx: Cx, (): ()) -> Result<(), Problem> {
+    let _ = check::read_activity(&cx.host_as_module(), &check::LINE).await;
+    Ok(())
+}
+
 /// The module is removed: its names and choices go unless the administrator keeps the data.
 async fn uninstall(cx: Cx, u: Uninstall) -> Result<(), Problem> {
     if u.remove_data { store::forget_all(&CxServer(&cx)).await } else { Ok(()) }
@@ -68,6 +81,8 @@ async fn main() -> std::process::ExitCode {
         .routes(routes::router())
         .event(events::LIBRARY_ITEM_REMOVED, item_removed)
         .event(events::SETTINGS_CHANGED, settings_changed)
+        .event(events::ACTIVITY_CHANGED, activity_changed)
+        .start(start)
         .uninstall(uninstall)
         .check("disc", check::run_library_check)
         .describe(|cx, d| async move {
