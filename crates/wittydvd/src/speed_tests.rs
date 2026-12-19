@@ -49,9 +49,10 @@ struct Counted(Files, Arc<Count>);
 
 impl RangeSource for Counted {
     fn read_range(&self, path: &str, off: u64, len: u64) -> io::Result<RangePart> {
-        let part = self.0.read_range(path, off, len)?;
-        self.1.add(part.bytes.len());
-        Ok(part)
+        // A call the host refuses (a file that isn't there) is a round trip too.
+        let part = self.0.read_range(path, off, len);
+        self.1.add(part.as_ref().map_or(0, |p| p.bytes.len()));
+        part
     }
 
     fn size(&self, path: &str) -> Option<u64> {
@@ -106,6 +107,9 @@ fn spoiled(b: &[u8]) -> Arc<Vec<u8>> {
     Arc::new(data)
 }
 
+/// A scan case: its name, whether it is claimed, the file sent, and the files there.
+type Case<'a> = (&'a str, bool, &'a str, Vec<(&'a str, &'a Arc<Vec<u8>>)>);
+
 // The host calls a scan makes for each kind of image, claimed or not.
 #[test]
 fn scan_reads_per_image() {
@@ -119,7 +123,7 @@ fn scan_reads_per_image() {
     let noise: Arc<Vec<u8>> = Arc::new((0..bridge.len()).map(|i| (i * 7 % 251) as u8).collect());
     let data = spoiled(&bridge);
     let raw_data = Arc::new(crate::tests::raw_mode1(&data));
-    let cases: [(&str, bool, &str, Vec<(&str, &Arc<Vec<u8>>)>); 10] = [
+    let cases: [Case; 10] = [
         ("bridge iso", true, "Films/Film.iso", vec![("Films/Film.iso", &bridge)]),
         ("udf iso", true, "Films/Film.iso", vec![("Films/Film.iso", &udf)]),
         ("iso9660 iso", true, "Films/Film.iso", vec![("Films/Film.iso", &iso)]),

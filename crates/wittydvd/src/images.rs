@@ -33,6 +33,9 @@ pub const ENDINGS: [&str; 9] = ["iso", "img", "bin", "nrg", "chd", "cue", "ccd",
 /// The endings that may be plain 2048-byte sectors, tried with `witty-isofs` first.
 const PLAIN: [&str; 3] = ["iso", "img", "bin"];
 
+/// The sync pattern at the start of every raw 2352-byte sector.
+const SYNC: [u8; 12] = [0, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0];
+
 /// A sheet: the image is in the files it names beside it.
 pub const SHEETS: [&str; 4] = ["cue", "ccd", "toc", "mds"];
 
@@ -60,10 +63,19 @@ pub fn open_dvd(src: Arc<dyn RangeSource>, path: &str) -> io::Result<ImageFs> {
     // The common case first: a plain image of 2048-byte sectors needs no unwrapping.
     if PLAIN.contains(&ending(name).as_str()) {
         let size = fs.stat(&rooted)?.len;
-        if let Ok(dvd) = ImageFs::from_image(name, Bytes(fs.open(&rooted)?), size)
-            && kind(&dvd) == Some(Kind::Dvd)
-        {
-            return Ok(dvd);
+        let file = fs.open(&rooted)?;
+        // Raw sectors start with their sync pattern: no file system of 2048-byte sectors is read from them, so
+        // the image goes straight to its data track without looking for one.
+        let mut head = [0u8; 12];
+        let raw = Bytes(file.clone()).read_at(&mut head, 0)? == head.len() && head == SYNC;
+        if !raw {
+            match ImageFs::from_image(name, Bytes(file), size) {
+                Ok(dvd) if kind(&dvd) == Some(Kind::Dvd) => return Ok(dvd),
+                // A file system read whole from 2048-byte sectors that holds no DVD: read as a CD-style image, its
+                // data track would be the same sectors, so it isn't read again.
+                Ok(_) => return Err(not_a_dvd("it holds another disc, or data")),
+                Err(_) => {}
+            }
         }
     }
     let disc = Arc::new(Disc::open(fs, &rooted).map_err(|e| not_a_dvd(&e.to_string()))?);
@@ -121,7 +133,9 @@ impl Blocks {
 
 impl RangeSource for Blocks {
     fn read_range(&self, path: &str, off: u64, len: u64) -> io::Result<RangePart> {
-        if len == 0 || len > RANGE_BLOCK {
+        // Only what fits in one block is kept: a bigger read, or one of a block's size that straddles two, goes
+        // straight through in one call.
+        if len == 0 || len > RANGE_BLOCK || (len == RANGE_BLOCK && off % RANGE_BLOCK != 0) {
             return self.src.read_range(path, off, len);
         }
         let want = len as usize;

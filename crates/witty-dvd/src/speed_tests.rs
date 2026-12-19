@@ -2,7 +2,8 @@
 // Copyright (C) 2026 WittyWilla and contributors
 
 //! What opening, ranking and seeking cost, counted and timed on the testkit's synthetic discs. The counts (reads
-//! and sectors) are pinned; the times are printed (`--nocapture`) for docs/RUST-PORT.md's Budgets table.
+//! and sectors) are pinned so they can't grow unnoticed; the times are printed (`--nocapture`) for
+//! docs/RUST-PORT.md's Budgets table.
 
 use std::io;
 use std::sync::Arc;
@@ -183,6 +184,11 @@ fn seek_cost() {
     let (r, b) = count.take();
     eprintln!("speed: chapter 6: {r} reads, {} sectors, starts at {} s", b / SECTOR as u64, p.title.as_ref().map_or(-1.0, |t| t.start_sec));
     assert!(off.is_empty(), "seeks that landed more than a second and a half early, or late: {off:?}");
+    // Pinned: one NAV pack (one sector) a step, by the VOBU map. The search by reading took 50 reads and 1550
+    // sectors for these 8 seeks, and landed up to 12 s early.
+    assert_eq!((reads, sectors), (22, 22), "the seeks' reads and sectors");
+    // In-title buttons are looked for at the start of a long cell: 48 NAV packs, one sector each.
+    assert_eq!((r, b / SECTOR as u64), (48, 48), "starting a chapter");
 }
 
 // The same on a plain synthetic disc, whose cells are one VOBU each.
@@ -200,6 +206,9 @@ fn seek_cost_one_vobu_cells() {
         sectors += n;
     }
     eprintln!("speed: one-VOBU seek all: {reads} reads, {sectors} sectors");
+    // Pinned: the map lists one VOBU in the cell, so its NAV pack is the place: one sector. The search by reading
+    // took 352 reads and 11005 sectors for these 3 seeks.
+    assert_eq!((reads, sectors), (3, 3), "the seeks' reads and sectors");
 }
 
 // Opening the stress disc as a player does (a session: the index files, the protection check, the ranking) and
