@@ -1,0 +1,25 @@
+[package]
+name = "witty-dvd-libdvd-check"
+description = "Tests only: compares the engine's reading of DVDs it makes itself with what an installed libdvdread and libdvdnav read. Loaded at run time; nothing links them, and the module never ships them."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+# Opens the installed libdvdread and libdvdnav by path, when a test asks for them.
+libloading = "0.8"
+
+[dev-dependencies]
+witty-dvd = { path = "../witty-dvd", features = ["testkit"] }
+
+# The workspace forbids unsafe code; calling a C library needs it, so here it is denied and allowed only in
+# `src/lib.rs`, the one place that calls them.
+[lints.rust]
+unsafe_code = "deny"
+missing_docs = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }

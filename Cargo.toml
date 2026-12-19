@@ -1,0 +1,55 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.10.0"
+edition = "2024"
+rust-version = "1.96"
+license = "AGPL-3.0-or-later"
+repository = "https://github.com/wittywilla/WittyDVD"
+publish = false
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+png = "0.18"
+# Sub-pictures drawn at the size they are seen (crates/witty-dvd/src/scale.rs).
+fast_image_resize = "6.2"
+xbr = "0.3"
+witty-isofs = { git = "https://github.com/wittywilla/WittyDisc", rev = "3b0eb4c" }
+witty-disc-session = { git = "https://github.com/wittywilla/WittyDisc", rev = "3b0eb4c" }
+witty-disc-fs = { git = "https://github.com/wittywilla/WittyDisc", rev = "3b0eb4c" }
+witty-disc-check = { git = "https://github.com/wittywilla/WittyDisc", rev = "3b0eb4c" }
+witty-disc-routes = { git = "https://github.com/wittywilla/WittyDisc", rev = "3b0eb4c" }
+# Disc images (BIN, NRG, CHD and the rest) read as discs, without its CD-audio side.
+witty-disc-image = { git = "https://github.com/wittywilla/WittyDisc", rev = "3b0eb4c", default-features = false }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+# The picture scalers run optimised in tests too, so their timing test measures what ships.
+[profile.dev.package.xbr]
+opt-level = 3
+
+[profile.dev.package.fast_image_resize]
+opt-level = 3
+
+# Pixel loops are worth their size in the shipped build too.
+[profile.release.package.xbr]
+opt-level = 3
+
+[profile.release.package.fast_image_resize]
+opt-level = 3
+
+# Small programs start faster and use less memory.
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
