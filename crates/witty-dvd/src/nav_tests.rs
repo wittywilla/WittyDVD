@@ -400,8 +400,8 @@ fn run_script(d: Disc, script: u8) {
         n.tick(1.0);
         n.menu_key("chapter");
         n.set_angle(s);
-        n.set_audio(s);
-        n.set_subpicture(s, true);
+        let _ = n.set_audio(s);
+        let _ = n.set_subpicture(s, true);
         let _ = n.sync_title_cell(s, s);
     }
 }
