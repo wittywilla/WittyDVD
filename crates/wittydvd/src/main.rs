@@ -21,6 +21,8 @@ mod routes;
 mod scan;
 mod sections;
 mod sources;
+#[cfg(test)]
+mod speed_tests;
 mod store;
 #[cfg(test)]
 mod tests;

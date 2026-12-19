@@ -992,7 +992,7 @@ fn a_dvd_image_is_claimed_and_nothing_else_is() {
 
 /// A DVD image's 2048-byte sectors as a CD-style image stores them: raw 2352-byte Mode 1 sectors, each with its
 /// sync and header (and its error correction left empty).
-fn raw_mode1(iso: &[u8]) -> Vec<u8> {
+pub(crate) fn raw_mode1(iso: &[u8]) -> Vec<u8> {
     let bcd = |v: usize| (((v / 10) << 4) | (v % 10)) as u8;
     let mut out = Vec::with_capacity(iso.len() / 2048 * 2352);
     for (lba, data) in iso.chunks(2048).enumerate() {
@@ -1050,7 +1050,7 @@ fn a_dvd_in_a_raw_sector_image_is_claimed_and_plays() {
 }
 
 /// A cue sheet for one raw Mode 1 data file.
-fn cue_for(bin: &str) -> Vec<u8> {
+pub(crate) fn cue_for(bin: &str) -> Vec<u8> {
     format!("FILE \"{bin}\" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n").into_bytes()
 }
 

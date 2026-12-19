@@ -1524,7 +1524,7 @@ mod tests {
     /// FuzzNavPack's `navAt{...}.pack()` seed, and FuzzVOB's seeds.
     #[test]
     fn fuzz_nav_pack_and_vob_seeds() {
-        let pack = NavAt { sector: 5, end: 99, vob: 2, id: 3, buttons: vec![jump_tt(1), jump_title_menu()] }.pack();
+        let pack = NavAt { sector: 5, end: 99, vob: 2, id: 3, buttons: vec![jump_tt(1), jump_title_menu()], ptm: 0 }.pack();
         let _ = crate::navpack::parse_pci(&pack);
         let _ = crate::navpack::parse_dsi(&pack);
         let _ = crate::navpack::pack_scrambled(&pack);

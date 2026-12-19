@@ -25,6 +25,8 @@ pub mod player;
 mod rank_tests;
 pub mod reach;
 pub mod runs;
+#[cfg(test)]
+mod speed_tests;
 pub mod spu;
 pub mod subtitles;
 pub mod tables;
