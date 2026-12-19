@@ -89,11 +89,14 @@ impl SubUnit {
     }
 }
 
+/// A drawn picture: its key and the size it was asked for.
+type PicKey = (String, Option<(u32, u32)>);
+
 /// What a session keeps of the subtitles it has read.
 #[derive(Default)]
 pub(crate) struct SubCache {
     units: HashMap<String, Arc<SubUnit>>,
-    pics: HashMap<(String, Option<(u32, u32)>), Arc<Vec<u8>>>,
+    pics: HashMap<PicKey, Arc<Vec<u8>>>,
 }
 
 /// Reads every picture a unit shows. Most units show one; units with several control sequences
