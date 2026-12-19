@@ -311,13 +311,15 @@ fn a_place_in_a_file_is_worded() {
 }
 
 #[test]
-fn sizes_and_times_are_worded_as_before() {
+fn sizes_and_times_are_worded() {
     assert_eq!(bytes_text(12), "12 bytes");
     assert_eq!(bytes_text(2048), "2 KB");
     assert_eq!(bytes_text(5 << 20), "5 MB");
     assert_eq!(bytes_text(3 << 30), "3.0 GB");
     assert_eq!(hms(5400.4), "1:30:00");
-    assert_eq!(go_duration(Duration::from_secs(600)), "10m0s");
+    assert_eq!(limit_words(Duration::from_secs(600)), "10 min");
+    assert_eq!(limit_words(Duration::from_secs(150)), "2 min 30 s");
+    assert_eq!(limit_words(Duration::from_secs(45)), "45 s");
     assert_eq!(region_text(0), "any region");
     assert_eq!(region_text(0b1111_1110), "region 1");
     assert_eq!(region_text(0xff), "no region at all, which is usually a damaged index");
