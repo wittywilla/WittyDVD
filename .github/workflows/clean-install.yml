@@ -46,6 +46,9 @@ jobs:
           install-only: "true"
       - name: The package, unpacked as a server installs it
         run: |
+          # The build script writes the shared disc dialogs and the disc.playback contract from the WittyDisc pin
+          # (they aren't kept in git), so the module is built once before witty checks and packs it.
+          cargo build --locked --release -p wittydvd
           witty pack
           py=$(command -v python3 || command -v python)
           for p in dist/*; do "$py" -m zipfile -e "$p" installed; done
