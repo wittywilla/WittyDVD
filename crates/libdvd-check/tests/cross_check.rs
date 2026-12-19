@@ -19,6 +19,12 @@ use witty_dvd_libdvd_check::{Dvdnav, Dvdread, ReadDisc, dvdcss_loaded, dvdcss_ne
 fn discs() -> Vec<(&'static str, testkit::FxDisc)> {
     let mut d: Vec<_> = ["simple movie", "tv disc", "multi angle", "guarded feature"].into_iter().zip(testkit::seed_discs()).collect();
     d.push(("99 decoys", testkit::decoy99()));
+    // Pressed discs always have a first-play program chain; the test kit's leave it out where a test doesn't need
+    // one. libdvdnav starts every disc with it, and without it or a disc menu it crashes (6.1.1), so each disc
+    // here starts its first title, as most discs without a menu do.
+    for (_, disc) in &mut d {
+        disc.first_play.get_or_insert_with(|| vec![testkit::jump_tt(1)]);
+    }
     d
 }
 
