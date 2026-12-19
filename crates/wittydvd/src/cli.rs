@@ -648,8 +648,21 @@ impl Cli<'_> {
                 complain!(self, "the stream names file {file}, which isn't there");
                 return 1;
             };
-            let r = match files.open(name) {
-                Ok(r) => r,
+            // A folder's files are named inside the disc; an image's stream is the image file itself.
+            let r: Box<dyn Fn(&mut [u8], i64) -> std::io::Result<usize>> = match files.open(name) {
+                Ok(r) => Box::new(move |b: &mut [u8], at: i64| r.read_at(b, at)),
+                Err(_) if Path::new(name).is_file() => match std::fs::File::open(name) {
+                    Ok(f) => Box::new(move |b: &mut [u8], at: i64| {
+                        use std::io::{Read, Seek, SeekFrom};
+                        let mut f = &f;
+                        f.seek(SeekFrom::Start(at as u64))?;
+                        f.read(b)
+                    }),
+                    Err(e) => {
+                        complain!(self, "{name}: {e}");
+                        return 1;
+                    }
+                },
                 Err(e) => {
                     complain!(self, "{name}: {e}");
                     return 1;
@@ -663,7 +676,7 @@ impl Cli<'_> {
                 let want = buf.len().min(usize::try_from(off + len - at).unwrap_or(usize::MAX));
                 let mut got = 0;
                 while got < want {
-                    match r.read_at(&mut buf[got..want], at + got as i64) {
+                    match r(&mut buf[got..want], at + got as i64) {
                         Ok(0) => {
                             complain!(self, "{name} ends at {} of {}", at + got as i64, off + len);
                             return 1;

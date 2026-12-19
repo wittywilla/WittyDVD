@@ -40,14 +40,40 @@ fn libraries() -> Option<(Dvdread, Dvdnav)> {
     Some(libs)
 }
 
-/// Each disc as a folder and as an image, with the engine's reading of it, for `f`.
-fn each_disc(mut f: impl FnMut(&str, &Path, &Arc<Disc>)) {
-    for (name, d) in discs() {
+/// Set in a child: the one disc (its index in `discs`) and how it is written (`folder` or `image`) it reads.
+const ONE: &str = "WITTY_LIBDVD_ONE";
+
+/// Each disc as a folder and as an image, with the engine's reading of it, for `f`. Each runs in a child
+/// process of its own (this test again, with `ONE` set), as WittyBluray runs libbluray: a C library that
+/// crashes on a disc takes only that child down, and the failure names the disc and the last step the child
+/// said it was on.
+fn each_disc(test: &str, mut f: impl FnMut(&str, &Path, &Arc<Disc>)) {
+    if let Ok(one) = std::env::var(ONE) {
+        let (i, how) = one.split_once('/').expect("index/how");
+        let (name, d) = discs().swap_remove(i.parse().expect("an index"));
         let folder = d.write_folder().unwrap();
         let image = d.write_image(testkit::ImageOptions { udf: true, iso: true, ..Default::default() }).unwrap();
-        for (how, path) in [("folder", folder.path()), ("image", image.path())] {
-            let o = Opened::open(path).unwrap_or_else(|e| panic!("{name} ({how}): the engine can't open it: {e}"));
-            f(&format!("{name} ({how})"), path, &o.disc);
+        let path = if how == "folder" { folder.path() } else { image.path() };
+        let o = Opened::open(path).unwrap_or_else(|e| panic!("{name} ({how}): the engine can't open it: {e}"));
+        f(&format!("{name} ({how})"), path, &o.disc);
+        return;
+    }
+    let exe = std::env::current_exe().unwrap();
+    for (i, (name, _)) in discs().into_iter().enumerate() {
+        for how in ["folder", "image"] {
+            let out = std::process::Command::new(&exe)
+                .args(["--exact", test, "--nocapture", "--test-threads=1"])
+                .env(ONE, format!("{i}/{how}"))
+                .output()
+                .unwrap();
+            let said = String::from_utf8_lossy(&out.stderr).into_owned() + &String::from_utf8_lossy(&out.stdout);
+            // libdvdread's own warnings about the synthetic tables are left out.
+            let ours: Vec<&str> =
+                said.lines().filter(|l| !l.starts_with("libdvdread:") && !l.starts_with("libdvdnav:") && !l.starts_with("**")).collect();
+            for l in ours.iter().filter(|l| l.contains("obeys the guard")) {
+                eprintln!("{l}");
+            }
+            assert!(out.status.success(), "{name} ({how}): {}\n{}", out.status, ours[ours.len().saturating_sub(20)..].join("\n"));
         }
     }
 }
@@ -60,7 +86,7 @@ fn libdvdread_reads_the_tables_as_the_engine_does() {
         eprintln!("skipped: an MSVC libdvdread lays its tables out unpacked (libdvdnav is compared on every build)");
         return;
     }
-    each_disc(|name, path, disc| {
+    each_disc("libdvdread_reads_the_tables_as_the_engine_does", |name, path, disc| {
         let lib = read.read(path).unwrap_or_else(|e| panic!("{name}: {e}"));
         compare_tables(name, &lib, disc);
     });
@@ -117,13 +143,15 @@ fn secs(ticks: u64) -> f64 {
 #[test]
 fn libdvdnav_navigates_as_the_engine_does() {
     let Some((_, nav)) = libraries() else { return };
-    each_disc(|name, path, disc| {
+    each_disc("libdvdnav_navigates_as_the_engine_does", |name, path, disc| {
+        eprintln!("step: opening {name}");
         let mut n = nav.open(path).unwrap_or_else(|e| panic!("{name}: {e}"));
         let vmg = disc.vmg.as_ref().expect("a video manager");
         assert_eq!(n.titles().unwrap() as usize, vmg.titles.len(), "{name}: titles");
         for t in &vmg.titles {
             let at = format!("{name}: title {}", t.number);
             let tn = t.number as i32;
+            eprintln!("step: {at}: its chapters, angles and times");
             assert_eq!(i64::from(n.parts(tn).unwrap()), t.chapters, "{at}: chapters");
             assert_eq!(i64::from(n.angles(tn).unwrap()), t.angles, "{at}: angles");
             let summary = disc.title_angle(t.number, 1).unwrap_or_else(|| panic!("{at}: the engine can't flatten it"));
@@ -150,6 +178,7 @@ fn libdvdnav_navigates_as_the_engine_does() {
                 let pgc = v.pgcs[(step.pgcn - 1) as usize].pgc.as_ref().expect("the PGC played");
                 let program = pgc.programs.iter().filter(|&&first| first <= step.cell_n).count() as i32;
                 let want = (tn, step.pgcn as i32, program);
+                eprintln!("step: {at} chapter {p}: playing it");
                 match n.play_part(tn, p as i32) {
                     Ok(got) if got == want => {}
                     Ok(got) if name.starts_with("guarded") && got.0 != tn => {
