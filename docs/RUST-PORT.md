@@ -6,7 +6,10 @@ the crate `crates/witty-dvd`; the module (`api/`, `commands/`, `diagnose/`, `cli
 
 ## Budgets
 
-Low-end hardware is a first concern, so the engine's memory is counted by a test, not guessed.
+The module runs well on low-end hardware without giving up anything it does. Idle is about zero: the host
+starts it on demand and it holds nothing between requests. The busy figures below are alarms, counted by a
+test rather than guessed: a feature that needs more raises its limit, with the reason, and is never cut to fit.
+Binary size is not a limit. Release builds are made for speed (`opt-level = 3`, LTO, one codegen unit).
 
 | What | Limit | Measured | Test |
 |---|---|---|---|
@@ -41,6 +44,7 @@ test is a binary of its own (`[[test]] memory_budget`), so no other test's alloc
 | A disc page's commands are `wittydvd:choose`, `wittydvd:clearChoice` and `wittydvd:rank`, with no `call`: the server strips `wittydvd:` and calls `uiCommand`, which `commands.rs` answers with an SDUI Answer, `{"refresh": true}` when done and `errors.ttn` for a title the form got wrong. A Problem is only a failure (403, no item, an unreadable disc, WM4001 for a command it doesn't have). The routes (`chooseFilm`, `clearChoice`, `rankDisc`) stay for the web dialogs and apps that call them. | witty 3c0665c: a module's command is `<module>:<op>`, which tells it from the server's own, and an app gets the same Answer from every command. |
 | The engine is checked against a real libdvdread and libdvdnav (`crates/libdvd-check`, tests only): the title table, every title set's chapter table, program chains, programs and cells, and libdvdnav's titles, chapters, angles, chapter times and where playing a chapter starts, on the test kit's discs as folders and as UDF/ISO images. The libraries are loaded at run time by path; nothing links them and the module never loads them. Without them a test says so and passes, unless `WITTY_LIBDVD_REQUIRED` is set (the build PC sets it). | The owner: use real open-source projects where they exist, not stand-ins. It mirrors WittyBluray's libbluray check. The two libraries are the reference DVD readers. |
 | What the cross-check found, and how it is held: libdvdread needs a VMG's VTS_ATRT (the test kit's discs now carry one); libdvdnav 6.1.1 crashes starting a disc with neither a first-play chain nor a disc menu (each disc there starts its first title, as pressed discs do); libdvdnav's title length counts only the first cell of the last chapter (`dvdnav_describe_title_chapters`), so where it differs it must be short by exactly that; libdvdnav obeys a title's guard where the engine enters a title asked for by number; the engine stops on the 99-decoy disc's junk titles, so those have no start to compare. Each disc reads in a child process, so a crash names the disc and step. | Each is a real difference between the libraries and the engine, written down where it is checked, so a new one fails the test. |
+| The host's library-wide `disc` check reads every DVD in the library, page by page (200 items a call), one disc at a time. | It had stopped at 20 DVDs to keep the check short; the owner's rule is that no feature is cut to fit a budget. One disc at a time keeps memory to one disc's. |
 | That crate alone allows `unsafe` (denied there, allowed in its `src/lib.rs`); the workspace still forbids it. libdvdread's tables are read by their offsets in the packed layout its headers declare for GCC and Clang, so on an MSVC build only libdvdnav's functions would be compared. The check runs on Linux (Ubuntu's libdvdread 6.1.3 and libdvdnav 6.1.1); vcpkg's libdvdread is never used, since it brings in a libdvdcss whatever its features. A Windows check, if ever wanted, builds libdvdread from source in CI with libdvdcss off and names it in `WITTY_LIBDVDREAD`. | Calling C needs `unsafe`; keeping it in one test crate keeps the engine and module free of it. An unpacked build lays the structs out otherwise. |
 | Nothing is bundled: the Rust engine reads and plays DVDs by itself, and libdvdread and libdvdnav serve only the test cross-check. CI's `clean-install` workflow unpacks each platform's package as a server installs it and, on a bare Debian container and fresh macOS and Windows runners, has the installed program play a test image's film (`wittydvd play`: a disc session starts the engine's pick and its stream is read). | The owner: users never install anything separately. With no library used at run time there is nothing to ship, and the job shows it. |
 | No libdvdcss in any form: the check refuses to run where one sits beside libdvdread or where the system loader looks (libdvdread would open it by itself), fails when one is loaded in its process after libdvdread or libdvdnav is (a build that depends on it; vcpkg's ports are never used, as they bring one in even as `[core]`), and libdvdread itself reports "Encrypted DVD support unavailable", and its discs are the test kit's own, unscrambled. The clean-install job fails when a file named like a decryption library or key file (`dvdcss`, `aacs`, `bdplus`, `keydb`) is in a package. | The project's policy (README, NOTICE, QUIRKS): nothing here decrypts anything. |
@@ -194,7 +198,7 @@ New in Rust, with no Go test before them, among others: `player::tests::disc_loc
 
 
 - **A host check can't name a disc** (`runCheck` has no body). The library-wide check (`extends.checks` `disc`) checks
-  up to 20 DVDs without pressing buttons; an administrator's **Check this disc** is the module's own route
+  every DVD in the library, page by page, without pressing buttons; an administrator's **Check this disc** is the module's own route
   `POST /discs/{item}/check`.
 - **`api.json` has no per-route time or body limit**; body limits are enforced in the handlers.
 
