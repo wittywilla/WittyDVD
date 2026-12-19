@@ -975,7 +975,7 @@ impl Checks for Folders {
 async fn a_disc_is_checked_by_an_administrator() {
     let t = testkit::simple_movie().write_folder().unwrap();
     let k = Folders(BTreeMap::from([("7".to_string(), t.path().to_path_buf())]));
-    let body = || CheckBody { crawl: false, run: Some("run-1".into()) };
+    let body = || CheckBody { crawl: false, damage: false, run: Some("run-1".into()) };
     let a = check::do_check(&Fake::as_person(1, true), &k, "7", body()).await.unwrap().0;
     assert!(a.ok && !a.scrambled);
     assert!(a.findings.iter().any(|f| f.title == "This is a DVD") && a.findings.iter().any(|f| f.title == "How the main title was chosen"));
@@ -987,6 +987,29 @@ async fn a_disc_is_checked_by_an_administrator() {
     let json = serde_json::to_value(&a).unwrap();
     assert_eq!(json["findings"][0]["severity"], "ok");
     assert_eq!(serde_json::from_value::<CheckAnswer>(json).unwrap(), a);
+}
+
+#[tokio::test]
+async fn a_check_reads_everything_for_damage_when_asked() {
+    let t = testkit::simple_movie().write_folder().unwrap();
+    let k = Folders(BTreeMap::from([("7".to_string(), t.path().to_path_buf())]));
+    let admin = Fake::as_person(1, true);
+    let body = |damage| CheckBody { crawl: false, damage, run: Some("run-1".into()) };
+    let titles = |a: &CheckAnswer| a.findings.iter().map(|f| f.title.clone()).collect::<Vec<_>>();
+    // Not asked: the disc is not read through.
+    let plain = check::do_check(&admin, &k, "7", body(false)).await.unwrap().0;
+    assert!(!titles(&plain).iter().any(|t| t == "No damage found" || t.starts_with("Long stretches")), "{:?}", titles(&plain));
+    // Asked: the scan's findings follow the check's. The test disc's video is mostly holes, which read as zeros.
+    let a = check::do_check(&admin, &k, "7", body(true)).await.unwrap().0;
+    let t = titles(&a);
+    assert!(t.iter().any(|t| t == "This is a DVD"), "{t:?}");
+    let zeros = a.findings.iter().position(|f| f.title == "Long stretches of the video are empty").unwrap_or_else(|| panic!("{t:?}"));
+    assert_eq!(a.findings[zeros].severity, witty_dvd::diagnose::Severity::Warn);
+    assert!(a.findings[zeros].details.iter().any(|d| d.starts_with("VTS_01_1.VOB, at sector ")), "{:?}", a.findings[zeros].details);
+    assert!(zeros > t.iter().position(|t| t == "This is a DVD").unwrap());
+    // The route's body says it as JSON.
+    let b: CheckBody = serde_json::from_str(r#"{"damage":true}"#).unwrap();
+    assert!(b.damage && !b.crawl);
 }
 
 #[tokio::test]

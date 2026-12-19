@@ -201,11 +201,28 @@ pub struct DiscOptions {
     pub to: f64,
     /// How long the crawl may take.
     pub crawl_budget: Duration,
+    /// Read everything on the disc to look for damage (see [`damage`]).
+    pub damage: bool,
+    /// Where the damage scan starts on the progress bar.
+    pub damage_from: f64,
 }
 
 impl Default for DiscOptions {
     fn default() -> DiscOptions {
-        DiscOptions { crawl: false, from: 0.0, to: 1.0, crawl_budget: CRAWL_BUDGET }
+        DiscOptions { crawl: false, from: 0.0, to: 1.0, crawl_budget: CRAWL_BUDGET, damage: false, damage_from: 0.0 }
+    }
+}
+
+impl DiscOptions {
+    /// Options for a crawl and/or a damage scan that share out the progress bar as Go's `barSpans` did: the
+    /// quick parts of a check take the first fifth, and the long parts share the rest.
+    pub fn on_bar(crawl: bool, damage: bool) -> DiscOptions {
+        let (from, to, damage_from) = match (crawl, damage) {
+            (true, true) => (0.2, 0.45, 0.45),
+            (false, true) => (0.2, 0.2, 0.2),
+            _ => (0.2, 0.98, 0.98),
+        };
+        DiscOptions { crawl, damage, from, to, damage_from, ..Default::default() }
     }
 }
 
@@ -303,8 +320,17 @@ fn go_duration(d: Duration) -> String {
 // The check
 // ---------------------------------------------------------------------------
 
-/// Checks a disc, reporting to `job`. The disc is only read.
+/// Checks a disc, reporting to `job`; with `o.damage`, the damage scan follows the check, whatever the
+/// check found (a disc whose index is broken is often a damaged one). The disc is only read.
 pub fn check(job: &dyn Job, fs: Arc<dyn DiscFs>, o: &DiscOptions) -> CheckOutcome {
+    let out = check_structure(job, fs.clone(), o);
+    if o.damage && !job.stopped() {
+        damage::scan(job, fs.as_ref(), &damage::DamageOptions::after_check(fs.as_ref(), &out, o.damage_from));
+    }
+    out
+}
+
+fn check_structure(job: &dyn Job, fs: Arc<dyn DiscFs>, o: &DiscOptions) -> CheckOutcome {
     let none = || -> WhereFn { Box::new(|_, _| String::new()) };
     job.step("Reading the DVD's index files", 0.05);
     engine(job, "reading the DVD's index files", || index_files(job, fs.as_ref()));
@@ -1289,6 +1315,8 @@ fn where_words(sizes: HashMap<String, i64>, titles: Vec<TitleSummary>, main_no: 
         if hit.is_empty() { "not used by any title".to_string() } else { format!("title {}", hit.join(", ")) }
     })
 }
+
+pub mod damage;
 
 #[cfg(test)]
 mod tests;

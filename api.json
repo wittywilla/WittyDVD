@@ -840,7 +840,7 @@
       "post": {
         "operationId": "checkDisc",
         "summary": "Checks the disc and says everything found. Administrators only.",
-        "description": "Body up to 4 KB. The index files, the disc's structure, the tables, the ranking, scrambled packs sampled across the disc and, when asked, a menu crawl. A job's run is told how far the check is. Nothing is decrypted.",
+        "description": "Body up to 4 KB. The index files, the disc's structure, the tables, the ranking, scrambled packs sampled across the disc and, when asked, a menu crawl and a read of everything on the disc for damage. A job's run is told how far the check is. Nothing is decrypted.",
         "x-witty-auth": "admin",
         "parameters": [
           {
@@ -1983,6 +1983,10 @@
           "crawl": {
             "type": "boolean",
             "description": "Press every menu button; this can take minutes."
+          },
+          "damage": {
+            "type": "boolean",
+            "description": "Read everything on the disc, once, to look for damage: sectors that can't be read, long runs of zeros, and video framing that is out of place. Nothing is decrypted or kept. This can take as long as copying the disc."
           },
           "run": {
             "type": "string",
