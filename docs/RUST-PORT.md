@@ -20,6 +20,30 @@ Binary size is not a limit. Release builds are made for speed (`opt-level = 3`, 
 The counting allocator is the `cap` crate (dev-dependency only), so the test needs no `unsafe` of its own. The
 test is a binary of its own (`[[test]] memory_budget`), so no other test's allocations are counted.
 
+## Limits, and why each is there
+
+Every limit left guards against a damaged or hostile disc, or keeps one request's memory small. None is there because
+0.9 had it.
+
+- **Index files** (`ifo.rs`): at most 16 MiB an index file, 1024 commands a chain, 8192 chains a table, 255 cells a
+  chain (the format's own), 99 title sets (the format's own), 2048 chapter entries and time-map entries, 32768 cell
+  addresses, 2^20 VOBU rows, 32768 chains and 400000 cells a disc, 99:59:59 a time. A forged table can claim anything;
+  these are above any pressed disc and stop a table from making the engine allocate without end.
+- **Running a disc's program** (`vm.rs`, `nav.rs`, `reach.rs`, `heuristics.rs`, `analyze_open.rs`, `paths.rs`,
+  `interleave.rs`): 10000 commands a run, 1000 navigator hops, the analysis's fuel (1000000 commands and hops) and work
+  (20000000), reach work 4000000, 200 follow steps, 256 button hops a press and 8192 in all, 512 button cells, 4096
+  cells and 512 chains a title, 200000 interleave hops. Discs loop on purpose (games, decoys); these end a loop that
+  never ends, with plenty above what a real menu or film uses.
+- **Reading** (`open.rs`): 2 retries and a bad run of 32 sectors before padding, 32768 sectors a read. A scratched
+  disc must not hang a request.
+- **The disc check** (`diagnose.rs`): 300 screens, 400 cells to settle, 3 crashes and 10 minutes a crawl; the report's
+  lists of files and cells show 40 to 50 lines with a count of the rest. A menu can make screens without end, and a
+  forged disc can list hundreds of thousands of cells.
+- **A session's pictures** (`player/pictures.rs`, `subtitles.rs`): 3000 subtitle pictures kept, 600 s of subtitles a
+  call, 4096 px a side, 96 cells' subtitles cached. They keep a viewer's memory small; a longer film just reads on.
+- **The module** (`wittydvd`): 4 KiB request bodies, 200-character names, 64 files a claim, 1 MiB a ranged read, 32
+  analyses kept, 200 items a page of the library. A request can't make the module hold much.
+
 ## Decisions
 
 | Decision | Why |
@@ -45,6 +69,8 @@ test is a binary of its own (`[[test]] memory_budget`), so no other test's alloc
 | The engine is checked against a real libdvdread and libdvdnav (`crates/libdvd-check`, tests only): the title table, every title set's chapter table, program chains, programs and cells, and libdvdnav's titles, chapters, angles, chapter times and where playing a chapter starts, on the test kit's discs as folders and as UDF/ISO images. The libraries are loaded at run time by path; nothing links them and the module never loads them. Without them a test says so and passes, unless `WITTY_LIBDVD_REQUIRED` is set (the build PC sets it). | The owner: use real open-source projects where they exist, not stand-ins. It mirrors WittyBluray's libbluray check. The two libraries are the reference DVD readers. |
 | What the cross-check found, and how it is held: libdvdread needs a VMG's VTS_ATRT (the test kit's discs now carry one); libdvdnav 6.1.1 crashes starting a disc with neither a first-play chain nor a disc menu (each disc there starts its first title, as pressed discs do); libdvdnav's title length counts only the first cell of the last chapter (`dvdnav_describe_title_chapters`), so where it differs it must be short by exactly that; libdvdnav obeys a title's guard where the engine enters a title asked for by number; the engine stops on the 99-decoy disc's junk titles, so those have no start to compare. Each disc reads in a child process, so a crash names the disc and step. | Each is a real difference between the libraries and the engine, written down where it is checked, so a new one fails the test. |
 | The host's library-wide `disc` check reads every DVD in the library, page by page (200 items a call), one disc at a time. | It had stopped at 20 DVDs to keep the check short; the owner's rule is that no feature is cut to fit a budget. One disc at a time keeps memory to one disc's. |
+| Rust first, not Go: no 0.9 data, caches, settings or helper shapes are read or kept. Removed: `witty_dvd::wire` (the 0.9 helper's message shapes and their tests, about 1,600 lines; nothing used them), `go_hex`, `go_duration` (now `limit_words`: "2 min 30 s"), the Go `%q` and `fmt.Sprint` printers of the command-line tool (Rust's `{:?}` and `{}`), and the Go text for a missing file. The no-network test moved to `engine_tests.rs`. | The owner: 0.10 is a new chapter, built the most efficient Rust way, with no backwards compatibility. |
+| Display caps removed: a guide lists every other title, episode, version, note and repair (they were cut at 24, 64, 16, 8 and 12), and the disc check lists every title and every ranked candidate (cut at 40 and 8) and every distinct menu dead end (cut at 50). | They cut what a viewer or administrator sees, not what a hostile disc can do: a disc has at most 99 titles, and the index limits bound the rest. |
 | That crate alone allows `unsafe` (denied there, allowed in its `src/lib.rs`); the workspace still forbids it. libdvdread's tables are read by their offsets in the packed layout its headers declare for GCC and Clang, so on an MSVC build only libdvdnav's functions would be compared. The check runs on Linux (Ubuntu's libdvdread 6.1.3 and libdvdnav 6.1.1); vcpkg's libdvdread is never used, since it brings in a libdvdcss whatever its features. A Windows check, if ever wanted, builds libdvdread from source in CI with libdvdcss off and names it in `WITTY_LIBDVDREAD`. | Calling C needs `unsafe`; keeping it in one test crate keeps the engine and module free of it. An unpacked build lays the structs out otherwise. |
 | Nothing is bundled: the Rust engine reads and plays DVDs by itself, and libdvdread and libdvdnav serve only the test cross-check. CI's `clean-install` workflow unpacks each platform's package as a server installs it and, on a bare Debian container and fresh macOS and Windows runners, has the installed program play a test image's film (`wittydvd play`: a disc session starts the engine's pick and its stream is read). | The owner: users never install anything separately. With no library used at run time there is nothing to ship, and the job shows it. |
 | No libdvdcss in any form: the check refuses to run where one sits beside libdvdread or where the system loader looks (libdvdread would open it by itself), fails when one is loaded in its process after libdvdread or libdvdnav is (a build that depends on it; vcpkg's ports are never used, as they bring one in even as `[core]`), and libdvdread itself reports "Encrypted DVD support unavailable", and its discs are the test kit's own, unscrambled. The clean-install job fails when a file named like a decryption library or key file (`dvdcss`, `aacs`, `bdplus`, `keydb`) is in a package. | The project's policy (README, NOTICE, QUIRKS): nothing here decrypts anything. |
@@ -60,7 +86,7 @@ test is a binary of its own (`[[test]] memory_budget`), so no other test's alloc
 | `heuristics.go`, `reach.go`, `episodes.go`, `analyze_open.go` | `witty-dvd`: `heuristics`, `reach`, `episodes`, `analyze_open` | [rank](port-notes/rank.md) |
 | `wittydvdplayer/` (and the server's `internal/dvdsession`) | `witty-dvd`: `player` (WittyDisc's `Session`), mounted by the module through `witty-disc-routes` | [player](port-notes/player.md) |
 | `api/`, `commands/`, `sdui.go`, `module.json`, `integration.json`, `sdui.json` (and the server's `internal/disckey`, `api_dvd.go`, `api_disc.go`, `api_discrank.go`) | `wittydvd`: routes, page sections, store, settings; `witty.json`, `api.json`, `settings.json`, `screens.json` | [module](port-notes/module.md) |
-| `wire/`, `diagnose/`, `cli/`, `cmd/` | `witty-dvd`: `wire`, `diagnose`; `wittydvd`: the disc check and the command-line tool | [tools](port-notes/tools.md) |
+| `wire/`, `diagnose/`, `cli/`, `cmd/` | `witty-dvd`: `diagnose` (`wire` is gone: nothing crosses a process boundary); `wittydvd`: the disc check and the command-line tool | [tools](port-notes/tools.md) |
 
 ## Go tests and their Rust tests
 
@@ -123,7 +149,7 @@ ordinary tests (Rust has no fuzzing engine here); benchmarks are one `#[ignore]`
 | `navpack_test.go`: `TestNavPackFields` | `crates/witty-dvd/src/navpack.rs`: `nav_pack_fields` |
 | `navpack_test.go`: `TestHighlightTiming` | `crates/witty-dvd/src/menu.rs`: `highlight_timing` |
 | `navpack_test.go`: `TestButtonGroups` | `crates/witty-dvd/src/menu.rs`: `button_groups` |
-| `nonetwork_test.go`: `TestEngineHasNoNetworkCode` | `crates/witty-dvd/src/wire_tests.rs`: `engine_has_no_network_code` |
+| `nonetwork_test.go`: `TestEngineHasNoNetworkCode` | `crates/witty-dvd/src/engine_tests.rs`: `engine_has_no_network_code` |
 | `retail_test.go`: `TestShortAnimationsAreNotDecoys` | `crates/witty-dvd/src/rank_tests.rs`: `short_animations_are_not_decoys` |
 | `retail_test.go`: `TestFeaturettesBesideAFilmAreNotEpisodes` | `crates/witty-dvd/src/rank_tests.rs`: `featurettes_beside_a_film_are_not_episodes` |
 | `robust_test.go`: `TestTableByTableFallback` | `crates/witty-dvd/src/open.rs`: `table_by_table_fallback` |
@@ -155,13 +181,7 @@ ordinary tests (Rust has no fuzzing engine here); benchmarks are one `#[ignore]`
 | `vm_test.go`: `TestVMSpecialCommands` | `crates/witty-dvd/src/vm.rs`: `vm_special_commands` |
 | `vm_test.go`: `TestVMReservedBits` | `crates/witty-dvd/src/vm.rs`: `vm_reserved_bits` |
 | `vm_test.go`: `TestVideoModeRegister` | `crates/witty-dvd/src/vm.rs`: `video_mode_register` |
-| `wire/wire_test.go`: `TestDiscRoundTrip` | `crates/witty-dvd/src/wire_tests.rs`: `disc_round_trip` |
-| `wire/wire_test.go`: `TestStepRoundTrip` | `crates/witty-dvd/src/wire_tests.rs`: `step_round_trip` |
-| `wire/wire_test.go`: `TestMenuRoundTrip` | `crates/witty-dvd/src/wire_tests.rs`: `menu_round_trip` |
-| `wire/wire_test.go`: `TestMenuLies` | `crates/witty-dvd/src/wire_tests.rs`: `menu_lies` |
-| `wire/wire_test.go`: `TestSubsRoundTripAndLies` | `crates/witty-dvd/src/wire_tests.rs`: `subs_round_trip_and_lies` |
-| `wire/wire_test.go`: `TestDecodeLimits` | `crates/witty-dvd/src/wire_tests.rs`: `decode_limits` |
-| `wire/wire_test.go`: `TestHelperNeedsADisc` | `crates/witty-dvd/src/wire_tests.rs`: `an_engine_call_needs_a_disc` |
+| `wire/wire_test.go`: `TestHelperNeedsADisc` | `crates/witty-dvd/src/engine_tests.rs`: `an_engine_call_needs_a_disc` |
 | `wire/wire_test.go`: `TestAnalyzeCall` | `crates/wittydvd/src/tests.rs`: `a_real_disc_is_a_page_a_ranking_and_a_guide` |
 | `wire/wire_test.go`: `FuzzDecode` | `crates/witty-dvd/src/vm.rs`: `decode` |
 | `wittydvdplayer/session_test.go`: `TestUOPLocks` | `crates/witty-dvd/src/player/session.rs`: `uop_locks` |
@@ -184,8 +204,7 @@ New in Rust, with no Go test before them, among others: `player::tests::disc_loc
 ## What differs from Go, and why
 
 - **No helper programs.** The module is one program the host starts and stops (`run: on-demand`); WittyMediaPlayer
-  links the engine. The helper protocol's call names and gob encoding are gone; the shapes are JSON (`witty_dvd::wire`)
-  with Go's size limits.
+  links the engine. The helper protocol and its message shapes (`wire`) are gone with it.
 - **Random numbers.** Tests whose expectations rested on Go's exact `math/rand` draws check the property instead.
 - **Names.** Two decoy warnings named copy-protection products; they now describe the pattern instead.
 - **Formats.** Go's nil slices were `null` in JSON; Rust writes `[]`. Whole floats write as `3.0`, the same number.

@@ -82,7 +82,7 @@ fn rank_says_which_title_is_the_film_and_why() {
     assert_eq!(code, 0);
     let r: witty_dvd::Ranking = serde_json::from_str(&json).unwrap();
     assert_eq!((r.main, r.candidates.len()), (1, 3));
-    assert!(json.starts_with("{\n  \""), "pretty, as Go wrote it");
+    assert!(json.starts_with("{\n  \""), "pretty");
 }
 
 // DVD-053
@@ -226,12 +226,8 @@ fn disc_lists_and_reads_the_files_of_an_image() {
 }
 
 #[test]
-fn go_text_is_matched() {
-    assert_eq!(quoted("a\"b\\c\n"), "\"a\\\"b\\\\c\\n\"");
+fn times_are_worded_as_hours_minutes_and_seconds() {
     assert_eq!(hms(5399.9), "1:29:59");
-    assert_eq!(still_text(f64::INFINITY), "inf");
-    assert_eq!(still_text(2.5), "2.5");
-    assert_eq!(format!("{:08b}", 5), "00000101");
 }
 
 // `play`: the film plays as the player would play it, from a folder and from an image; the stream it reads is

@@ -555,11 +555,6 @@ pub fn plain_ifo_err(err: &dyn std::fmt::Display) -> String {
     s.strip_prefix("malformed IFO: ").unwrap_or(s).to_string()
 }
 
-/// `{:#x}` as Go prints it: a negative number gets a leading minus.
-pub fn go_hex(n: i64) -> String {
-    if n < 0 { format!("-{:#x}", n.unsigned_abs()) } else { format!("{:#x}", n) }
-}
-
 /// A reader of big-endian fields of an index file that never panics: what lies outside the file
 /// reads as 0.
 #[derive(Clone, Copy, Debug)]
@@ -644,7 +639,7 @@ pub fn empty_pgc() -> PGC {
 /// what could be read and says so in the second result.
 pub fn parse_pgc(r: &Reader, base: i64, bud: &mut Budget) -> Result<(PGC, String), IfoError> {
     if !r.ok(base, 0xec) {
-        return Err(IfoError::Malformed(format!("PGC at {} runs past end", go_hex(base))));
+        return Err(IfoError::Malformed(format!("PGC at {base:#x} runs past end")));
     }
     let mut p = PGC {
         duration: dvd_time(r.bytes(base + 4, 4)),

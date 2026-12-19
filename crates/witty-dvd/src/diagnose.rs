@@ -29,8 +29,6 @@ use crate::*;
 pub const MAX_SCREENS: usize = 300;
 /// The most cells a crawl runs through looking for something to press.
 pub const MAX_SETTLE_CELLS: usize = 400;
-/// The most different dead ends a crawl lists.
-pub const MAX_DEAD_ENDS: usize = 50;
 /// How many crashes end a crawl.
 pub const MAX_CRASHES: usize = 3;
 /// How long a crawl may take.
@@ -182,13 +180,13 @@ fn format_name(f: &str) -> String {
 }
 
 /// Takes a path out of a file error, leaving what went wrong.
-fn plain_io(e: &std::io::Error) -> String {
-    if e.kind() == std::io::ErrorKind::NotFound { "file does not exist".to_string() } else { e.to_string() }
-}
-
-fn go_duration(d: Duration) -> String {
-    let s = d.as_secs();
-    if s >= 60 { format!("{}m{}s", s / 60, s % 60) } else { format!("{s}s") }
+/// A time limit in words: "45 s", "5 min", "2 min 30 s".
+fn limit_words(d: Duration) -> String {
+    match (d.as_secs() / 60, d.as_secs() % 60) {
+        (0, s) => format!("{s} s"),
+        (m, 0) => format!("{m} min"),
+        (m, s) => format!("{m} min {s} s"),
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -298,7 +296,7 @@ fn index_files(job: &dyn Job, fs: &dyn DiscFs) {
         for (i, ext) in [".IFO", ".BUP"].into_iter().enumerate() {
             out[i] = match fs.read_file(&format!("VIDEO_TS/{base}{ext}"), MAX_IFO_BYTES) {
                 Ok(b) => parse(&b).err(),
-                Err(e) => Some(plain_io(&e)),
+                Err(e) => Some(e.to_string()),
             };
         }
         let [a, b] = out;
@@ -597,9 +595,7 @@ fn structure(job: &dyn Job, d: &Opened, titles: &[TitleSummary], main: Option<&T
     if vmg.is_none_or(|v| v.first_play.is_none()) {
         det.push("The disc has no first-play program".to_string());
     }
-    let mut shown = 0;
-    for t in titles.iter().take(40) {
-        shown += 1;
+    for t in titles {
         let shape = if t.video.wide { "16:9" } else { "4:3" };
         let mark = if t.number == main_no { " (main)" } else { "" };
         det.push(format!(
@@ -616,11 +612,11 @@ fn structure(job: &dyn Job, d: &Opened, titles: &[TitleSummary], main: Option<&T
         ));
     }
     let what = if titles.len() > 40 {
-        "The first 40 titles are listed. A disc with very many titles often has decoys, added as copy protection: the main title guess skips them."
+        "A disc with very many titles often has decoys, added as copy protection: the main title guess skips them."
     } else {
         "What the disc's index says it holds."
     };
-    job.add(Finding::new(Severity::Info, "What's on this DVD", what).details(det).more(titles.len() - shown));
+    job.add(Finding::new(Severity::Info, "What's on this DVD", what).details(det));
 
     if titles.is_empty() {
         job.add(
@@ -734,9 +730,8 @@ fn ranking_report(job: &dyn Job, r: &Ranking, main: Option<&TitleSummary>) {
     if r.candidates.is_empty() {
         return;
     }
-    const SHOWN: usize = 8;
     let mut det = Vec::new();
-    for (i, c) in r.candidates.iter().take(SHOWN).enumerate() {
+    for (i, c) in r.candidates.iter().enumerate() {
         let mut line = format!(
             "{}. Title {} (title set {}, PGC {}): {}, score {:.1}, {}",
             i + 1,
@@ -776,9 +771,7 @@ fn ranking_report(job: &dyn Job, r: &Ranking, main: Option<&TitleSummary>) {
     if let Some(m) = main.filter(|m| m.number != r.main) {
         what += &format!(" From the index alone (what Play movie uses) the pick is title {}.", m.number);
     }
-    job.add(
-        Finding::new(Severity::Info, "How the main title was chosen", what).details(det).more(r.candidates.len().saturating_sub(SHOWN)),
-    );
+    job.add(Finding::new(Severity::Info, "How the main title was chosen", what).details(det));
     if !r.decoys.is_empty() || !r.warnings.is_empty() {
         let sev = if r.candidate(r.main).is_some_and(|c| c.flags.has(Flag::OUT_OF_RANGE)) { Severity::Warn } else { Severity::Info };
         let mut det: Vec<String> = r.warnings.clone();
@@ -873,9 +866,6 @@ impl DeadEnds {
             return;
         }
         self.total += 1;
-        if self.lines.len() >= MAX_DEAD_ENDS {
-            return;
-        }
         self.index.insert(key, self.lines.len());
         self.lines.push(line);
         self.counts.push(0);
@@ -1124,7 +1114,7 @@ fn report_crawl(job: &dyn Job, ok: bool, c: &Crawler, screens: usize, unvisited:
     let all = unvisited == 0 && !out_of_time;
     if !all {
         let why =
-            if out_of_time { format!("the time limit of {}", go_duration(budget)) } else { format!("the limit of {MAX_SCREENS} screens") };
+            if out_of_time { format!("the time limit of {}", limit_words(budget)) } else { format!("the limit of {MAX_SCREENS} screens") };
         job.add(
             Finding::new(
                 Severity::Info,

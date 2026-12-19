@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! The module's settings (`settings.json`), as the disc sessions use them. The values are the ones 0.9 kept as
-//! the server's `dvdRegion`, `dvdParental`, `discCountry`, `menuLanguage`, `audioLanguage`,
+//! The module's settings (`settings.json`), as the disc sessions use them: `dvdRegion`, `dvdParental`, `discCountry`, `menuLanguage`, `audioLanguage`,
 //! `subtitleLanguage`, `lowPower`, `dvdStart` and `insertFx`. Quality, maximum height, audio codec and the picture's shape are the
 //! host's transcoder's. `dvdStart` and `insertFx` are how every DVD starts unless its own settings say otherwise; a viewer's own
 //! choice is the app's.

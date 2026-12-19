@@ -254,7 +254,7 @@ fn a_crawl_that_runs_out_of_time_says_so() {
     let f = job.findings();
     let n = find(&f, "Not every menu was visited");
     assert_eq!(n.severity, Severity::Info);
-    assert!(n.what.starts_with("The check stopped at the time limit of 0s, with 0 screens still to see."), "{}", n.what);
+    assert!(n.what.starts_with("The check stopped at the time limit of 0 s, with 0 screens still to see."), "{}", n.what);
     // A check that was told to stop reports nothing more.
     let job = Collector::default();
     job.stop();

@@ -2,7 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 
 //! What was worked out about a disc is remembered for as long as the disc is the same one: a small cache keyed
-//! by the item it is, the files it is made of and when it last changed (port of the server's `internal/disckey`).
+//! by the item it is, the files it is made of and when it last changed.
 //! A disc's analysis is asked for again and again (the scan, its page, each viewer's session) and costs a lot
 //! of reading each time it isn't remembered.
 

@@ -193,7 +193,7 @@ fn guide_and_feature_of_every_synthetic_disc() {
             assert!(o.title != d.main && o.kind == "title", "{name}: another choice is {o:?}");
         }
         assert!(
-            g.others.len() <= MAX_OTHERS_FOR_TEST && g.others.len() as i64 + g.hidden + (d.feature.len().max(1) as i64) == d.titles,
+            g.others.len() as i64 + g.hidden + (d.feature.len().max(1) as i64) == d.titles,
             "{name}: {} others and {} hidden don't account for {} titles",
             g.others.len(),
             g.hidden,
@@ -257,8 +257,6 @@ fn guide_and_feature_of_every_synthetic_disc() {
         s.close().unwrap();
     }
 }
-
-const MAX_OTHERS_FOR_TEST: usize = 24;
 
 /// A film the disc cuts into four titles and plays in a row is one stream with one timeline,
 /// wherever the viewer comes into it, and the disc's navigator follows along.

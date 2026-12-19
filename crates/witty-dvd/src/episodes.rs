@@ -371,9 +371,6 @@ pub struct Version {
     pub label: String,
 }
 
-/// Bounds the list of versions.
-pub const MAX_VERSIONS: usize = 16;
-
 fn path_hash(ts: &TitleSummary) -> u64 {
     let mut h = 14695981039346656037u64;
     for c in &ts.cells {
@@ -469,9 +466,6 @@ impl<'a> Analysis<'a> {
             let ov = self.shared_of(fi, mi);
             let sectors = self.feats[fi].sectors;
             let share = if sectors > 0 { (100.0 * ov as f64 / sectors as f64).round() / 100.0 } else { 0.0 };
-            if self.r.versions.len() >= MAX_VERSIONS {
-                break;
-            }
             let main_dur = self.dur(mi);
             let label = if cdur > main_dur + 1.0 {
                 "Longer cut"
