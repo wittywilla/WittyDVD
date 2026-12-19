@@ -128,6 +128,7 @@ cargo run -p wittydvd -- info MY_DISC.ISO
 | `wittydvd pgc <disc> <fp, vmgm, vtsm or vts> <vts> <pgcn>` | The commands of one program chain |
 | `wittydvd dump <disc> <fp, vmgm, vtsm or vts> <vts> <pgcn>` | The same chain with its cells |
 | `wittydvd render <disc> <dir>` | The menus as PNG pictures |
+| `wittydvd play <disc> [MiB]` | Plays the film as the player does and reads its stream (64 MiB at most) |
 | `wittydvd disc cat\|ls <disc> [file]` | A file inside the image, or the list of them |
 | `wittydvd version` | The version (also `--version`, `-v`) |
 

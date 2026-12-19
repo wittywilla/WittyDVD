@@ -30,5 +30,9 @@ cap = { version = "0.1", features = ["stats"] }
 name = "memory_budget"
 required-features = ["testkit"]
 
+[[example]]
+name = "test_disc"
+required-features = ["testkit"]
+
 [lints]
 workspace = true

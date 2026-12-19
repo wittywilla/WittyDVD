@@ -21,7 +21,7 @@ use witty_dvd::open::space_for;
 use witty_dvd::*;
 
 /// The commands the program answers besides being a module.
-pub const COMMANDS: &[&str] = &["info", "rank", "walk", "crawl", "render", "pgc", "disc", "dump", "version", "--version", "-v"];
+pub const COMMANDS: &[&str] = &["info", "rank", "walk", "crawl", "render", "pgc", "disc", "dump", "play", "version", "--version", "-v"];
 
 /// What the program says when it is run with no command it knows of.
 pub const USAGE: &str = "wittydvd: inspect DVD-Video images and VIDEO_TS folders
@@ -33,6 +33,7 @@ pub const USAGE: &str = "wittydvd: inspect DVD-Video images and VIDEO_TS folders
   wittydvd pgc     <image> fp|vmgm|vtsm|vts <vts> <pgcn>   the commands of one program chain
   wittydvd dump    <image> fp|vmgm|vtsm|vts <vts> <pgcn>   the same
   wittydvd render  <image> <out-dir>    save the first menu's highlight images
+  wittydvd play    <image> [MiB]        play the film as the player would: read its stream (64 MiB at most)
   wittydvd disc ls <image>              list the files inside a disc image
   wittydvd disc cat <image> <path>      a file of the image, on standard output
   wittydvd version
@@ -60,6 +61,7 @@ pub fn run_with(cmd: &str, args: &[String], out: &mut dyn Write, err: &mut dyn W
             0
         }
         "disc" => c.disc(args),
+        "play" => c.play(args),
         "info" | "rank" | "walk" | "crawl" | "render" | "pgc" | "dump" => c.dvd(cmd, args),
         _ => {
             let _ = write!(c.err, "{USAGE}");
@@ -608,6 +610,94 @@ impl Cli<'_> {
     }
 
     /// `disc ls <image>` lists the files of a disc; `disc cat <image> <path>` writes one to the output.
+    /// Plays the disc's film as the player does: a session starts the engine's pick, and the stream it
+    /// gives (the extents of the title's cells) is read from the disc, up to `MiB` (64 by default). It checks
+    /// that a disc plays where the module is installed, with nothing else there.
+    fn play(&mut self, args: &[String]) -> u8 {
+        use witty_disc_session::{Prefs, Session, Start};
+        let Some(path) = args.first() else {
+            complain!(self, "usage: play <image> [MiB]");
+            return 2;
+        };
+        let most = args.get(1).and_then(|a| a.trim().parse::<i64>().ok()).unwrap_or(64).max(1) << 20;
+        let (fs, files) = match (witty_disc_fs::open_path(path), witty_disc_fs::open_path(path)) {
+            (Ok(a), Ok(b)) => (a, b),
+            (Err(e), _) | (_, Err(e)) => {
+                complain!(self, "{e}");
+                return 1;
+            }
+        };
+        let mut s = match witty_dvd::player::open_session(fs, false, Prefs::default()) {
+            Ok(s) => s,
+            Err(e) => {
+                complain!(self, "{e}");
+                return 1;
+            }
+        };
+        let main = s.info().main;
+        let p = s.start(&Start::Title { ttn: main, chapter: 0 });
+        let Some(m) = p.media.filter(|m| !m.extents.is_empty()) else {
+            complain!(self, "title {main} gives nothing to play: {} {}", p.kind, p.reason);
+            let _ = s.close();
+            return 1;
+        };
+        let (mut read, mut packs) = (0i64, 0i64);
+        let mut buf = vec![0u8; SECTOR];
+        'all: for &[file, off, len] in &m.extents {
+            let Some(name) = usize::try_from(file).ok().and_then(|f| m.files.get(f)) else {
+                complain!(self, "the stream names file {file}, which isn't there");
+                return 1;
+            };
+            let r = match files.open(name) {
+                Ok(r) => r,
+                Err(e) => {
+                    complain!(self, "{name}: {e}");
+                    return 1;
+                }
+            };
+            let mut at = off;
+            while at < off + len {
+                if read >= most {
+                    break 'all;
+                }
+                let want = buf.len().min(usize::try_from(off + len - at).unwrap_or(usize::MAX));
+                let mut got = 0;
+                while got < want {
+                    match r.read_at(&mut buf[got..want], at + got as i64) {
+                        Ok(0) => {
+                            complain!(self, "{name} ends at {} of {}", at + got as i64, off + len);
+                            return 1;
+                        }
+                        Ok(n) => got += n,
+                        Err(e) => {
+                            complain!(self, "{name}: {e}");
+                            return 1;
+                        }
+                    }
+                }
+                // An MPEG program stream: every sector starts a pack.
+                if buf[..4] == [0, 0, 1, 0xba] {
+                    packs += 1;
+                }
+                read += want as i64;
+                at += want as i64;
+            }
+        }
+        let _ = s.close();
+        say!(
+            self,
+            "played title {main} ({}, {}): {read} bytes in {} extents, {packs} packs",
+            m.container,
+            hms(p.title.as_ref().map_or(0.0, |t| t.duration)),
+            m.extents.len()
+        );
+        if packs == 0 {
+            complain!(self, "the stream has no MPEG packs");
+            return 1;
+        }
+        0
+    }
+
     fn disc(&mut self, args: &[String]) -> u8 {
         if args.len() < 2 {
             complain!(self, "usage: disc ls <image.iso>\n       disc cat <image.iso> <path-in-image>   (the file's bytes on stdout)");

@@ -233,3 +233,22 @@ fn go_text_is_matched() {
     assert_eq!(still_text(2.5), "2.5");
     assert_eq!(format!("{:08b}", 5), "00000101");
 }
+
+// `play`: the film plays as the player would play it, from a folder and from an image; the stream it reads is
+// MPEG packs, and no more than asked for.
+#[test]
+fn play_reads_the_films_stream() {
+    let d = testkit::simple_movie();
+    let (_t, dir) = folder(&d);
+    let img: SynthImage = d.write_image(ImageOptions { udf: true, iso: true, ..Default::default() }).unwrap();
+    for p in [dir.as_str(), img.path().to_str().unwrap()] {
+        let (code, out, err) = go("play", &[p, "1"]);
+        assert_eq!(code, 0, "{p}: {err}");
+        assert!(out.starts_with("played title ") && out.contains("(mpeg, "), "{out}");
+        let read: i64 = out.split(": ").nth(1).and_then(|r| r.split(' ').next()).and_then(|n| n.parse().ok()).unwrap();
+        assert!(read > 0 && read <= 1 << 20, "{out}");
+        assert!(!out.contains(" 0 packs"), "{out}");
+    }
+    assert_eq!(go("play", &[]).0, 2);
+    assert_eq!(go("play", &["/no/such/disc.iso"]).0, 1);
+}
