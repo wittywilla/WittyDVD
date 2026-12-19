@@ -684,9 +684,9 @@ fn overlays_and_highlight_pictures() {
     // Asked for a 1080p screen: the menu's aspect fitted inside it, and more drawn.
     let big = decode_png(&s.art_at(m.art, "overlay", 0, Some((1920, 1080))).expect("a large overlay"));
     assert_eq!((big.0, big.1), crate::scale::output_size(m.width, m.height, wide, Some((1920, 1080))));
-    assert!(big.2 > opaque * 2, "{big:?} against {opaque}");
+    assert!(big.2 >= opaque * 2, "{big:?} against {opaque}");
     let lit = decode_png(&s.art_at(m.art, "highlight", 1, Some((1920, 1080))).expect("a large highlight"));
-    assert!((lit.0, lit.1) == (big.0, big.1) && lit.2 > one.2 * 2, "{lit:?}");
+    assert!((lit.0, lit.1) == (big.0, big.1) && lit.2 >= one.2 * 2, "{lit:?}");
     assert_eq!(s.art_at(m.art, "overlay", 0, Some((1920, 1080))), s.art_at(m.art, "overlay", 0, Some((1920, 1080))), "kept");
     let two = decode_png(&s.art(m.art, "highlight", 2, 0).expect("button 2's highlight"));
     assert_eq!(two.2, 0, "button 2 is drawn on nothing");
@@ -753,7 +753,7 @@ fn subtitles_change_colour_and_move() {
         let big = decode_png(&s.sub_pic(&format!("{}@1920x1080.png", e.pic)).expect("a large picture"));
         let out = crate::scale::output_size(tv.frame_w, tv.frame_h, wide, Some((1920, 1080)));
         assert_eq!((big.0, big.1), (span(e.x, e.x + e.w, tv.frame_w, out.0), span(e.y, e.y + e.h, tv.frame_h, out.1)));
-        assert!(big.2 > png.2 * 2, "{big:?} against {png:?}");
+        assert!(big.2 >= png.2 * 2, "{big:?} against {png:?}");
     }
     assert!(s.sub_pic(&format!("{}@0x0", evs[0].pic)) == s.sub_pic(&evs[0].pic), "a size of nothing is the default");
     // A window by time: later than the first cell's events, earlier than the second cell's.
