@@ -342,3 +342,33 @@ pub fn lookalike_titles() -> FxDisc {
         ..Default::default()
     }
 }
+
+/// Three real variants of one film that last as long as each other and differ only in their
+/// credits, as discs carry a film once per language: title 1 has credits of its own, titles 2 and 3
+/// share theirs, and title 3 ends on half a second of black. Title 1 looks like a copy of the others
+/// with a part swapped out, and is still a film a viewer may want.
+pub fn credit_variants() -> FxDisc {
+    let body = feature28()[..27].to_vec(); // 1:48:00
+    let with = |credits: u32, black: bool| {
+        let mut c = body.clone();
+        c.push(FxCell { first: credits, last: credits + 999, dur: 4.0 * MIN, ..Default::default() });
+        if black {
+            c.push(FxCell { first: 29000, last: 29009, dur: 0.5, ..Default::default() });
+        }
+        c
+    };
+    FxDisc {
+        titles: titles_for(1, 3),
+        vts: vec![FxVts {
+            title_sectors: 30000,
+            audio: 2,
+            pgcs: vec![
+                FxPgc { title: 1, cells: with(27000, false), ..Default::default() },
+                FxPgc { title: 2, cells: with(28000, false), ..Default::default() },
+                FxPgc { title: 3, cells: with(28000, true), ..Default::default() },
+            ],
+            ..Default::default()
+        }],
+        ..Default::default()
+    }
+}

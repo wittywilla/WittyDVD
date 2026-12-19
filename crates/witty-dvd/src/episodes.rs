@@ -744,14 +744,24 @@ impl<'a> Analysis<'a> {
             why.runner_up = rv.title_num;
             why.margin = round1(margin);
             why.summary += &format!(" Title {} comes second, {:.1} points behind.", rv.title_num, margin);
-        } else if let Some(d) = self.r.candidates.iter().find(|c| c.title_num != main_title && c.class == CLASS_DECOY) {
-            // No other title is a contender; the best decoy is still named, as the one that came
-            // closest. The confidence stays with the lead over real contenders.
+        } else if let Some(d) =
+            self.r.candidates.iter().find(|c| c.title_num != main_title && (c.class == CLASS_DECOY || c.class == CLASS_ALTERNATE))
+        {
+            // No other title is a contender; the best of the rest (a decoy, a copy or another cut of
+            // the pick) is still named, as the one that came closest. The confidence stays with the
+            // lead over real contenders.
             let behind = main.score - d.score;
+            let what = if d.class == CLASS_DECOY {
+                "a decoy"
+            } else if d.flags.has(Flag::CLONE) {
+                "a copy of it with parts swapped out"
+            } else {
+                "another cut of it"
+            };
             why.runner_up = d.title_num;
             why.margin = round1(behind);
             why.summary += &format!(
-                " No other title is a contender: the best of the rest, title {}, is a decoy, {:.1} points behind.",
+                " No other title is a contender: the best of the rest, title {}, is {what}, {:.1} points behind.",
                 d.title_num, behind
             );
         }
@@ -932,6 +942,7 @@ impl<'a> Analysis<'a> {
             && w.margin < 5.0
             && let Some(next) = self.r.candidate(w.runner_up)
             && next.class != CLASS_DECOY
+            && next.class != CLASS_ALTERNATE
         {
             let s = format!(
                 "Close call: title {} scores {:.1} against title {}'s {:.1}. The disc's own menu is the surer guide.",

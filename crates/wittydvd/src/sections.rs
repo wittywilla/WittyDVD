@@ -39,6 +39,9 @@ type Row = Map<String, Value>;
 pub const PLAY: &str = "/play/disc/wittydvd/";
 
 /// The resume point the source was asked with (`t`, in seconds), when there is one.
+/// A runner-up less than this many points behind (a quarter of an hour of video) is close.
+const CLOSE_MARGIN: f64 = 15.0;
+
 fn resume_sec(req: &SourceRequest) -> Option<i64> {
     let t = req.params.get("t")?;
     let sec = t.as_i64().or_else(|| t.as_f64().map(|f| f as i64)).or_else(|| t.as_str()?.trim().parse::<f64>().ok().map(|f| f as i64))?;
@@ -318,6 +321,9 @@ impl Rows<'_> {
             head.insert("action".into(), self.command("clearChoice", None));
         }
         let mut out = vec![head];
+        if let Some(r) = self.why_detail(rk, chosen) {
+            out.push(r);
+        }
         for c in &rk.candidates {
             let badge = if c.ttn == main {
                 if chosen { "Chosen" } else { "Film" }
@@ -361,6 +367,22 @@ impl Rows<'_> {
             out.push(set(r, "subtitle", json!("They repeat or scramble the film's scenes, or point at video that isn't there.")));
         }
         out
+    }
+
+    /// The pick explained in full, with the title that came second: shown under the film when the engine
+    /// isn't sure or the next best is close behind.
+    fn why_detail(&self, rk: &Rank, chosen: bool) -> Option<Row> {
+        let close = rk.runner_up > 0 && rk.margin < CLOSE_MARGIN;
+        if chosen || rk.main < 0 || rk.reason.is_empty() || (rk.level == "high" && !close) {
+            return None;
+        }
+        let title = if rk.runner_up > 0 {
+            format!("Next best: {}", self.title_name(rk.runner_up, self.labels))
+        } else {
+            "Why this title".to_owned()
+        };
+        let r = set(row("why-detail", title), "subtitle", json!(rk.reason));
+        Some(set(r, "icon", json!("info")))
     }
 
     /// What was wrong with this copy of the disc and what was mended, and for an administrator the way to

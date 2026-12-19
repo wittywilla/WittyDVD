@@ -156,6 +156,15 @@ pub struct Rank {
     /// In words, why.
     #[serde(default)]
     pub why: String,
+    /// Why, in full: what spoke for the pick and who came second.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub reason: String,
+    /// The title that came second (0: none).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub runner_up: i64,
+    /// How far behind it is, in points.
+    #[serde(default, skip_serializing_if = "is_zero_f")]
+    pub margin: f64,
     /// Other cuts and angles of the film.
     #[serde(default)]
     pub versions: Vec<Version>,
@@ -365,4 +374,12 @@ pub struct Analysis {
     pub rank_error: String,
     /// A scrambled disc.
     pub protected: bool,
+}
+
+fn is_zero(n: &i64) -> bool {
+    *n == 0
+}
+
+fn is_zero_f(n: &f64) -> bool {
+    *n == 0.0
 }

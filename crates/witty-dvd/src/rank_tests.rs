@@ -725,20 +725,22 @@ pub(crate) fn scenarios() -> Vec<Scenario> {
             without: vec![(4, F::CLONE | F::OVERLAP | F::OUT_OF_RANGE)],
             ..sc("overlapping and salted decoys of the film's length", overlapping_decoys, 4)
         },
+        // Copies that are clean but for the parts they swap stay visible, as another cut: real discs
+        // carry same-length variants. Only a second sign makes a copy a decoy.
         Scenario {
-            decoys: 11,
             length: 112.0,
             level: "high",
-            flags: vec![(1, F::CLONE | F::DECOY), (12, F::CLONE | F::DECOY)],
-            without: vec![(9, F::CLONE)],
+            class: vec![(1, CLASS_ALTERNATE), (12, CLASS_ALTERNATE)],
+            flags: vec![(1, F::CLONE), (12, F::CLONE)],
+            without: vec![(9, F::CLONE), (1, F::DECOY), (12, F::DECOY)],
             ..sc("same-length copies with cells swapped out", clone_decoys, 9)
         },
         Scenario {
             opened: true,
-            decoys: 11,
             length: 112.0,
             level: "high",
-            flags: vec![(9, F::MENU_PLAY), (1, F::CLONE | F::DECOY)],
+            flags: vec![(9, F::MENU_PLAY), (1, F::CLONE)],
+            without: vec![(1, F::DECOY)],
             ..sc("the Play button among same-length copies", clone_decoys, 9)
         },
     ]
@@ -977,8 +979,15 @@ fn same_length_decoys_are_explained() {
     let r = open_fs(clone_decoys().files()).disc.analyze(&RankOptions::default());
     let why = r.why.clone().unwrap();
     assert!(r.main == 9 && why.summary.contains("copies of it with parts swapped out"), "{}", r.explain());
-    assert!(why.runner_up != 0 && why.runner_up != 9 && why.summary.contains("is a decoy"), "runner-up {}: {}", why.runner_up, why.summary);
-    assert!(r.decoys.contains(&why.runner_up), "the runner-up {} is one of the decoys {:?}", why.runner_up, r.decoys);
+    assert!(
+        why.runner_up != 0 && why.runner_up != 9 && why.summary.contains("is a copy of it with parts swapped out"),
+        "runner-up {}: {}",
+        why.runner_up,
+        why.summary
+    );
+    let ru = r.candidate(why.runner_up).unwrap();
+    assert!(ru.flags.has(Flag::CLONE) && !ru.flags.has(Flag::DECOY), "the runner-up {}: {}", ru.title_num, ru.flags);
+    assert!(r.decoys.is_empty(), "clean copies aren't decoys: {:?}", r.decoys);
     let c = r.candidate(1).unwrap();
     assert!(c.reasons.iter().any(|x| x.contains("a copy of title 9 with parts swapped out")), "title 1: {:?}", c.reasons);
     assert!(r.candidate(9).unwrap().evidence.iter().any(|e| e.signal == "cloneOriginal"), "{}", r.explain());
@@ -1007,6 +1016,27 @@ fn same_length_decoys_are_explained() {
     assert!(c.flags.has(Flag::MENU_PLAY) && c.evidence.iter().any(|e| e.signal == "menuAmongClones"), "{}", r.explain());
     assert!(r.why.as_ref().unwrap().summary.contains("the menu's Play button starts it"), "{:?}", r.why);
     assert!(!r.warnings.iter().any(|w| w.contains("only the disc's own menu can tell")), "{:?}", r.warnings);
+    o.close().unwrap();
+}
+
+/// Three real variants of the film that differ only in their credits, two sharing theirs: the one
+/// with credits of its own looks like a copy, and still nothing is hidden. The pick is the film and
+/// every variant can be played from the guide.
+#[test]
+fn credit_variants_stay_visible() {
+    let folder = credit_variants().write_folder().unwrap();
+    let o = Opened::open(folder.path()).unwrap();
+    let r = o.analyze().clone();
+    assert!(r.main == 2 || r.main == 3, "{}", r.explain());
+    assert!(r.decoys.is_empty(), "decoys {:?}\n{}", r.decoys, r.explain());
+    let c = r.candidate(1).unwrap();
+    assert!(c.flags.has(Flag::CLONE) && !c.flags.has(Flag::DECOY) && c.class != CLASS_DECOY, "title 1: {} {}", c.flags, c.class);
+    let g = crate::player::guide(&o);
+    assert_eq!(g.feature.as_ref().map(|f| f.title), Some(r.main));
+    assert_eq!(g.hidden, 0, "nothing is hidden: {g:?}");
+    for t in [1, 2, 3].into_iter().filter(|&t| t != r.main) {
+        assert!(g.others.iter().chain(g.versions.iter()).any(|x| x.title == t), "title {t} can't be played from the guide: {g:?}");
+    }
     o.close().unwrap();
 }
 

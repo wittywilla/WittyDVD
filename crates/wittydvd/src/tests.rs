@@ -1428,6 +1428,38 @@ fn episodes_versions_and_decoys_of_real_discs() {
     assert!(decoys.page.as_ref().unwrap().extras.len() < 90, "decoys are listed as extras");
 }
 
+/// Under the film, Why says in full why the engine picked it and which title came next, when it isn't sure or the
+/// next best is close; a sure pick far ahead shows no such row.
+#[test]
+fn why_names_the_next_best_when_it_matters() {
+    let none = Labels::default();
+    let detail = |info: &DiscInfo| rows_of(info, &none, None, VIEWER, "wittydvd.why").into_iter().find(|r| r["id"] == "why-detail");
+    let mut info = Fixed::info(Want::default());
+    assert!(detail(&info).is_none(), "a sure pick gets no detail row");
+    let rk = info.rank.as_mut().unwrap();
+    rk.level = "medium".into();
+    rk.confidence = 0.6;
+    rk.runner_up = 1;
+    rk.margin = 8.0;
+    rk.reason = "Title 2 is the main feature because it has the most distinct video. Title 1 comes second, 8.0 points behind.".into();
+    let r = detail(&info).expect("a detail row");
+    assert_eq!(r["title"], "Next best: Title 1");
+    assert_eq!(r["subtitle"], info.rank.as_ref().unwrap().reason.as_str());
+    let why = rows_of(&info, &none, None, VIEWER, "wittydvd.why");
+    assert_eq!(why[1]["id"], "why-detail", "the detail sits right under the film: {why:?}");
+    assert!(why[0]["subtitle"].as_str().unwrap().contains("60% sure"), "{why:?}");
+    // A chosen film is the administrator's word: no engine detail.
+    let c = Choice { ttn: 1, by: 1 };
+    assert!(!rows_of(&info, &none, Some(&c), VIEWER, "wittydvd.why").iter().any(|r| r["id"] == "why-detail"));
+    // A real disc: three variants of the film a second apart; the next best is close behind.
+    let (info, _, _d) = synth(&testkit::credit_variants());
+    let rk = info.rank.as_ref().unwrap();
+    assert!(rk.runner_up > 0 && rk.reason.contains("is the main feature because"), "{rk:?}");
+    let r = detail(&info).expect("a detail row on a close call");
+    assert!(r["title"].as_str().unwrap().starts_with("Next best: Title "), "{r:?}");
+    assert_eq!(r["subtitle"], rk.reason.as_str());
+}
+
 #[test]
 fn an_encrypted_disc_gets_a_plain_refusal() {
     let mut info = Fixed::info(Want { page: true });

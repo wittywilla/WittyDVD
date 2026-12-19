@@ -128,7 +128,10 @@ title set, are grouped by length; a group of three or more is read as a vote. Ti
 same cells in the same order are one voice, so a hundred copies of one decoy don't outvote the film.
 A cell is the group's when more than half of the voices play it. A title that spends at most 0.5%
 of its play time in cells that aren't the group's is the one the others copy (`cloneOriginal`); when
-there is one, every title that spends 2% or more there is a copy (`clone`, a sign of a decoy).
+there is one, every title that spends 2% or more there is a copy (`clone`). A copy is a decoy only
+when something else about it is wrong too (scrambled or backward steps, overlapping, out-of-range,
+unlisted, hollow, repeated or zero-length cells, cell spam): real discs carry same-length variants,
+such as the film with credits in each language, and a clean copy stays visible as another cut.
 Titles with nothing in common (each from a stretch of the disc of its own) have no original: then
 only the disc's own program can pick, so the title the Play button or first play leads to gains
 `menuAmongClones`, and when none does the ranking warns that only the menu can tell. A group costs
@@ -159,7 +162,7 @@ The main title's confidence starts from its lead over the runner-up: `1 âˆ’ e^(â
 quarter of an hour of video ahead is about 0.63 and an hour is 0.98. The runner-up is the best title
 that is a different thing: not a copy or another cut of the pick, not a part of it, not a decoy, and
 on a TV disc not another episode. When every other title is a decoy, the best decoy is named as
-the runner-up in the summary (`RunnerUp`, `Margin`) and the confidence still counts the lead over
+(or else the best copy or other cut of the pick) the runner-up in the summary (`RunnerUp`, `Margin`) and the confidence still counts the lead over
 real contenders only; a close call is only warned of against a real contender. Then:
 
 - the disc starting or the Play button playing the pick raises it to at least 0.9;
@@ -196,7 +199,8 @@ A title is a **decoy** if any of these is true:
   other cells.
 - At least half its play time is in hollow cells, or repeats cells it has already played.
 - Its title set has no video files.
-- It is a copy, with parts swapped out, of another title of the same length (`clone`).
+- It is a copy, with parts swapped out, of another title of the same length (`clone`) and shows
+  another fault as well. A clean copy is another cut (`alternate`), not a decoy.
 
 ## A feature in parts
 

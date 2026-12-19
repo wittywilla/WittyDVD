@@ -2008,10 +2008,25 @@ pub(crate) fn episode_like(durations: &[f64]) -> bool {
 /// Counts the independent signs that a title is a decoy.
 pub(crate) fn decoy_signs(f: &Feat, c: &Candidate) -> i64 {
     let mut n = 0;
-    for g in [Flag::SHUFFLED, Flag::CELL_SPAM, Flag::ABSURD, Flag::LOOP, Flag::NO_VIDEO, Flag::CLONE] {
+    for g in [Flag::SHUFFLED, Flag::CELL_SPAM, Flag::ABSURD, Flag::LOOP, Flag::NO_VIDEO] {
         if c.flags.has(g) {
             n += 1;
         }
+    }
+    // A copy of another title of its length is only a decoy when something else about it is wrong
+    // too: real discs carry same-length variants (credits in each language) that a viewer may want.
+    let faults = Flag::SHUFFLED
+        | Flag::OVERLAP
+        | Flag::OUT_OF_RANGE
+        | Flag::CELL_SPAM
+        | Flag::ABSURD
+        | Flag::LOOP
+        | Flag::NO_VIDEO
+        | Flag::UNLISTED
+        | Flag::HOLLOW
+        | Flag::REPEATS;
+    if c.flags.has(Flag::CLONE) && (c.flags.any(faults) || f.zero > 0 || f.back > 0) {
+        n += 1;
     }
     if f.invalid > 0 && f.invalid * 2 >= f.seq.len() as i64 + f.invalid {
         n += 1;
