@@ -604,7 +604,6 @@ pub fn encode_vts(v: &FxVts) -> Vec<u8> {
     b
 }
 
-/// Lays out the video manager's index file.
 /// The size of one title set's attributes in VTS_ATRT, as discs write them.
 const VTS_ATTRIBUTES: usize = 542;
 
@@ -628,6 +627,7 @@ pub fn vts_atrt(d: &FxDisc) -> Vec<u8> {
     b
 }
 
+/// Lays out the video manager's index file.
 pub fn encode_vmg(d: &FxDisc) -> Vec<u8> {
     let mut tt = vec![0u8; 8 + 12 * d.titles.len()];
     put16(&mut tt, 0, d.titles.len() as i64);
