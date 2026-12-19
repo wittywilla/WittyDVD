@@ -8,7 +8,9 @@
 //! and asks the host for one frame of each (`transcode` with `still`), a few seconds in so a fade from black
 //! isn't what shows, at a thumbnail's height and the disc's own aspect. Each picture is kept in the module's
 //! data folder (`scenes/<item>/`) with an index of what was made for which disc; a row carries its picture
-//! (`images.backdrop`, read from [`route`]) once it is made. Nothing runs when nobody looks: a job runs only
+//! (`images.backdrop`, read from [`route`]) once it is made. The address carries the picture's version (the
+//! disc's key and where the chapter starts), so another disc under the same item has new addresses at once and
+//! an app may keep a picture for as long as it likes. Nothing runs when nobody looks: a job runs only
 //! after a page view, one at a time, and stops when the shelf is done or the host says no.
 
 use crate::{engine_glue, model::Title, reader};
@@ -54,17 +56,25 @@ fn index_file(dir: &Path, item: &str) -> PathBuf {
     dir.join("scenes").join(item).join("index.json")
 }
 
-/// The address an app loads chapter `n`'s picture from.
-pub fn route(item: &str, ttn: i64, n: i64) -> String {
-    format!("/api/v2/modules/wittydvd/discs/{item}/scene/{ttn}/{n}")
+/// The address an app loads chapter `n`'s picture from, at version `v` ([`version`]).
+pub fn route(item: &str, ttn: i64, n: i64, v: &str) -> String {
+    format!("/api/v2/modules/wittydvd/discs/{item}/scene/{ttn}/{n}/{v}")
+}
+
+/// A picture's version: the disc it is of ([`engine_glue::key`]) and where its chapter starts, as 16 hex digits
+/// (FNV-1a, 64 bits). The same chapter of the same disc always has the same one; anything else, another.
+pub fn version(key: &str, ttn: i64, n: i64, start_sec: f64) -> String {
+    let what = format!("{key}|{ttn}|{n}|{}", (start_sec * 1000.0).round() as i64);
+    let h = what.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3));
+    format!("{h:016x}")
 }
 
 /// What was made of one title.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Made {
-    /// The chapters that have a picture.
+    /// The chapters that have a picture, with its version.
     #[serde(default)]
-    pub made: BTreeSet<i64>,
+    pub made: BTreeMap<i64, String>,
     /// The chapters that can't have one (the disc won't play them): not asked for again.
     #[serde(default)]
     pub none: BTreeSet<i64>,
@@ -114,7 +124,7 @@ pub type Found = Vec<(i64, Option<(Media, f64)>)>;
 
 /// The chapters of `title` still to be tried, at most [`MOST`].
 pub fn wanted(title: &Title, m: &Made) -> Vec<i64> {
-    title.chapters.iter().take(MOST).map(|c| c.n).filter(|n| !m.made.contains(n) && !m.none.contains(n)).collect()
+    title.chapters.iter().take(MOST).map(|c| c.n).filter(|n| !m.made.contains_key(n) && !m.none.contains(n)).collect()
 }
 
 /// Where each wanted chapter of `title` is: its media and the second to take, by starting the title at it in a
@@ -188,7 +198,7 @@ pub async fn paint<A: Ask>(ask: &A, dir: &Path, item: &str, key: &str, ttn: i64,
                 let name = file(item, ttn, n);
                 ask.still(&request(item, &media, at, &name)?).await?;
                 if dir.join(&name).is_file() {
-                    idx.title_mut(ttn).made.insert(n);
+                    idx.title_mut(ttn).made.insert(n, version(key, ttn, n, media.start_sec));
                 } else {
                     idx.title_mut(ttn).none.insert(n);
                 }
@@ -217,9 +227,9 @@ impl Drop for Running {
     }
 }
 
-/// The chapters of `title` that have a picture, for the shelf now; when some are still to be made, starts the
+/// The chapters of `title` that have a picture, with its version, for the shelf now; when some are still to be made, starts the
 /// job that makes them in the background (unless one runs for this disc or the host said no).
-pub fn shelf(host: &HostClient, dir: &Path, item: &Item, title: &Title) -> BTreeSet<i64> {
+pub fn shelf(host: &HostClient, dir: &Path, item: &Item, title: &Title) -> BTreeMap<i64, String> {
     let key = engine_glue::key(item);
     let idx = Index::read(dir, &item.id, &key);
     let m = idx.title(title.ttn);
@@ -263,10 +273,11 @@ async fn make(host: &HostClient, dir: &Path, item: &Item, key: &str, title: &Tit
     paint(host, dir, &item.id, key, title.ttn, found).await
 }
 
-/// A made picture of chapter `n` of title `ttn`, for [`route`]; `None` when it isn't made (yet).
-pub fn picture(dir: &Path, item: &Item, ttn: i64, n: i64) -> Option<Vec<u8>> {
+/// The picture of chapter `n` of title `ttn` at version `v`, for [`route`]; `None` when it isn't made (yet)
+/// or `v` is not its version now (an old disc's).
+pub fn picture(dir: &Path, item: &Item, ttn: i64, n: i64, v: &str) -> Option<Vec<u8>> {
     let idx = Index::read(dir, &item.id, &engine_glue::key(item));
-    if !idx.title(ttn).made.contains(&n) {
+    if idx.title(ttn).made.get(&n).is_none_or(|have| have != v) {
         return None;
     }
     std::fs::read(dir.join(file(&item.id, ttn, n))).ok()

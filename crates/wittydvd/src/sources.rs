@@ -14,7 +14,7 @@ use crate::{
     store,
 };
 use serde_json::Value;
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 use witty::{
     Problem,
     module::{SourceAnswer, SourceRequest},
@@ -71,7 +71,7 @@ pub async fn answer<S: Server, E: Engine>(s: &S, e: &E, source: &str, req: &Sour
     // The Scenes shelf shows the pictures made so far and has the rest made in the background.
     let pictures = match info.page.as_ref().and_then(|p| p.main.as_ref()) {
         Some(m) if source == "wittydvd.scenes" && !info.scrambled && m.chapters.len() >= 2 => e.scene_pictures(&item, m).await,
-        _ => BTreeSet::new(),
+        _ => BTreeMap::new(),
     };
     Ok(sections::answer(&Rows {
         source,

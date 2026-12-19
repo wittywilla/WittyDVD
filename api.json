@@ -741,11 +741,11 @@
         "x-witty-auth": "user"
       }
     },
-    "/discs/{item}/scene/{ttn}/{n}": {
+    "/discs/{item}/scene/{ttn}/{n}/{v}": {
       "get": {
         "operationId": "discScenePicture",
         "summary": "A picture of a chapter of the film for a disc page's Scenes shelf, once it is made.",
-        "description": "Anyone who may see the item. The pictures are made in the background after the shelf is first shown, a few seconds into each chapter, at a thumbnail's height; the shelf links only those that are made. One that isn't made (yet), a copy-protected disc or an item that isn't this module's disc answers 404.",
+        "description": "Anyone who may see the item. The pictures are made in the background after the shelf is first shown, a few seconds into each chapter, at a thumbnail's height; the shelf links only those that are made, each at its version. A version's picture never changes (another disc under the same item has other versions), so it is served to be kept for a year. One that isn't made (yet), an old version, a copy-protected disc or an item that isn't this module's disc answers 404.",
         "parameters": [
           {
             "name": "item",
@@ -770,6 +770,15 @@
             "in": "path",
             "required": true,
             "description": "The chapter number, from 1; may end in .jpg.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "v",
+            "in": "path",
+            "required": true,
+            "description": "The picture's version, as the shelf links it: the disc and where the chapter starts; may end in .jpg.",
             "schema": {
               "type": "string"
             }

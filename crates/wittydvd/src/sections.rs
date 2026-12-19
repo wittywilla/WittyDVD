@@ -11,7 +11,7 @@ use crate::{
     model::{Choice, DiscInfo, Labels, Rank},
 };
 use serde_json::{Map, Value, json};
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 use witty::module::{SourceAnswer, SourceRequest};
 
 /// What the sections are built from.
@@ -32,8 +32,8 @@ pub struct Rows<'a> {
     pub req: &'a SourceRequest,
     /// What every play address adds from the disc's own settings (`&fx=on`), or "".
     pub play_extra: &'a str,
-    /// The film's chapters that have a picture (`pictures.rs`); the others' rows go without one.
-    pub pictures: &'a BTreeSet<i64>,
+    /// The film's chapters that have a picture, with its version (`pictures.rs`); the others' rows go without one.
+    pub pictures: &'a BTreeMap<i64, String>,
 }
 
 type Row = Map<String, Value>;
@@ -206,8 +206,8 @@ impl Rows<'_> {
                 let r = set(row(format!("scene-{}", c.n), name), "subtitle", json!(clock(c.start)));
                 let r = set(r, "route", json!(self.play(&format!("title&ttn={}&chapter={}", m.ttn, c.n))));
                 // A chapter's picture once it is made; until then the card is drawn as any row without one.
-                if self.pictures.contains(&c.n) {
-                    set(r, "images", json!({"backdrop": crate::pictures::route(self.item, m.ttn, c.n)}))
+                if let Some(v) = self.pictures.get(&c.n) {
+                    set(r, "images", json!({"backdrop": crate::pictures::route(self.item, m.ttn, c.n, v)}))
                 } else {
                     r
                 }

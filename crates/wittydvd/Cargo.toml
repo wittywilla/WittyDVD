@@ -32,7 +32,7 @@ witty-disc-routes.workspace = true
 [dev-dependencies]
 tempfile = "3"
 # The made-up host runs the module in a test of its own, as the SDK's tests do.
-tokio = { version = "1", features = ["rt-multi-thread"] }
+tokio = { version = "1", features = ["rt-multi-thread", "time"] }
 # The SDK's made-up host, for the play route's rules (setPlayRoute).
 witty-host = { git = "https://github.com/wittywilla/WittyModule", rev = "3c0665c" }
 witty-manifest = { git = "https://github.com/wittywilla/WittyModule", rev = "3c0665c" }

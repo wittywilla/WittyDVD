@@ -206,20 +206,25 @@ pub async fn do_play<S: Server, E: Engine>(s: &S, e: &E, id: &str, body: PlayBod
     Ok(Json(json!({"start": c.start, "angle": c.angle, "parental": c.parental, "feature": c.feature})))
 }
 
-/// GET /discs/{item}/scene/{ttn}/{n}: a chapter's picture for the Scenes shelf, once it is made
-/// (`pictures.rs`); anyone who may see the disc. One not made (yet) is a 404: the shelf links only made ones.
-pub async fn do_scene<S: Server>(s: &S, dir: Option<&std::path::Path>, id: &str, ttn: &str, n: &str) -> Result<Vec<u8>, Problem> {
+/// GET /discs/{item}/scene/{ttn}/{n}/{v}: a chapter's picture for the Scenes shelf at version `v`, once it is
+/// made (`pictures.rs`); anyone who may see the disc. One not made (yet), or of another version (an old disc's),
+/// is a 404: the shelf links only made ones, at their version now.
+pub async fn do_scene<S: Server>(s: &S, dir: Option<&std::path::Path>, id: &str, ttn: &str, n: &str, v: &str) -> Result<Vec<u8>, Problem> {
     who(s)?;
     let item = disc(s, id).await?;
     let num = |x: &str| x.strip_suffix(".jpg").unwrap_or(x).parse::<i64>().ok().filter(|v| *v > 0);
     let none = || Problem::new(404, "WD0408", "No such picture", "it isn't made (yet)");
     let (Some(dir), Some(ttn), Some(n)) = (dir, num(ttn), num(n)) else { return Err(none()) };
-    crate::pictures::picture(dir, &item, ttn, n).ok_or_else(none)
+    crate::pictures::picture(dir, &item, ttn, n, v.strip_suffix(".jpg").unwrap_or(v)).ok_or_else(none)
 }
 
-async fn get_scene(cx: Cx, Path((id, ttn, n)): Path<(String, String, String)>) -> Result<Response, Problem> {
-    let b = do_scene(&CxServer(&cx), witty::data().as_deref(), &id, &ttn, &n).await?;
-    Ok(([(header::CONTENT_TYPE, "image/jpeg"), (header::CACHE_CONTROL, "private, max-age=86400")], b).into_response())
+/// How long an app may keep a scene's picture: a year, never asking again.
+pub const SCENE_CACHE: &str = "private, max-age=31536000, immutable";
+
+async fn get_scene(cx: Cx, Path((id, ttn, n, v)): Path<(String, String, String, String)>) -> Result<Response, Problem> {
+    let b = do_scene(&CxServer(&cx), witty::data().as_deref(), &id, &ttn, &n, &v).await?;
+    // A version's picture never changes: another disc has other addresses.
+    Ok(([(header::CONTENT_TYPE, "image/jpeg"), (header::CACHE_CONTROL, SCENE_CACHE)], b).into_response())
 }
 
 async fn get_page(cx: Cx, Path(id): Path<String>) -> Result<Json<Value>, Problem> {
@@ -296,7 +301,7 @@ pub fn router() -> Router {
         .route("/discs/{item}/analysis", get(get_analysis).merge(post(post_analysis)))
         .route("/discs/{item}/choice", put(put_choice).merge(delete(delete_choice)))
         .route("/discs/{item}/guide", get(get_guide))
-        .route("/discs/{item}/scene/{ttn}/{n}", get(get_scene))
+        .route("/discs/{item}/scene/{ttn}/{n}/{v}", get(get_scene))
         .route("/discs/{item}/play", post(post_play))
         .route("/discs/{item}/check", post(crate::check::post_check))
         .route("/views/disc-setup", get(get_setup).merge(put(put_setup)))
