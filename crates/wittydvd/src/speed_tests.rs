@@ -107,8 +107,8 @@ fn spoiled(b: &[u8]) -> Arc<Vec<u8>> {
     Arc::new(data)
 }
 
-/// A scan case: its name, whether it is claimed, the file sent, and the files there.
-type Case<'a> = (&'a str, bool, &'a str, Vec<(&'a str, &'a Arc<Vec<u8>>)>);
+/// A scan case: its name, whether it is claimed, the file sent, the files there, and the host calls it takes.
+type Case<'a> = (&'a str, bool, &'a str, Vec<(&'a str, &'a Arc<Vec<u8>>)>, u64);
 
 // The host calls a scan makes for each kind of image, claimed or not.
 #[test]
@@ -123,23 +123,29 @@ fn scan_reads_per_image() {
     let noise: Arc<Vec<u8>> = Arc::new((0..bridge.len()).map(|i| (i * 7 % 251) as u8).collect());
     let data = spoiled(&bridge);
     let raw_data = Arc::new(crate::tests::raw_mode1(&data));
+    // Pinned: the host calls of each (before images::Blocks and the early stops, in brackets).
     let cases: [Case; 10] = [
-        ("bridge iso", true, "Films/Film.iso", vec![("Films/Film.iso", &bridge)]),
-        ("udf iso", true, "Films/Film.iso", vec![("Films/Film.iso", &udf)]),
-        ("iso9660 iso", true, "Films/Film.iso", vec![("Films/Film.iso", &iso)]),
-        ("stress disc iso", true, "Films/Film.iso", vec![("Films/Film.iso", &stress)]),
-        ("raw bin", true, "Films/Film.bin", vec![("Films/Film.bin", &raw)]),
-        ("cue + bin", true, "Films/Film.cue", vec![("Films/Film.cue", &cue), ("Films/Film.bin", &raw)]),
-        ("noise iso", false, "Films/Film.iso", vec![("Films/Film.iso", &noise)]),
-        ("data iso", false, "Films/Film.iso", vec![("Films/Film.iso", &data)]),
-        ("raw data bin", false, "Films/Film.bin", vec![("Films/Film.bin", &raw_data)]),
-        ("cue + data bin", false, "Films/Film.cue", vec![("Films/Film.cue", &cue), ("Films/Film.bin", &raw_data)]),
+        ("bridge iso", true, "Films/Film.iso", vec![("Films/Film.iso", &bridge)], 3), // (3)
+        ("udf iso", true, "Films/Film.iso", vec![("Films/Film.iso", &udf)], 3),       // (3)
+        ("iso9660 iso", true, "Films/Film.iso", vec![("Films/Film.iso", &iso)], 5),   // (5)
+        ("stress disc iso", true, "Films/Film.iso", vec![("Films/Film.iso", &stress)], 3), // (3)
+        ("raw bin", true, "Films/Film.bin", vec![("Films/Film.bin", &raw)], 8),       // (13)
+        ("cue + bin", true, "Films/Film.cue", vec![("Films/Film.cue", &cue), ("Films/Film.bin", &raw)], 6), // (6)
+        ("noise iso", false, "Films/Film.iso", vec![("Films/Film.iso", &noise)], 9),  // (11)
+        ("data iso", false, "Films/Film.iso", vec![("Films/Film.iso", &data)], 3),    // (11)
+        ("raw data bin", false, "Films/Film.bin", vec![("Films/Film.bin", &raw_data)], 8), // (13)
+        ("cue + data bin", false, "Films/Film.cue", vec![("Films/Film.cue", &cue), ("Films/Film.bin", &raw_data)], 6), // (6)
     ];
-    for (name, claim, sent, files) in cases {
+    let mut off = vec![];
+    for (name, claim, sent, files, pinned) in cases {
         let (got, calls, bytes) = scan(sent, &files);
         eprintln!("speed: scan {name}: claimed {got}, {calls} host calls, {bytes} bytes");
         assert_eq!(got, claim, "{name}");
+        if calls != pinned {
+            off.push((name, calls, pinned));
+        }
     }
+    assert!(off.is_empty(), "host calls (got, pinned): {off:?}");
 }
 
 // The host calls the player makes to open an image item and rank it.
@@ -159,6 +165,7 @@ fn open_reads_per_item() {
         let took = t.elapsed();
         let (ranked, rank_bytes) = count.take();
         o.close().unwrap();
+        assert_eq!((opened, ranked), if name == "simple movie" { (3, 5) } else { (13, 5) }, "{name}: host calls to open, to rank");
         eprintln!(
             "speed: open {name}: {opened} host calls, {open_bytes} bytes to open; {ranked} calls, {rank_bytes} bytes to rank; main {}; {took:?}",
             info.engine_main

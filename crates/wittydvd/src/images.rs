@@ -64,10 +64,11 @@ pub fn open_dvd(src: Arc<dyn RangeSource>, path: &str) -> io::Result<ImageFs> {
     if PLAIN.contains(&ending(name).as_str()) {
         let size = fs.stat(&rooted)?.len;
         let file = fs.open(&rooted)?;
-        // Raw sectors start with their sync pattern: no file system of 2048-byte sectors is read from them, so
-        // the image goes straight to its data track without looking for one.
+        // A `.bin` is mostly raw sectors, which start with their sync pattern: no file system of 2048-byte
+        // sectors is read from them, so such an image goes straight to its data track. (An `.iso` or `.img` is
+        // mostly plain, and its file systems don't need its first block: it isn't read for this.)
         let mut head = [0u8; 12];
-        let raw = Bytes(file.clone()).read_at(&mut head, 0)? == head.len() && head == SYNC;
+        let raw = ending(name) == "bin" && Bytes(file.clone()).read_at(&mut head, 0)? == head.len() && head == SYNC;
         if !raw {
             match ImageFs::from_image(name, Bytes(file), size) {
                 Ok(dvd) if kind(&dvd) == Some(Kind::Dvd) => return Ok(dvd),
