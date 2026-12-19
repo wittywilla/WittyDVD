@@ -99,8 +99,10 @@ A title's page is a built-in SDUI page. The module's sections are `inserts` into
 whose `source` is `wittydvd.<name>` with `item: "$item"`. The host answers each by calling the module's
 `uiSource` (`POST /v1/ui/sources/{source}`), registered with `Module::source(name, handler)`; the request's
 `params.item` is the item; the handler answers `SourceAnswer { items, next, total }` for DVDs the person may
-see and nothing otherwise. The commands (`wittydvd.choose`, `clearChoice`, `rank`) name the module's own
-operation by `call` (`chooseFilm`, `clearChoice`, `rankDisc`). `GET /discs/{item}` is the JSON page for
+see and nothing otherwise. The commands (`wittydvd:choose`, `wittydvd:clearChoice`, `wittydvd:rank`) have no `call`: the
+server strips `wittydvd:` and calls `uiCommand`, registered with `Module::command(name, handler)`
+(`commands.rs`). Each answers 200 with an SDUI Answer, `{"refresh": true}` when done and `errors.ttn` for a
+title the form got wrong; a Problem is only for a failure (403, an unreadable disc). `GET /discs/{item}` is the JSON page for
 anything that wants the disc's titles at once (apps and the player). The WittyPhotos port uses the same pieces
 (`sources.rs`, `screens.json`) but its own `pages`; the schema's text says inserts are for built-in pages and
 names `home`, but 0.9 inserted into `detail` and the 0.10 schema does not restrict the page id. To be

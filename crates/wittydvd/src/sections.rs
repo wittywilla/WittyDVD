@@ -147,7 +147,7 @@ impl Rows<'_> {
     }
 
     fn command(&self, op: &str, params: Option<Value>) -> Value {
-        let mut a = json!({"type": "command", "op": format!("wittydvd.{op}"), "item": self.item});
+        let mut a = json!({"type": "command", "op": format!("wittydvd:{op}"), "item": self.item});
         if let Some(p) = params {
             a["params"] = p;
         }

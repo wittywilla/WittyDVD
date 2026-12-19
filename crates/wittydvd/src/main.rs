@@ -8,6 +8,7 @@
 
 mod check;
 mod cli;
+mod commands;
 mod disckey;
 mod engine_glue;
 mod host;
@@ -102,6 +103,10 @@ fn module() -> witty::Module {
     for name in sources::NAMES {
         module =
             module.source(name, move |cx, req| async move { sources::answer(&CxServer(&cx), &engine_glue::Real(&cx), name, &req).await });
+    }
+    for name in commands::NAMES {
+        module =
+            module.command(name, move |cx, req| async move { commands::run(&CxServer(&cx), &engine_glue::Real(&cx), name, &req).await });
     }
     module
 }

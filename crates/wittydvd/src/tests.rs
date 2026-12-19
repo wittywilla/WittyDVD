@@ -1202,8 +1202,8 @@ fn sources() {
     let why = rows_of(&info, &none, None, ADMIN, "wittydvd.why");
     assert!(why.len() >= 3 && why[0]["title"] == "Title 2 is the film", "why: {why:?}");
     let op = |r: &Value| r["action"]["op"].as_str().unwrap_or("").to_owned();
-    assert!(why.iter().any(|r| op(r) == "wittydvd.choose" && r["action"]["params"]["ttn"] == 1), "no choose: {why:?}");
-    assert!(why.iter().any(|r| op(r) == "wittydvd.rank"), "no rank: {why:?}");
+    assert!(why.iter().any(|r| op(r) == "wittydvd:choose" && r["action"]["params"]["ttn"] == 1), "no choose: {why:?}");
+    assert!(why.iter().any(|r| op(r) == "wittydvd:rank"), "no rank: {why:?}");
     assert!(why.iter().all(|r| r["action"]["item"].is_null() || r["action"]["item"] == "7"));
     for r in rows_of(&info, &none, None, VIEWER, "wittydvd.why") {
         assert!(r["action"].is_null(), "a viewer's row runs {}", op(&r));
@@ -1220,7 +1220,7 @@ fn sources() {
     let c = Choice { ttn: 1, by: 1 };
     let why = rows_of(&info, &none, Some(&c), ADMIN, "wittydvd.why");
     assert_eq!(why[0]["title"], "Title 1 was chosen as the film");
-    assert!(why.iter().any(|r| op(r) == "wittydvd.clearChoice"), "{why:?}");
+    assert!(why.iter().any(|r| op(r) == "wittydvd:clearChoice"), "{why:?}");
     // Paging.
     let req = SourceRequest { limit: Some(1), ..Default::default() };
     let r = Rows { source: "wittydvd.why", item: "7", info: &info, labels: &none, choice: None, who: ADMIN, req: &req, play_extra: "" };
@@ -1228,30 +1228,71 @@ fn sources() {
     assert!(a.items.len() == 1 && a.next.as_deref() == Some("1") && a.total.is_some_and(|t| t >= 3));
 }
 
-// TestCommands: the module's commands are its own routes, each by operationId.
+// TestCommands: the module's commands are `wittydvd:<op>`, run by its `uiCommand` (no `call`, no `path`), one
+// for each name it registers.
 #[test]
 fn commands() {
     let screens = file("screens.json");
-    let api = file("api.json");
-    let ops: Vec<_> = api["paths"]
-        .as_object()
-        .unwrap()
-        .values()
-        .flat_map(|p| p.as_object().unwrap().values())
-        .filter_map(|o| o["operationId"].as_str())
-        .collect();
     let cmds = screens["commands"].as_array().unwrap();
-    let mut seen: Vec<_> = cmds.iter().map(|c| c["id"].as_str().or(c["op"].as_str()).unwrap_or("?").to_owned()).collect();
-    seen.sort();
-    assert_eq!(cmds.len(), 3, "a DVD has three commands: {seen:?}");
+    let mut ops: Vec<_> = cmds.iter().map(|c| c["op"].as_str().unwrap_or("?").to_owned()).collect();
+    ops.sort();
+    assert_eq!(ops, ["wittydvd:choose", "wittydvd:clearChoice", "wittydvd:rank"]);
     for c in cmds {
-        let call = c["call"].as_str().unwrap_or_else(|| panic!("{c} doesn't call a route"));
-        assert!(ops.contains(&call), "{call} isn't an operation of api.json");
+        assert!(c.get("call").is_none() && c.get("path").is_none() && c.get("body").is_none(), "{c} goes to a route");
+        let name = c["op"].as_str().unwrap().strip_prefix("wittydvd:").unwrap();
+        assert!(crate::commands::NAMES.contains(&name), "{name} isn't registered");
     }
-    let text = serde_json::to_string(cmds).unwrap();
-    for op in ["chooseFilm", "clearChoice", "rankDisc"] {
-        assert!(text.contains(op), "{op} isn't a command");
+}
+
+// The commands answer SDUI Answers: `{"refresh": true}` when done, `errors.ttn` for a title the form got wrong.
+// Failures are Problems: a viewer, no item, a command WittyDVD doesn't have.
+#[tokio::test]
+async fn commands_answer_what_the_app_shows_next() {
+    use crate::commands::run;
+    use witty::module::CommandRequest;
+    let admin = Fake::as_person(1, true);
+    let viewer = Fake::as_person(2, false);
+    let ask = |ttn: Option<Value>| CommandRequest {
+        screen: "detail".into(),
+        item: Some("7".into()),
+        params: ttn.map(|t| BTreeMap::from([("ttn".to_owned(), t)])).unwrap_or_default(),
+        ..Default::default()
+    };
+    let refresh = BTreeMap::from([("refresh".to_owned(), json!(true))]);
+    assert_eq!(run(&admin, &Fixed, "choose", &ask(Some(json!(1)))).await.unwrap(), refresh);
+    assert_eq!(store::choice(&admin, "7").await.unwrap(), Some(Choice { ttn: 1, by: 1 }));
+    assert_eq!(run(&admin, &Fixed, "clearChoice", &ask(None)).await.unwrap(), refresh);
+    assert_eq!(store::choice(&admin, "7").await.unwrap(), None);
+    // A form sends the digits.
+    assert_eq!(run(&admin, &Fixed, "choose", &ask(Some(json!("1")))).await.unwrap(), refresh);
+    assert_eq!(run(&admin, &Fixed, "rank", &ask(None)).await.unwrap(), refresh);
+    for (ttn, says) in
+        [(None, "Say which title."), (Some(json!("x")), "Say which title."), (Some(json!(9)), "This disc has no such title.")]
+    {
+        let a = run(&admin, &Fixed, "choose", &ask(ttn)).await.unwrap();
+        assert_eq!(a, BTreeMap::from([("errors".to_owned(), json!({"ttn": says}))]));
     }
+    assert_eq!(run(&viewer, &Fixed, "rank", &ask(None)).await.unwrap_err().status, 403);
+    assert_eq!(run(&viewer, &Fixed, "choose", &ask(Some(json!(1)))).await.unwrap_err().status, 403);
+    let no_item = CommandRequest { screen: "detail".into(), ..Default::default() };
+    assert_eq!(run(&admin, &Fixed, "rank", &no_item).await.unwrap_err().status, 400);
+    let p = run(&admin, &Fixed, "play", &ask(None)).await.unwrap_err();
+    assert_eq!((p.status, p.code.as_str()), (404, "WM4001"));
+}
+
+// On a host: the server calls `uiCommand` with the name, WittyDVD's own process answers with an Answer, and a
+// command it doesn't have is 404 WM4001.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_command_runs_in_the_module_on_the_host() {
+    let exe = std::env::current_exe().unwrap().to_string_lossy().into_owned();
+    let (_dir, h) = made_up_host_running(vec![exe, "--exact".into(), "tests::child".into(), "--nocapture".into()]);
+    let admin = witty_host::people().into_iter().find(|p| p.admin).expect("an administrator");
+    let req = witty::module::CommandRequest { screen: "detail".into(), item: Some("dvd-1".into()), ..Default::default() };
+    let a = h.command(Some(&admin), "choose", &req).await.unwrap();
+    assert_eq!(a, BTreeMap::from([("errors".to_owned(), json!({"ttn": "Say which title."}))]));
+    let p = h.command(Some(&admin), "eject", &req).await.unwrap_err();
+    assert_eq!((p.status, p.code.as_str()), (404, "WM4001"));
+    h.stop().await;
 }
 
 // sdui_test.go: the file belongs to this module and its sections are the sources it answers.
