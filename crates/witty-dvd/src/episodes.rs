@@ -695,7 +695,8 @@ impl<'a> Analysis<'a> {
                 | Flag::CELL_SPAM
                 | Flag::ABSURD
                 | Flag::NO_VIDEO
-                | Flag::SHUFFLED,
+                | Flag::SHUFFLED
+                | Flag::CLONE,
         ) {
             conf *= 0.7;
         }
@@ -743,6 +744,16 @@ impl<'a> Analysis<'a> {
             why.runner_up = rv.title_num;
             why.margin = round1(margin);
             why.summary += &format!(" Title {} comes second, {:.1} points behind.", rv.title_num, margin);
+        } else if let Some(d) = self.r.candidates.iter().find(|c| c.title_num != main_title && c.class == CLASS_DECOY) {
+            // No other title is a contender; the best decoy is still named, as the one that came
+            // closest. The confidence stays with the lead over real contenders.
+            let behind = main.score - d.score;
+            why.runner_up = d.title_num;
+            why.margin = round1(behind);
+            why.summary += &format!(
+                " No other title is a contender: the best of the rest, title {}, is a decoy, {:.1} points behind.",
+                d.title_num, behind
+            );
         }
         self.r.decisions.push(why);
 
@@ -920,6 +931,7 @@ impl<'a> Analysis<'a> {
             && w.runner_up != 0
             && w.margin < 5.0
             && let Some(next) = self.r.candidate(w.runner_up)
+            && next.class != CLASS_DECOY
         {
             let s = format!(
                 "Close call: title {} scores {:.1} against title {}'s {:.1}. The disc's own menu is the surer guide.",
@@ -966,6 +978,9 @@ impl Ranking {
         if c.flags.has(Flag::FIRST_PLAY) {
             parts.push("the disc starts it by itself".to_string());
         }
+        if c.evidence.iter().any(|e| e.signal == "cloneOriginal") {
+            parts.push("the other titles of its length are copies of it with parts swapped out".to_string());
+        }
         let most = !self.candidates.iter().any(|o| o.distinct > c.distinct && o.class != CLASS_DECOY);
         match &self.feature {
             Some(pl) if pl.source == "chain" => parts.push(format!(
@@ -976,7 +991,7 @@ impl Ranking {
             _ if most => parts.push(format!("it has the most distinct video ({})", fmt_dur(c.distinct))),
             _ => parts.push(format!("it has {} of distinct video and the best score", fmt_dur(c.distinct))),
         }
-        if !c.flags.any(Flag::SHUFFLED | Flag::REPEATS | Flag::OUT_OF_RANGE | Flag::UNLISTED | Flag::HOLLOW | Flag::OVERLAP) {
+        if !c.flags.any(Flag::SHUFFLED | Flag::REPEATS | Flag::OUT_OF_RANGE | Flag::UNLISTED | Flag::HOLLOW | Flag::OVERLAP | Flag::CLONE) {
             parts.push("it plays its cells in order with nothing repeated or out of range".to_string());
         }
         parts.join(", ")

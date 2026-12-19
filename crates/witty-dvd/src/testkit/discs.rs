@@ -199,3 +199,146 @@ pub fn stress_disc(pgcs_per_title: usize) -> FxDisc {
         ..Default::default()
     }
 }
+
+/// A film of 28 cells (1:52:00) with 200 sectors of other video after each cell: room for a copy of
+/// it to swap a cell for one of the same length that isn't the film's, and still play forwards.
+pub fn gapped_feature() -> Vec<FxCell> {
+    (0..28u32).map(|i| FxCell { first: i * 1200, last: i * 1200 + 999, dur: 4.0 * MIN, ..Default::default() }).collect()
+}
+
+/// The cell in the gap after `gapped_feature`'s cell `i`: as long as it, of other video.
+pub fn gap_cell(i: usize) -> FxCell {
+    let f = i as u32 * 1200 + 1000;
+    FxCell { first: f, last: f + 199, dur: 4.0 * MIN, ..Default::default() }
+}
+
+/// Twelve titles that all last 1:52:00, play forwards and are clean. Title 9 is the film; each of
+/// the others is the film with one or two of its cells swapped for a cell of its own of the same
+/// length. Nothing about one title alone tells them apart. First play goes to a menu whose Play
+/// button plays title 9; two more buttons play titles 1 and 2.
+pub fn clone_decoys() -> FxDisc {
+    const REAL: i64 = 9;
+    let film = gapped_feature();
+    let mut pgcs = Vec::new();
+    for t in 1..=12i64 {
+        let mut cells = film.clone();
+        if t != REAL {
+            let a = (t as usize * 5) % 28;
+            cells[a] = gap_cell(a);
+            if t % 2 == 0 {
+                let b = (t as usize * 11 + 3) % 28;
+                cells[b] = gap_cell(b);
+            }
+        }
+        pgcs.push(FxPgc { title: t, cells, ..Default::default() });
+    }
+    FxDisc {
+        titles: titles_for(1, 12),
+        first_play: Some(vec![jump_title_menu()]),
+        menus: vec![FxPgc { menu: 2, buttons: vec![jump_tt(REAL), jump_tt(1), jump_tt(2)], ..Default::default() }],
+        vts: vec![FxVts { title_sectors: 34000, audio: 1, pgcs, ..Default::default() }],
+        ..Default::default()
+    }
+}
+
+/// Ten titles that all last 1:52:00 and play the same 28 cells. Title 6 is the film, in disc order;
+/// the others play its cells in orders that jump back, from one swapped pair to the film reversed.
+pub fn scrambled_decoys() -> FxDisc {
+    const REAL: i64 = 6;
+    let film = feature28();
+    let n = film.len();
+    let id: Vec<usize> = (0..n).collect();
+    let swap = |a: usize, b: usize| {
+        let mut o = id.clone();
+        o.swap(a, b);
+        o
+    };
+    let rotate = |k: usize| -> Vec<usize> { (0..n).map(|i| (i + k) % n).collect() };
+    let orders: Vec<Vec<usize>> = vec![
+        swap(3, 4),                                           // one pair of neighbours swapped
+        id.iter().rev().copied().collect(),                   // reversed
+        rotate(14),                                           // halves swapped
+        (0..n).step_by(2).chain((1..n).step_by(2)).collect(), // every other cell, then the rest
+        (0..4).chain(8..n).chain(4..8).collect(),             // a block moved to the end
+        id.clone(),                                           // the film
+        swap(2, 20),                                          // two cells far apart swapped
+        rotate(1),                                            // the first cell moved to the end
+        (0..n).map(|i| i ^ 1).collect(),                      // every pair swapped
+        std::iter::once(n - 1).chain(0..n - 1).collect(),     // the last cell moved to the front
+    ];
+    let pgcs = orders
+        .iter()
+        .enumerate()
+        .map(|(i, o)| FxPgc { title: i as i64 + 1, cells: o.iter().map(|&k| film[k].clone()).collect(), ..Default::default() })
+        .collect();
+    debug_assert_eq!(orders[REAL as usize - 1], id);
+    FxDisc {
+        titles: titles_for(1, 10),
+        vts: vec![FxVts { title_sectors: 30000, audio: 1, pgcs, ..Default::default() }],
+        ..Default::default()
+    }
+}
+
+/// Eight titles. Title 4 is the film (28 cells, 1:52:00). Titles 1 and 2 last as long and play
+/// forwards, from cells that lie over each other: title 1's overlap their neighbours by 400 sectors,
+/// title 2's start at the same four VOBUs again and again. Titles 3, 5 and 6 are the film with one
+/// cell swapped for a cell past the end of the title VOB, so they last as long too; title 3 also
+/// carries three zero-length cells. Title 7 is a trailer and title 8 a featurette.
+pub fn overlapping_decoys() -> FxDisc {
+    let film = feature28();
+    let staggered: Vec<FxCell> =
+        (0..28u32).map(|i| FxCell { first: i * 600, last: i * 600 + 999, dur: 4.0 * MIN, ..Default::default() }).collect();
+    let reused: Vec<FxCell> = (0..28u32)
+        .map(|i| {
+            let f = (i / 7) * 1000;
+            FxCell { first: f, last: f + 999 + (i % 7) * 10, dur: 4.0 * MIN, ..Default::default() }
+        })
+        .collect();
+    let salted = |k: usize, at: u32| {
+        let mut c = film.clone();
+        c[k] = FxCell { first: at, last: at + 999, dur: 4.0 * MIN, ..Default::default() };
+        c
+    };
+    let mut zeroes = salted(10, 90000);
+    for (i, k) in [3usize, 12, 20].into_iter().enumerate() {
+        let s = 29000 + i as u32 * 10;
+        zeroes.insert(k, FxCell { first: s, last: s, dur: 0.0, ..Default::default() });
+    }
+    let pgc = |title: i64, cells: Vec<FxCell>| FxPgc { title, cells, ..Default::default() };
+    FxDisc {
+        titles: titles_for(1, 8),
+        vts: vec![FxVts {
+            title_sectors: 40000,
+            audio: 1,
+            no_cadt: true,
+            no_admap: true,
+            pgcs: vec![
+                pgc(1, staggered),
+                pgc(2, reused),
+                pgc(3, zeroes),
+                pgc(4, film.clone()),
+                pgc(5, salted(15, 91000)),
+                pgc(6, salted(22, 92000)),
+                pgc(7, cells_at(34000, 1, 3.0 * MIN, 1000)),
+                pgc(8, cells_at(30000, 4, 5.0 * MIN, 1000)),
+            ],
+            ..Default::default()
+        }],
+        ..Default::default()
+    }
+}
+
+/// Eight titles that each last 1:52:00, play forwards and are clean, each from a stretch of the disc
+/// of its own: nothing in the index tells the film from the rest. First play goes to a menu whose
+/// Play button plays title 5, the film.
+pub fn lookalike_titles() -> FxDisc {
+    let pgcs =
+        (1..=8i64).map(|t| FxPgc { title: t, cells: cells_at((t as u32 - 1) * 4200, 28, 4.0 * MIN, 150), ..Default::default() }).collect();
+    FxDisc {
+        titles: titles_for(1, 8),
+        first_play: Some(vec![jump_title_menu()]),
+        menus: vec![FxPgc { menu: 2, buttons: vec![jump_tt(5)], ..Default::default() }],
+        vts: vec![FxVts { title_sectors: 34000, audio: 1, pgcs, ..Default::default() }],
+        ..Default::default()
+    }
+}

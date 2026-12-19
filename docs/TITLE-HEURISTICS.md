@@ -45,7 +45,7 @@ A `Ranking` holds:
 `Flags` serialises as a list of names: `main`, `decoy`, `menuTarget`, `menuPlay`, `firstPlay`,
 `intro`, `episode`, `playAll`, `duplicate`, `shuffled`, `outOfRange`, `repeats`, `cellSpam`, `loop`,
 `absurd`, `badChapters`, `fromBackup`, `alternate`, `unlisted`, `hollow`, `overlap`, `unreachable`,
-`assembled`, `part`, `noVideo` and `truncated`. Names are only ever added.
+`assembled`, `part`, `noVideo`, `truncated` and `clone`. Names are only ever added.
 
 A `TitleSummary` (from `Candidate.Summary()` or `MainTitle`) says where its chapter times come from
 (`ChapterSource`), whether cell times had to be worked out (`Estimated`), and how its cells were
@@ -110,11 +110,29 @@ name in the first column is the `Signal` of the evidence.
 | `menuButton` | +4 | A button of the first menu plays it, in a dry run |
 | `menuPlay` | +25, and +0.35 per minute of its video | The first menu's default button plays it, in a dry run (opened discs) |
 | `unreachable` | −25 | No command and no menu button leads to it. Only said when every menu's buttons were read |
+| `clone` | −25 | One of three or more titles of the same length (within a second, or a thousandth of it) whose cells are the film's but for 2% or more of its play time, where one of them plays only cells most of them share (see below) |
+| `menuAmongClones` | +15 | Among titles of the same length, the menu's Play button or first play leads to it |
 | `continues` | the video of the titles it runs on into | When it ends the disc plays on into other titles by itself: one feature in parts |
 
 Some signals add a remark and no points: `assembled`, `guarded`, `commandLoop`, `partOfFeature`,
 `pastVOBEnd`, `pastFileEnd`, `fromBackup`, `timesEstimated`, `chaptersFromPrograms`, `truncated`,
-`intro`, `episode`, `playAll`, `alternateCut` and `picked`.
+`intro`, `episode`, `playAll`, `alternateCut`, `cloneOriginal` and `picked`.
+
+### Titles of the same length
+
+Structure protection can fill a disc with titles that last exactly as long as the film, each the
+film's cells in the film's order with a cell or two swapped for one of the same length that isn't
+the film's. Each looks clean by itself: forwards, listed, readable, as much video as the film. Side
+by side they give themselves away. Titles of 20 minutes or more that aren't decoys already, in one
+title set, are grouped by length; a group of three or more is read as a vote. Titles that play the
+same cells in the same order are one voice, so a hundred copies of one decoy don't outvote the film.
+A cell is the group's when more than half of the voices play it. A title that spends at most 0.5%
+of its play time in cells that aren't the group's is the one the others copy (`cloneOriginal`); when
+there is one, every title that spends 2% or more there is a copy (`clone`, a sign of a decoy).
+Titles with nothing in common (each from a stretch of the disc of its own) have no original: then
+only the disc's own program can pick, so the title the Play button or first play leads to gains
+`menuAmongClones`, and when none does the ranking warns that only the menu can tell. A group costs
+the comparison budget twice its cells.
 
 By itself, `RankOptions.FileSectors` never changes a score, so `MainTitle` gives the same answer for
 an image and for a copy of its index files. `Opened.Analyze` sets `FilesKnown` when the disc has VOB
@@ -140,7 +158,9 @@ Three readings, from sure to thorough:
 The main title's confidence starts from its lead over the runner-up: `1 − e^(−lead/15)`, so a
 quarter of an hour of video ahead is about 0.63 and an hour is 0.98. The runner-up is the best title
 that is a different thing: not a copy or another cut of the pick, not a part of it, not a decoy, and
-on a TV disc not another episode. Then:
+on a TV disc not another episode. When every other title is a decoy, the best decoy is named as
+the runner-up in the summary (`RunnerUp`, `Margin`) and the confidence still counts the lead over
+real contenders only; a close call is only warned of against a real contender. Then:
 
 - the disc starting or the Play button playing the pick raises it to at least 0.9;
 - any sign of damage in the pick itself (cells out of range, repeated, unlisted, hollow or
@@ -176,6 +196,7 @@ A title is a **decoy** if any of these is true:
   other cells.
 - At least half its play time is in hollow cells, or repeats cells it has already played.
 - Its title set has no video files.
+- It is a copy, with parts swapped out, of another title of the same length (`clone`).
 
 ## A feature in parts
 
@@ -249,6 +270,8 @@ count that isn't the chain count.
   generator in `fixture_test.go` and `synth_test.go`, one per pattern in `scenarios_test.go`. The
   generator writes what the public references say these layouts look like. Real protection schemes
   vary, and the weights may need tuning once real discs are seen.
+- **Titles of the film's length with nothing in common can't be told apart from the index.** With
+  no title the others copy, only the menu's Play button or first play picks; `MainTitle` warns.
 - **Decoys made of real, listed video in a believable order can't be told from a film by structure.**
   A title that plays the film's cells in order with a trailer's cells spliced in looks like a longer
   cut and has more distinct video. Only the disc's own program tells them apart: first play, the
