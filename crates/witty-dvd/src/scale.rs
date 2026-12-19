@@ -410,7 +410,7 @@ mod tests {
             if !(8..42).contains(&v) || u > 14 || (i / 18 + line) % 6 == 0 {
                 return None;
             }
-            let stroke = u < 3 || u > 11 || (v + u) % 13 < 3;
+            let stroke = !(3..=11).contains(&u) || (v + u) % 13 < 3;
             let outline = u == 3 || u == 11;
             if outline {
                 Some(BLACK)
