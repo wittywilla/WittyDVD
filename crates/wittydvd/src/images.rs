@@ -12,13 +12,17 @@
 //! the file the scan sent and, for a sheet, the files beside it; in the player, the item's own files
 //! (`readItemFile`). `witty-disc-image`'s [`RangeFs`] makes that a file system the image readers open.
 
-use std::{collections::HashMap, io, sync::Arc};
+use std::{
+    collections::HashMap,
+    io,
+    sync::{Arc, Mutex},
+};
 use witty_disc_fs::{DiscFs, Image, ImageFs, Kind, kind};
 use witty_disc_image::{
     Disc,
     fs::{
         Fs, Src,
-        range::{RANGE_PART, RangeFs, RangePart, RangeSource},
+        range::{RANGE_BLOCK, RANGE_PART, RangeFs, RangePart, RangeSource},
     },
 };
 
@@ -51,7 +55,7 @@ pub fn is_sheet(name: &str) -> bool {
 /// that isn't WittyDVD's is ever played or claimed as a DVD.
 pub fn open_dvd(src: Arc<dyn RangeSource>, path: &str) -> io::Result<ImageFs> {
     let name = path.rsplit('/').next().unwrap_or(path);
-    let fs = Arc::new(RangeFs::new(src));
+    let fs = Arc::new(RangeFs::new(Arc::new(Blocks::new(src))));
     let rooted = RangeFs::path_of(path);
     // The common case first: a plain image of 2048-byte sectors needs no unwrapping.
     if PLAIN.contains(&ending(name).as_str()) {
@@ -73,6 +77,78 @@ pub fn open_dvd(src: Arc<dyn RangeSource>, path: &str) -> io::Result<ImageFs> {
         }
     }
     Err(not_a_dvd("no track of it holds a DVD"))
+}
+
+/// How many blocks [`Blocks`] keeps: a megabyte.
+pub const KEEP: usize = 16;
+
+/// A [`RangeSource`] that asks for every small read as whole aligned blocks of [`RANGE_BLOCK`] and keeps the
+/// latest [`KEEP`] of them, of any file. The file systems' small reads, the size of a file and the second look
+/// at an image (as a CD-style image, after it wasn't plain sectors) are answered from what the host already
+/// sent: each host call is a round trip, and a small machine's library has thousands of images. Reads bigger
+/// than a block go straight through.
+pub struct Blocks {
+    src: Arc<dyn RangeSource>,
+    /// (path, block start, the block), newest last.
+    kept: Mutex<Vec<(String, u64, Arc<RangePart>)>>,
+}
+
+impl Blocks {
+    /// Reads through `src`.
+    pub fn new(src: Arc<dyn RangeSource>) -> Self {
+        Self { src, kept: Mutex::new(Vec::with_capacity(KEEP)) }
+    }
+
+    fn block(&self, path: &str, start: u64) -> io::Result<Arc<RangePart>> {
+        {
+            let mut kept = self.kept.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(i) = kept.iter().position(|(p, s, _)| *s == start && p == path) {
+                let hit = kept.remove(i);
+                let part = hit.2.clone();
+                kept.push(hit);
+                return Ok(part);
+            }
+        }
+        let part = Arc::new(self.src.read_range(path, start, RANGE_BLOCK)?);
+        let mut kept = self.kept.lock().unwrap_or_else(|e| e.into_inner());
+        if kept.len() >= KEEP {
+            kept.remove(0);
+        }
+        kept.push((path.to_owned(), start, part.clone()));
+        Ok(part)
+    }
+}
+
+impl RangeSource for Blocks {
+    fn read_range(&self, path: &str, off: u64, len: u64) -> io::Result<RangePart> {
+        if len == 0 || len > RANGE_BLOCK {
+            return self.src.read_range(path, off, len);
+        }
+        let want = len as usize;
+        let mut bytes = Vec::with_capacity(want);
+        let mut total = 0;
+        while bytes.len() < want {
+            let at = off + bytes.len() as u64;
+            let start = at - at % RANGE_BLOCK;
+            let block = self.block(path, start)?;
+            total = block.total;
+            let have = block.bytes.get((at - start) as usize..).unwrap_or_default();
+            let n = have.len().min(want - bytes.len());
+            bytes.extend_from_slice(&have[..n]);
+            // A block shorter than a block is the file's end.
+            if n == 0 || (block.bytes.len() as u64) < RANGE_BLOCK {
+                break;
+            }
+        }
+        Ok(RangePart { bytes, total })
+    }
+
+    fn size(&self, path: &str) -> Option<u64> {
+        self.src.size(path).or_else(|| {
+            let kept = self.kept.lock().unwrap_or_else(|e| e.into_inner());
+            kept.iter().find(|(p, _, _)| p == path).map(|(_, _, b)| b.total)
+        })
+    }
 }
 
 fn not_a_dvd(why: &str) -> io::Error {

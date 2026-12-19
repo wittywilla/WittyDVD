@@ -201,3 +201,55 @@ fn seek_cost_one_vobu_cells() {
     }
     eprintln!("speed: one-VOBU seek all: {reads} reads, {sectors} sectors");
 }
+
+// Opening the stress disc as a player does (a session: the index files, the protection check, the ranking) and
+// what ranking it a second time on its own would add, as the protection check once did (`Disc::main_title`).
+#[test]
+fn session_open_cost() {
+    let t = stress_disc(30).write_folder().unwrap();
+    let (mut opens, mut again) = (vec![], vec![]);
+    for _ in 0..3 {
+        let start = Instant::now();
+        let s = open_session(witty_disc_fs::open_path(t.path()).unwrap(), false, Prefs::default()).unwrap();
+        let info = s.info();
+        opens.push(start.elapsed());
+        assert_eq!(info.main, 42);
+        let o = crate::open::Opened::from_fs(witty_disc_fs::open_path(t.path()).unwrap(), "").unwrap();
+        let start = Instant::now();
+        assert_eq!(o.disc.main_title().map(|m| m.number), Some(42));
+        again.push(start.elapsed());
+    }
+    eprintln!("speed: session open stress 30: {:?} with its one ranking; a second ranking adds {:?}", median(opens), median(again));
+}
+
+// Where opening the stress disc's index files goes: parsing each, and the cross-check of their tables.
+#[test]
+fn open_phases() {
+    for n in [30, 80] {
+        let files = stress_disc(n).files();
+        let (mut vmgs, mut vtss, mut checks, mut drops) = (vec![], vec![], vec![], vec![]);
+        for _ in 0..5 {
+            let t = Instant::now();
+            let vmg = crate::ifo::parse_vmg(&files["VIDEO_TS/VIDEO_TS.IFO"]).unwrap();
+            vmgs.push(t.elapsed());
+            let t = Instant::now();
+            let vts = crate::ifo::parse_vts(&files[VTS_IFO], 1).unwrap();
+            vtss.push(t.elapsed());
+            let mut d = crate::ifo::Disc { vmg: Some(vmg), ..Default::default() };
+            d.vts.insert(1, vts);
+            let t = Instant::now();
+            let fixes = d.cross_check();
+            checks.push(t.elapsed());
+            let t = Instant::now();
+            drop((d, fixes));
+            drops.push(t.elapsed());
+        }
+        eprintln!(
+            "speed: open phases stress {n}: VMG {:?}, VTS {:?}, cross-check {:?}, drop {:?}",
+            median(vmgs),
+            median(vtss),
+            median(checks),
+            median(drops)
+        );
+    }
+}
