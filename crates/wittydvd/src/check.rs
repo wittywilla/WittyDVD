@@ -150,7 +150,7 @@ impl Checks for Real<'_> {
                 .list_items(&witty::host::ListItemsParams { kind: Some("dvd".into()), limit: Some(PAGE), cursor, ..Default::default() })
                 .await?;
             all.extend(page.items.into_iter().filter(crate::routes::is_dvd));
-            match page.next_cursor {
+            match page.next {
                 Some(next) => cursor = Some(next),
                 None => return Ok(all),
             }
