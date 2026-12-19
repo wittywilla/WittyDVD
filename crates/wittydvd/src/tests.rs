@@ -1926,7 +1926,7 @@ async fn a_host_that_refuses_stills_leaves_the_scenes_as_they_were() {
     assert!(Index::read(h.data(), &item.id, &key).title(title.ttn).made.is_empty());
     let granted = h.client(None);
     let idx = pictures::paint(&granted, h.data(), &item.id, &key, title.ttn, one).await.unwrap();
-    assert!(idx.title(title.ttn).made.contains(&found[0].0), "{idx:?}");
+    assert!(idx.title(title.ttn).made.contains_key(&found[0].0), "{idx:?}");
     assert!(h.data().join(pictures::file("dvd-9", title.ttn, found[0].0)).is_file());
     h.stop().await;
 }
