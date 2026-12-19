@@ -17,13 +17,14 @@ use witty_disc_session::{
 
 use super::guide::{Chosen, FeaturePlan, Guide, build_guide, choose, feature_plan};
 use super::media::Placer;
-use super::pictures::{SubCache, encode_frame, physical_sub};
+use super::pictures::{SubCache, encode_frame, physical_sub, sized_key};
 use crate::ifo::*;
 use crate::interleave::SectorRange;
 use crate::menu::{MenuPicture, MenuScanOptions, SectorReader};
 use crate::nav::{Nav, NavOptions, Step, StepKind};
 use crate::navpack::{pack_scrambled, scan_sectors};
 use crate::open::{DvdError, Opened, Space, TitleSummary, space_for};
+use crate::scale::output_size;
 use crate::spu::ycrcb_to_rgb;
 use crate::vm::{Command, Domain, RegisterOptions, SPRM_ANGLE, SPRM_AUDIO, SPRM_NAV_TIMER, SPRM_PARENTAL, SPRM_SUBP};
 
@@ -185,11 +186,14 @@ impl Playing {
     }
 }
 
-/// The pictures of one menu screen.
+/// The most sizes a menu's overlay is kept at (a window being resized asks for many).
+const MAX_ART_SIZES: usize = 4;
+
+/// The pictures of one menu screen, drawn once for each size they are asked at.
 struct Art {
     pic: MenuPicture,
-    overlay: Option<Vec<u8>>,
-    highlights: HashMap<i64, Vec<u8>>,
+    overlay: HashMap<(u32, u32), Vec<u8>>,
+    highlights: HashMap<(i64, (u32, u32)), Vec<u8>>,
 }
 
 /// DvdSession is one opened DVD.
@@ -280,6 +284,49 @@ impl DvdSession {
     /// The disc as the engine reads it.
     pub fn opened(&self) -> &Opened {
         &self.opened
+    }
+
+    /// A PNG of the menu with key `art` (`overlay`, or `highlight` of button `n`) drawn for `want`:
+    /// the whole video's size on the viewer's screen, in square pixels, the menu's aspect fitted
+    /// inside it; none draws it at the menu's display size. The whole frame, smoothed, so a player
+    /// stretches it over the video as it is. Drawn once a size, then kept with the menu.
+    pub fn art_at(&mut self, art: i64, kind: &str, n: i64, want: Option<(u32, u32)>) -> Option<Vec<u8>> {
+        let a = self.menus.get_mut(&art)?;
+        let (w, h) = (a.pic.frame_w, a.pic.frame_h);
+        let out = output_size(w, h, a.pic.aspect > 1.5, want);
+        match kind {
+            "overlay" => {
+                if let Some(p) = a.overlay.get(&out) {
+                    return Some(p.clone());
+                }
+                let p = encode_frame(Some(a.pic.normal.as_deref()?), w, h, out)?;
+                if a.overlay.len() >= MAX_ART_SIZES {
+                    a.overlay.clear();
+                }
+                a.overlay.insert(out, p.clone());
+                Some(p)
+            }
+            "highlight" => {
+                if let Some(b) = a.highlights.get(&(n, out)) {
+                    return Some(b.clone());
+                }
+                let sel = a.pic.buttons.iter().find(|b| b.n == n)?.select.clone();
+                let p = encode_frame(sel.as_deref(), w, h, out)?;
+                if a.highlights.len() >= MAX_ART_SIZES * 8 {
+                    a.highlights.clear();
+                }
+                a.highlights.insert((n, out), p.clone());
+                Some(p)
+            }
+            _ => None,
+        }
+    }
+
+    /// A subtitle picture by its event's key, drawn for `want` as [`DvdSession::art_at`] draws a
+    /// menu's. It covers its event's area; a player stretches it over that part of the video. Over the
+    /// session's routes the size comes in the key: `<key>@<width>x<height>`.
+    pub fn sub_pic_at(&mut self, key: &str, want: Option<(u32, u32)>) -> Option<Vec<u8>> {
+        self.subs.pic(key, want)
     }
 
     /// The guide: the engine's ranking in a form for a window. The lists are built once; the read
@@ -860,7 +907,7 @@ impl DvdSession {
         menu.has_overlay = pic.normal.is_some();
         p.media = Some(m);
         p.menu = Some(menu);
-        self.menus.insert(serial, Art { pic, overlay: None, highlights: HashMap::new() });
+        self.menus.insert(serial, Art { pic, overlay: HashMap::new(), highlights: HashMap::new() });
         self.menus.retain(|k, _| *k >= serial - 4);
         Ok(())
     }
@@ -1336,27 +1383,7 @@ impl Session for DvdSession {
     }
 
     fn art(&mut self, art: i64, kind: &str, n: i64, _f: i64) -> Option<Vec<u8>> {
-        let a = self.menus.get_mut(&art)?;
-        let (w, h) = (a.pic.frame_w, a.pic.frame_h);
-        match kind {
-            "overlay" => {
-                let normal = a.pic.normal.clone()?;
-                if a.overlay.is_none() {
-                    a.overlay = encode_frame(Some(&normal), w, h);
-                }
-                a.overlay.clone()
-            }
-            "highlight" => {
-                if let Some(b) = a.highlights.get(&n) {
-                    return Some(b.clone());
-                }
-                let sel = a.pic.buttons.iter().find(|b| b.n == n)?.select.clone();
-                let out = encode_frame(sel.as_deref(), w, h)?;
-                a.highlights.insert(n, out.clone());
-                Some(out)
-            }
-            _ => None,
-        }
+        self.art_at(art, kind, n, None)
     }
 
     fn sound(&mut self, _id: i64) -> Option<Vec<u8>> {
@@ -1376,7 +1403,8 @@ impl Session for DvdSession {
     }
 
     fn sub_pic(&mut self, key: &str) -> Option<Vec<u8>> {
-        self.subs.pic(key)
+        let (key, want) = sized_key(key);
+        self.sub_pic_at(key, want)
     }
 
     fn close(&mut self) -> Result<(), BoxError> {

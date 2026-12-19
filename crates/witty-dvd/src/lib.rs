@@ -25,6 +25,7 @@ pub mod player;
 mod rank_tests;
 pub mod reach;
 pub mod runs;
+pub mod scale;
 pub mod spu;
 pub mod subtitles;
 pub mod tables;

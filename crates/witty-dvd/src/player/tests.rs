@@ -676,10 +676,18 @@ fn overlays_and_highlight_pictures() {
     assert!(m.buttons[0].lit && !m.buttons[1].lit, "{:?}", m.buttons);
     let overlay = s.art(m.art, "overlay", 0, 0).expect("an overlay");
     let (w, h, opaque) = decode_png(&overlay);
-    assert_eq!((w as i64, h as i64), (m.width, m.height));
+    let wide = m.aspect == "16:9";
+    assert_eq!((w, h), crate::scale::display_size(m.width, m.height, wide), "square pixels at the menu's own lines");
     assert!(opaque > 0, "the overlay draws something");
     let one = decode_png(&s.art(m.art, "highlight", 1, 0).expect("button 1's highlight"));
-    assert!(one.2 > 0 && one.0 as i64 == m.width, "{one:?}");
+    assert!(one.2 > 0 && (one.0, one.1) == (w, h), "{one:?}");
+    // Asked for a 1080p screen: the menu's aspect fitted inside it, and more drawn.
+    let big = decode_png(&s.art_at(m.art, "overlay", 0, Some((1920, 1080))).expect("a large overlay"));
+    assert_eq!((big.0, big.1), crate::scale::output_size(m.width, m.height, wide, Some((1920, 1080))));
+    assert!(big.2 > opaque * 2, "{big:?} against {opaque}");
+    let lit = decode_png(&s.art_at(m.art, "highlight", 1, Some((1920, 1080))).expect("a large highlight"));
+    assert!((lit.0, lit.1) == (big.0, big.1) && lit.2 > one.2 * 2, "{lit:?}");
+    assert_eq!(s.art_at(m.art, "overlay", 0, Some((1920, 1080))), s.art_at(m.art, "overlay", 0, Some((1920, 1080))), "kept");
     let two = decode_png(&s.art(m.art, "highlight", 2, 0).expect("button 2's highlight"));
     assert_eq!(two.2, 0, "button 2 is drawn on nothing");
     assert!(s.art(m.art, "highlight", 9, 0).is_none());
@@ -725,14 +733,29 @@ fn subtitles_change_colour_and_move() {
     let sec = 1024.0 / 90000.0;
     assert!(near(evs[0].start - 10.0, 0.0) && (evs[0].end - (10.0 + 100.0 * sec)).abs() < 0.01, "{:?}", evs[0]);
     assert!((evs[1].start - (10.0 + 100.0 * sec)).abs() < 0.01 && (evs[1].end - (10.0 + 200.0 * sec)).abs() < 0.01, "{:?}", evs[1]);
-    assert_eq!((evs[0].x, evs[1].x), (10, 11), "the picture moved");
+    // Each event covers its picture with two pixels of clear space around it, on the video's grid.
+    assert_eq!((evs[0].x, evs[1].x), (8, 9), "the picture moved");
     assert!(evs[0].forced == evs[1].forced);
+    let wide = tv.aspect == "16:9";
+    // The picture's size in output pixels: its edges where the frame's scale puts them.
+    let span = |a: i64, b: i64, frame: i64, out: u32| {
+        let at = |v: i64| (v as f64 * f64::from(out) / frame as f64).round() as u32;
+        at(b) - at(a)
+    };
     for e in &evs {
-        assert_eq!((e.w, e.h), (4, 2));
-        let png = s.sub_pic(&e.pic).expect("a picture");
-        assert_eq!(decode_png(&png).2, 8);
+        assert_eq!((e.y, e.w, e.h), (18, 8, 6));
+        let png = decode_png(&s.sub_pic(&e.pic).expect("a picture"));
+        let out = crate::scale::output_size(tv.frame_w, tv.frame_h, wide, None);
+        assert_eq!((png.0, png.1), (span(e.x, e.x + e.w, tv.frame_w, out.0), span(e.y, e.y + e.h, tv.frame_h, out.1)));
+        assert!(png.2 >= 6, "{png:?}");
         assert!(s.sub_pic(&format!("{}.png", e.pic)).is_some());
+        // Asked for a 1080p screen, through the key as the routes pass it.
+        let big = decode_png(&s.sub_pic(&format!("{}@1920x1080.png", e.pic)).expect("a large picture"));
+        let out = crate::scale::output_size(tv.frame_w, tv.frame_h, wide, Some((1920, 1080)));
+        assert_eq!((big.0, big.1), (span(e.x, e.x + e.w, tv.frame_w, out.0), span(e.y, e.y + e.h, tv.frame_h, out.1)));
+        assert!(big.2 > png.2 * 2, "{big:?} against {png:?}");
     }
+    assert!(s.sub_pic(&format!("{}@0x0", evs[0].pic)) == s.sub_pic(&evs[0].pic), "a size of nothing is the default");
     // A window by time: later than the first cell's events, earlier than the second cell's.
     assert!(s.subtitles(1, 0, 20.0, 30.0).unwrap().is_empty());
     assert!(s.subtitles(1, 40, 0.0, 10.0).is_err() && s.subtitles(77, 0, 0.0, 10.0).is_err());
