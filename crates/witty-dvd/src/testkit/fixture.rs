@@ -605,6 +605,29 @@ pub fn encode_vts(v: &FxVts) -> Vec<u8> {
 }
 
 /// Lays out the video manager's index file.
+/// The size of one title set's attributes in VTS_ATRT, as discs write them.
+const VTS_ATTRIBUTES: usize = 542;
+
+/// VTS_ATRT, the title sets' attributes, which every disc has and libdvdread requires: a count, an offset
+/// for each set, and each set's attributes (its category, and its streams' counts). The engine itself reads
+/// the attributes from each title set's own IFO.
+pub fn vts_atrt(d: &FxDisc) -> Vec<u8> {
+    let n = d.vts.len();
+    let mut b = vec![0u8; 8 + 4 * n + VTS_ATTRIBUTES * n];
+    put16(&mut b, 0, n as i64);
+    let l = b.len() as i64 - 1;
+    put32(&mut b, 4, l);
+    for (i, v) in d.vts.iter().enumerate() {
+        let at = 8 + 4 * n + VTS_ATTRIBUTES * i;
+        put32(&mut b, 8 + 4 * i, at as i64);
+        put32(&mut b, at, VTS_ATTRIBUTES as i64 - 1);
+        put16(&mut b, at + 0x108, 0x4000 | 3 << 10); // the title set's video, as its IFO says
+        b[at + 0x10b] = v.audio.min(8) as u8;
+        b[at + 0x15d] = v.subp.min(31) as u8;
+    }
+    b
+}
+
 pub fn encode_vmg(d: &FxDisc) -> Vec<u8> {
     let mut tt = vec![0u8; 8 + 12 * d.titles.len()];
     put16(&mut tt, 0, d.titles.len() as i64);
@@ -666,6 +689,7 @@ pub fn encode_vmg(d: &FxDisc) -> Vec<u8> {
         }
         tables.push(Table { ptr: 0xcc, data: p });
     }
+    tables.push(Table { ptr: 0xd0, data: vts_atrt(d) });
     let fp = d.first_play.as_ref().map(|cmds| encode_pgc(&FxPgc { pre: cmds.clone(), ..Default::default() }, None));
     let mut ifo_sectors = 1;
     for t in &tables {
