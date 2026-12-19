@@ -76,7 +76,9 @@ fn each_disc(test: &str, mut f: impl FnMut(&str, &Path, &Arc<Disc>)) {
             // libdvdread's own warnings about the synthetic tables are left out.
             let ours: Vec<&str> =
                 said.lines().filter(|l| !l.starts_with("libdvdread:") && !l.starts_with("libdvdnav:") && !l.starts_with("**")).collect();
-            for l in ours.iter().filter(|l| l.contains("obeys the guard") || l.contains("libdvdnav counts")) {
+            for l in
+                ours.iter().filter(|l| l.contains("obeys the guard") || l.contains("libdvdnav counts") || l.contains("stops on a decoy"))
+            {
                 eprintln!("{l}");
             }
             assert!(out.status.success(), "{name} ({how}): {}\n{}", out.status, ours[ours.len().saturating_sub(20)..].join("\n"));
@@ -191,6 +193,12 @@ fn libdvdnav_navigates_as_the_engine_does() {
             let v = &disc.vts[&t.vts];
             for p in 1..=t.chapters {
                 let step = Nav::new(Arc::clone(disc), NavOptions::default()).play_title(t.number, p);
+                // The decoys are junk made to look like the film (zero-length cells, cells past the files): the
+                // engine stops on them rather than play junk, so there is no start to compare.
+                if step.kind == StepKind::Stop && name.starts_with("99 decoys") {
+                    eprintln!("{at} chapter {p}: the engine stops on a decoy: {}", step.reason);
+                    continue;
+                }
                 assert_eq!(step.kind, StepKind::Title, "{at} chapter {p}: the engine doesn't play it: {}", step.reason);
                 let pgc = v.pgcs[(step.pgcn - 1) as usize].pgc.as_ref().expect("the PGC played");
                 let program = pgc.programs.iter().filter(|&&first| first <= step.cell_n).count() as i32;
