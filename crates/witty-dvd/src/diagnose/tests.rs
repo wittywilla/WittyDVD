@@ -117,13 +117,22 @@ fn a_disc_whose_main_index_cannot_be_reached_says_so() {
     assert_eq!((out.where_fn)("VIDEO_TS/VTS_01_1.VOB", 0), "");
 }
 
+/// The check answers the disc's own name: an image's volume label.
+#[test]
+fn a_disc_check_names_the_disc() {
+    let img = discs::simple_movie().write_image(crate::testkit::ImageOptions { udf: true, ..Default::default() }).unwrap();
+    let (f, out, _) = run(img.path(), &DiscOptions::default());
+    assert!(has(&f, "This is a DVD"));
+    assert_eq!(out.label, "SYNTH_UDF");
+}
+
 // DVD-070
 #[test]
 fn index_files_and_structure_are_reported() {
     let t = discs::simple_movie().write_folder().unwrap();
     let (f, out, _) = run(t.path(), &DiscOptions::default());
     assert_eq!(find(&f, "This is a DVD").what.split(',').next().unwrap(), "A folder");
-    assert_eq!(out.label, "", "a disc that has a name keeps it");
+    assert_eq!(out.label, fs_of(t.path()).label(), "a folder is known by the name its files give it");
     let s = find(&f, "What's on this DVD");
     assert_eq!(s.severity, Severity::Info);
     assert!(s.details[0].starts_with("1 title set, 3 titles, "), "{:?}", s.details);

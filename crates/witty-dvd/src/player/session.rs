@@ -277,6 +277,12 @@ impl DvdSession {
         &self.nav
     }
 
+    /// The player's registers as the disc's program sees them: region, parental level, country, languages and the
+    /// viewer's streams.
+    pub fn registers(&self) -> &crate::vm::Registers {
+        self.nav.registers()
+    }
+
     /// The disc as the engine reads it.
     pub fn opened(&self) -> &Opened {
         &self.opened

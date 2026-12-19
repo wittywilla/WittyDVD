@@ -124,7 +124,7 @@ pub struct CheckOutcome {
     pub scrambled: bool,
     /// Words for a place in a file; empty when the disc was not opened.
     pub where_fn: WhereFn,
-    /// The disc's own name, when the disc itself had none and the index gave one.
+    /// The disc's own name: an image's volume label, or a folder's name. Empty when it has none or wasn't opened.
     pub label: String,
 }
 
@@ -237,7 +237,7 @@ pub fn check(job: &dyn Job, rest: &dyn Rest, fs: Arc<dyn DiscFs>, o: &DiscOption
         );
         return CheckOutcome { scrambled: false, where_fn: none(), label: String::new() };
     };
-    let label = if fs.label().is_empty() { d.label.clone() } else { String::new() };
+    let label = d.label.clone();
     let size: i64 = fs.files().iter().map(|f| f.size).sum();
     job.add(Finding::new(Severity::Ok, "This is a DVD", format!("{}, {}.", kind_sentence(fs.as_ref()), bytes_text(size))));
 
