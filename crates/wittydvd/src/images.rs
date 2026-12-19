@@ -17,7 +17,7 @@ use witty_disc_fs::{DiscFs, Image, ImageFs, Kind, kind};
 use witty_disc_image::{
     Disc,
     fs::{
-        Fs, ReadAt, Src,
+        Fs, Src,
         range::{RANGE_PART, RangeFs, RangePart, RangeSource},
     },
 };
