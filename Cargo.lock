@@ -1715,7 +1715,7 @@ dependencies = [
 [[package]]
 name = "witty-disc-check"
 version = "0.5.0"
-source = "git+https://github.com/wittywilla/WittyDisc?rev=9e12fa8#9e12fa86f1341ee9d8d55d253de7d8f71997940b"
+source = "git+https://github.com/wittywilla/WittyDisc?rev=68ec87b#68ec87b301df82e8fd09007415c8e615f755c0bb"
 dependencies = [
  "serde",
  "thiserror 2.0.21",
@@ -1726,7 +1726,7 @@ dependencies = [
 [[package]]
 name = "witty-disc-fs"
 version = "0.5.0"
-source = "git+https://github.com/wittywilla/WittyDisc?rev=9e12fa8#9e12fa86f1341ee9d8d55d253de7d8f71997940b"
+source = "git+https://github.com/wittywilla/WittyDisc?rev=68ec87b#68ec87b301df82e8fd09007415c8e615f755c0bb"
 dependencies = [
  "witty-isofs",
 ]
@@ -1734,7 +1734,7 @@ dependencies = [
 [[package]]
 name = "witty-disc-image"
 version = "0.5.0"
-source = "git+https://github.com/wittywilla/WittyDisc?rev=9e12fa8#9e12fa86f1341ee9d8d55d253de7d8f71997940b"
+source = "git+https://github.com/wittywilla/WittyDisc?rev=68ec87b#68ec87b301df82e8fd09007415c8e615f755c0bb"
 dependencies = [
  "miniz_oxide 0.8.9",
  "serde",
@@ -1743,7 +1743,7 @@ dependencies = [
 [[package]]
 name = "witty-disc-routes"
 version = "0.5.0"
-source = "git+https://github.com/wittywilla/WittyDisc?rev=9e12fa8#9e12fa86f1341ee9d8d55d253de7d8f71997940b"
+source = "git+https://github.com/wittywilla/WittyDisc?rev=68ec87b#68ec87b301df82e8fd09007415c8e615f755c0bb"
 dependencies = [
  "getrandom 0.4.4",
  "http-body-util",
@@ -1758,7 +1758,7 @@ dependencies = [
 [[package]]
 name = "witty-disc-session"
 version = "0.5.0"
-source = "git+https://github.com/wittywilla/WittyDisc?rev=9e12fa8#9e12fa86f1341ee9d8d55d253de7d8f71997940b"
+source = "git+https://github.com/wittywilla/WittyDisc?rev=68ec87b#68ec87b301df82e8fd09007415c8e615f755c0bb"
 dependencies = [
  "serde",
  "serde_json",
@@ -1855,7 +1855,7 @@ dependencies = [
 [[package]]
 name = "witty-isofs"
 version = "0.5.0"
-source = "git+https://github.com/wittywilla/WittyDisc?rev=9e12fa8#9e12fa86f1341ee9d8d55d253de7d8f71997940b"
+source = "git+https://github.com/wittywilla/WittyDisc?rev=68ec87b#68ec87b301df82e8fd09007415c8e615f755c0bb"
 dependencies = [
  "serde",
  "thiserror 2.0.21",
