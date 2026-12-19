@@ -16,15 +16,6 @@ use crate::heuristics::*;
 use crate::ifo::*;
 use crate::open::{Opened, TitleCell, TitleSummary};
 
-/// The most other titles a guide lists. A disc with ninety-nine titles isn't a menu.
-pub const MAX_OTHERS: usize = 24;
-/// The most episodes a guide lists.
-pub const MAX_EPISODES: usize = 64;
-/// The most notes (reasons, warnings) a guide lists.
-pub const MAX_NOTES: usize = 8;
-/// The most repairs a guide lists.
-pub const MAX_REPAIRS: usize = 12;
-
 /// A cell that claims more than this is not played (the engine's own limit).
 const ABSURD_CELL_SEC: f64 = 4.0 * 3600.0;
 
@@ -373,7 +364,7 @@ pub(crate) fn build_guide(o: &Opened, plan: Option<&FeaturePlan>) -> Guide {
         g.why = first_sentence(&w.summary);
     }
     for d in &r.decisions {
-        if d.kind != "main" && g.reasons.len() < MAX_NOTES {
+        if d.kind != "main" {
             g.reasons.push(d.summary.clone());
         }
     }
@@ -401,9 +392,6 @@ pub(crate) fn build_guide(o: &Opened, plan: Option<&FeaturePlan>) -> Guide {
         g.versions.push(c);
     }
     for e in &r.episodes {
-        if g.episodes.len() >= MAX_EPISODES {
-            break;
-        }
         let mut c = Choice {
             id: format!("episode:{}", e.index),
             kind: "episode".into(),
@@ -445,7 +433,7 @@ pub(crate) fn build_guide(o: &Opened, plan: Option<&FeaturePlan>) -> Guide {
         if in_feature.contains(&c.title_num) {
             continue;
         }
-        if c.class == CLASS_DECOY || g.others.len() >= MAX_OTHERS {
+        if c.class == CLASS_DECOY {
             g.hidden += 1;
             continue;
         }
@@ -460,9 +448,9 @@ pub(crate) fn build_guide(o: &Opened, plan: Option<&FeaturePlan>) -> Guide {
             ..Default::default()
         });
     }
-    g.warnings = r.warnings.iter().take(MAX_NOTES).cloned().collect();
+    g.warnings = r.warnings.clone();
     g.repair_count = o.disc.repairs.len() as i64;
-    g.repairs = o.disc.repairs.iter().take(MAX_REPAIRS).map(|r| r.note.clone()).collect();
+    g.repairs = o.disc.repairs.iter().map(|r| r.note.clone()).collect();
     let st = o.read_stats();
     g.padded_sectors = st.bad_sectors;
     g.read_retries = st.retries;

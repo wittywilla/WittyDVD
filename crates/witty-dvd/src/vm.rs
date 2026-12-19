@@ -182,7 +182,7 @@ impl Registers {
             r.sprm[SPRM_PARENTAL] = o.parental as u16;
         }
         if o.country.len() == 2 {
-            r.sprm[SPRM_COUNTRY] = code2(&o.country.to_lowercase());
+            r.sprm[SPRM_COUNTRY] = code2(&o.country.to_uppercase());
         }
         r
     }

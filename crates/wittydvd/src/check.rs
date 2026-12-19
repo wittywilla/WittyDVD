@@ -63,8 +63,8 @@ pub async fn turn_in(line: &Line) -> Result<Turn<'_>, Problem> {
     })
 }
 
-/// How many of the library's discs the host's `disc` check looks at.
-pub const MOST_DISCS: usize = 20;
+/// How many items one call for the library's DVDs asks for; the check goes on page after page to the end.
+const PAGE: i64 = 200;
 
 /// What POST /discs/{item}/check may say.
 #[derive(Debug, Default, Deserialize)]
@@ -88,7 +88,7 @@ pub struct CheckAnswer {
     pub ok: bool,
     /// Some of the sampled video is scrambled.
     pub scrambled: bool,
-    /// The disc's name, when the check had to find it.
+    /// The disc's own name: an image's volume label, or a folder's name.
     pub label: String,
     /// Everything found, in the order it was found.
     pub findings: Vec<Finding>,
@@ -140,12 +140,21 @@ impl Checks for Real<'_> {
     }
 
     async fn discs(&self) -> Result<Vec<Item>, Problem> {
-        let page = self
-            .0
-            .host()
-            .list_items(&witty::host::ListItemsParams { kind: Some("dvd".into()), limit: Some(MOST_DISCS as i64), ..Default::default() })
-            .await?;
-        Ok(page.items.into_iter().filter(crate::routes::is_dvd).take(MOST_DISCS).collect())
+        // Every DVD in the library, page by page.
+        let mut all = Vec::new();
+        let mut cursor = None;
+        loop {
+            let page = self
+                .0
+                .host()
+                .list_items(&witty::host::ListItemsParams { kind: Some("dvd".into()), limit: Some(PAGE), cursor, ..Default::default() })
+                .await?;
+            all.extend(page.items.into_iter().filter(crate::routes::is_dvd));
+            match page.next {
+                Some(next) => cursor = Some(next),
+                None => return Ok(all),
+            }
+        }
     }
 }
 

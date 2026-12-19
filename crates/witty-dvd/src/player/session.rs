@@ -278,6 +278,12 @@ impl DvdSession {
         &self.nav
     }
 
+    /// The player's registers as the disc's program sees them: region, parental level, country, languages and the
+    /// viewer's streams.
+    pub fn registers(&self) -> &crate::vm::Registers {
+        self.nav.registers()
+    }
+
     /// The disc as the engine reads it.
     pub fn opened(&self) -> &Opened {
         &self.opened
@@ -1369,9 +1375,12 @@ impl Session for DvdSession {
                 self.show(st)
             }
             "audio" => {
-                // A stream number with 0x100 is a karaoke stream without its vocals.
+                // A stream number with 0x100 is a karaoke stream without its vocals. A stream the title
+                // doesn't have changes nothing.
+                if !self.nav.set_audio(a.stream & !KARAOKE_OFF) {
+                    return cur;
+                }
                 self.no_vocals = a.stream & KARAOKE_OFF != 0;
-                self.nav.set_audio(a.stream & !KARAOKE_OFF);
                 if cur.kind == "title" {
                     self.sync_position(a.position_sec);
                     self.seek_to = a.position_sec;
@@ -1381,8 +1390,11 @@ impl Session for DvdSession {
             }
             "angle" => self.switch_angle(a.stream, a.position_sec),
             "subtitle" => {
-                // Subtitles are decoded with the stream: no new stream, no restart.
-                self.nav.set_subpicture(a.stream, a.on);
+                // Subtitles are decoded with the stream: no new stream, no restart. A stream the title
+                // doesn't have changes nothing.
+                if !self.nav.set_subpicture(a.stream, a.on) {
+                    return cur;
+                }
                 self.last_sub = Some(a.stream & 31);
                 if cur.kind == "title"
                     && let Some(mut tv) = cur.title.clone()

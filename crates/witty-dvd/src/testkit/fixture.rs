@@ -85,6 +85,9 @@ pub struct FxPgc {
     pub playback: i64,
     /// Turns on no audio stream.
     pub silent: bool,
+    /// The streams the chain turns on, as (soundtracks, subtitle streams), each numbered from 0; `None` turns
+    /// on the first soundtrack only (none when `silent`) and no subtitles.
+    pub streams_on: Option<(i64, i64)>,
 }
 
 /// One synthetic title set.
@@ -272,8 +275,13 @@ pub fn encode_pgc(p: &FxPgc, ids: Option<&CellIds>) -> Vec<u8> {
         total = d;
     }
     b[4..8].copy_from_slice(&bcd_time(total));
-    if !p.silent {
-        put16(&mut b, 0x0c, 0x8000); // audio stream 0 is on
+    let (audio_on, subp_on) = p.streams_on.unwrap_or((i64::from(!p.silent), 0));
+    for i in 0..audio_on.clamp(0, 8) {
+        put16(&mut b, 0x0c + 2 * i as usize, 0x8000 | (i << 8)); // audio stream i is on
+    }
+    for i in 0..subp_on.clamp(0, 32) {
+        // Sub-picture stream i is on, the same stream for every shape of picture.
+        put32(&mut b, 0x1c + 4 * i as usize, 0x8000_0000 | i << 24 | i << 16 | i << 8 | i);
     }
     put16(&mut b, 0x9c, p.next);
     put16(&mut b, 0x9e, p.prev);
