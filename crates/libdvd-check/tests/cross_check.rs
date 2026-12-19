@@ -13,7 +13,7 @@
 use std::{path::Path, sync::Arc};
 
 use witty_dvd::{Disc, Nav, NavOptions, Opened, StepKind, dvd_time, testkit};
-use witty_dvd_libdvd_check::{Dvdnav, Dvdread, ReadDisc, dvdcss_near, find};
+use witty_dvd_libdvd_check::{Dvdnav, Dvdread, ReadDisc, dvdcss_loaded, dvdcss_near, find};
 
 /// The test kit's discs: a film, a series, a multi-angle film, a guarded feature and 99 decoy titles.
 fn discs() -> Vec<(&'static str, testkit::FxDisc)> {
@@ -34,6 +34,8 @@ fn libraries() -> Option<(Dvdread, Dvdnav)> {
         panic!("{} is installed: libdvdread would load it by itself, and these tests use no libdvdcss in any form", css.display());
     }
     let libs = (Dvdread::load(&read).unwrap(), Dvdnav::load(&nav).unwrap());
+    // A build that names libdvdcss as a dependency has loaded it with itself by now.
+    assert_eq!(dvdcss_loaded(), None, "a libdvdcss came in with libdvdread or libdvdnav: only their [core] builds are used");
     eprintln!("{} and {} (libdvdnav {})", read.display(), nav.display(), libs.1.version());
     Some(libs)
 }

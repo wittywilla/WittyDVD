@@ -51,6 +51,39 @@ fn vcpkg_bin() -> Option<PathBuf> {
     Some(PathBuf::from(root).join("installed").join("x64-windows").join("bin"))
 }
 
+/// The libdvdcss this process has loaded, if any: libdvdread opens one by itself when it finds one, and a
+/// build that names it as a dependency (vcpkg's default features) loads it with libdvdread. Reading a disc
+/// says so as an error, so a test fails rather than read with it. Only the `[core]` builds are used.
+pub fn dvdcss_loaded() -> Option<String> {
+    #[cfg(target_os = "linux")]
+    {
+        std::fs::read_to_string("/proc/self/maps").ok()?.lines().find(|l| l.to_lowercase().contains("dvdcss")).map(str::to_owned)
+    }
+    #[cfg(windows)]
+    {
+        ["libdvdcss-2.dll", "libdvdcss.dll", "dvdcss-2.dll", "dvdcss.dll"]
+            .into_iter()
+            // SAFETY: only asks whether a module of that name is already in the process; nothing is run.
+            .find(|n| {
+                #[allow(unused_unsafe)]
+                let loaded = unsafe { libloading::os::windows::Library::open_already_loaded(n) };
+                loaded.is_ok()
+            })
+            .map(str::to_owned)
+    }
+    #[cfg(not(any(target_os = "linux", windows)))]
+    {
+        None
+    }
+}
+
+fn refuse_dvdcss(who: &str) -> Result<(), String> {
+    match dvdcss_loaded() {
+        Some(css) => Err(format!("{who} loaded a libdvdcss ({css}); these tests use none in any form: install the [core] build")),
+        None => Ok(()),
+    }
+}
+
 /// A libdvdcss libdvdread could open by itself: beside it, or where the system loader looks. The tests
 /// refuse to run with one there rather than risk it being loaded.
 pub fn dvdcss_near(read: &Path) -> Option<PathBuf> {
@@ -212,6 +245,11 @@ impl Dvdread {
         let dvd = unsafe { open(c.as_ptr()) };
         if dvd.is_null() {
             return Err(format!("libdvdread couldn't open {}", disc.display()));
+        }
+        if let Err(e) = refuse_dvdcss("libdvdread") {
+            // SAFETY: opened above.
+            unsafe { close(dvd) };
+            return Err(e);
         }
         let out = (|| {
             // SAFETY: an open reader; each handle is read while open and closed once.
@@ -399,7 +437,9 @@ impl Dvdnav {
         if unsafe { self.sym::<NavOpen>(b"dvdnav_open\0")?(&mut h, c.as_ptr()) } != OK || h.is_null() {
             return Err(format!("libdvdnav couldn't open {}", disc.display()));
         }
-        Ok(Nav { nav: self, h })
+        let n = Nav { nav: self, h };
+        refuse_dvdcss("libdvdnav")?;
+        Ok(n)
     }
 }
 
