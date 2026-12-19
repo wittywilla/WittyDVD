@@ -20,7 +20,7 @@ fn discs() -> Vec<(&'static str, testkit::FxDisc)> {
     let mut d: Vec<_> = ["simple movie", "tv disc", "multi angle", "guarded feature"].into_iter().zip(testkit::seed_discs()).collect();
     d.push(("99 decoys", testkit::decoy99()));
     // Pressed discs always have a first-play program chain; the test kit's leave it out where a test doesn't need
-    // one. libdvdnav starts every disc with it, and without it or a disc menu it crashes (6.1.1), so each disc
+    // one. libdvdnav starts every disc with it, and without it or a disc menu it crashes (6.1.1 and 7.0.0), so each disc
     // here starts its first title, as most discs without a menu do.
     for (_, disc) in &mut d {
         disc.first_play.get_or_insert_with(|| vec![testkit::jump_tt(1)]);
@@ -170,7 +170,7 @@ fn libdvdnav_navigates_as_the_engine_does() {
             for (i, (a, b)) in starts.iter().zip(&summary.chapters).enumerate() {
                 assert!((a - b).abs() < 0.05, "{at}: chapter {} starts at {a} s for libdvdnav, {b} s for the engine", i + 1);
             }
-            // libdvdnav (6.1.1, dvdnav_describe_title_chapters) counts only the first cell of a title's last
+            // libdvdnav (6.1.1 and 7.0.0, dvdnav_describe_title_chapters) counts only the first cell of a title's last
             // chapter: its loop's end for the last program is 0. So its length is the last chapter's start and
             // that cell; the engine's is every cell's. Either it agrees, or it is short by exactly that.
             let nav_len = secs(duration);
