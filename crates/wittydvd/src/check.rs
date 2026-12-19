@@ -88,7 +88,7 @@ pub struct CheckAnswer {
     pub ok: bool,
     /// Some of the sampled video is scrambled.
     pub scrambled: bool,
-    /// The disc's name, when the check had to find it.
+    /// The disc's own name: an image's volume label, or a folder's name.
     pub label: String,
     /// Everything found, in the order it was found.
     pub findings: Vec<Finding>,

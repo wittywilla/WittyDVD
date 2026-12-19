@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! What the module says about a disc, in the shapes 0.9 used (`api/api.go`, `api/store.go`).
+//! What the module says about a disc: its page, a ranking, a guide, and the names and choices kept for it.
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

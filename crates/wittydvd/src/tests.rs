@@ -855,6 +855,34 @@ async fn the_disc_animation_setting_goes_into_every_play_address() {
     assert!(!crate::scan::changes_routes(&["menuLanguage".into()]));
     crate::scan::settings_changed(&s, &["insertFx".into()], &["7".into()], off).await.unwrap();
     assert_eq!(s.routes.lock().unwrap()["7"], "/play/disc/wittydvd/7?fx=on");
+
+    // A disc with no settings of its own gets the module's: its play route turns the animation off.
+    let s = Fake { identified: vec!["8".into()], ..Default::default() };
+    s.settings.lock().unwrap().insert("insertFx".into(), json!(false));
+    let d = crate::prefs::defaults(&s).await.unwrap();
+    assert!(!d.insert_fx);
+    crate::scan::settings_changed(&s, &["insertFx".into()], &["8".into()], d).await.unwrap();
+    assert_eq!(s.routes.lock().unwrap()["8"], "/play/disc/wittydvd/8?fx=off");
+}
+
+// SET-105: the module's parental level and country reach a disc session's registers, where the disc's program
+// reads them (SPRM 13 and 12); levels out of range and countries that aren't two letters leave the player's own.
+#[test]
+fn parental_level_and_country_reach_the_disc() {
+    use witty_dvd::vm::{SPRM_COUNTRY, SPRM_PARENTAL, code2};
+    let t = testkit::discs::simple_movie().write_folder().unwrap();
+    let open = |v: Value| {
+        let s = witty::host::Settings { values: serde_json::from_value(v).unwrap(), ..Default::default() };
+        let prefs = crate::engine_glue::session_prefs(&s);
+        let fs = witty_disc_fs::open_path(t.path()).unwrap();
+        let session = witty_dvd::player::open_session(fs, false, prefs).unwrap();
+        let r = session.registers().sprm;
+        (r[SPRM_PARENTAL], r[SPRM_COUNTRY])
+    };
+    assert_eq!(open(json!({"dvdParental": 5, "discCountry": "gb"})), (5, code2("GB")));
+    assert_eq!(open(json!({"dvdParental": 1, "discCountry": "NL"})), (1, code2("NL")));
+    assert_eq!(open(json!({})), (15, code2("US")), "no limit, and the player's own country");
+    assert_eq!(open(json!({"dvdParental": 9, "discCountry": "GBR"})), (15, code2("US")), "out of range is left out");
 }
 
 // WEB-623: the Discs setup step reads and saves `dvdStart` and `insertFx`, for administrators only.

@@ -1429,19 +1429,43 @@ impl Nav {
     }
 
     /// Changes the viewer's audio stream.
-    pub fn set_audio(&mut self, stream: i64) {
+    ///
+    /// A stream the title set playing doesn't have (or a number no disc can have) is refused: it answers false
+    /// and nothing changes. In a menu, any of the eight a disc may have is taken.
+    pub fn set_audio(&mut self, stream: i64) -> bool {
+        let have = self.playing_vts().map_or(8, |v| v.audio.len() as i64);
+        if !(0..have.min(8)).contains(&stream) {
+            return false;
+        }
         self.st.regs.sprm[SPRM_AUDIO] = stream as u16;
+        true
     }
 
     /// Changes the viewer's sub-picture stream and whether it shows.
-    pub fn set_subpicture(&mut self, stream: i64, on: bool) {
-        let mut v = (stream & 31) as u16;
-        if on {
-            v |= 0x40;
-        } else {
-            v = 62;
+    ///
+    /// Turning subtitles off always works. A stream the title set playing doesn't have (or a number no disc
+    /// can have) is refused: it answers false and nothing changes. In a menu, any of the 32 a disc may have
+    /// is taken.
+    pub fn set_subpicture(&mut self, stream: i64, on: bool) -> bool {
+        if !on {
+            self.st.regs.sprm[SPRM_SUBP] = 62;
+            return true;
         }
-        self.st.regs.sprm[SPRM_SUBP] = v;
+        let have = self.playing_vts().map_or(32, |v| v.subp.len() as i64);
+        if !(0..have.min(32)).contains(&stream) {
+            return false;
+        }
+        self.st.regs.sprm[SPRM_SUBP] = stream as u16 | 0x40;
+        true
+    }
+
+    /// The title set whose title is playing, if one is.
+    fn playing_vts(&self) -> Option<&VTS> {
+        let st = self.st.current.as_ref()?;
+        if st.domain != Domain::Vts {
+            return None;
+        }
+        self.disc.vts.get(&st.vts)
     }
 
     /// Changes the viewer's camera angle.

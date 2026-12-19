@@ -87,26 +87,6 @@ macro_rules! complain {
     ($c:expr, $($a:tt)*) => {{ let _ = writeln!($c.err, $($a)*); }};
 }
 
-/// A string as Go's `%q` writes it.
-fn quoted(s: &str) -> String {
-    let mut o = String::from("\"");
-    for ch in s.chars() {
-        match ch {
-            '"' => o.push_str("\\\""),
-            '\\' => o.push_str("\\\\"),
-            '\n' => o.push_str("\\n"),
-            '\t' => o.push_str("\\t"),
-            '\r' => o.push_str("\\r"),
-            c if c.is_control() => {
-                let _ = write!(o, "\\x{:02x}", c as u32);
-            }
-            c => o.push(c),
-        }
-    }
-    o.push('"');
-    o
-}
-
 /// Words a time as h:mm:ss, cutting off what is left over.
 fn hms(sec: f64) -> String {
     let s = if sec.is_finite() && sec > 0.0 { sec as i64 } else { 0 };
@@ -119,11 +99,6 @@ fn kind_text(k: StepKind) -> &'static str {
         StepKind::Title => "title",
         StepKind::Stop => "stop",
     }
-}
-
-/// A number as Go's `fmt.Sprint` writes it (`inf` for a still that waits for ever).
-fn still_text(s: f64) -> String {
-    if s.is_infinite() && s > 0.0 { "inf".into() } else { format!("{s}") }
 }
 
 fn number(args: &[String], i: usize) -> i64 {
@@ -147,7 +122,7 @@ fn describe_step(s: &Step) -> String {
         s.cell_n,
         s.first_sector,
         s.last_sector,
-        still_text(s.still_sec),
+        s.still_sec,
         s.r#loop,
         s.default_button,
         s.cell_duration
@@ -231,10 +206,10 @@ impl Cli<'_> {
         };
         say!(
             self,
-            "label={} format={} provider={} region-mask={:08b} titlesets={}",
-            quoted(&o.label),
+            "label={:?} format={} provider={:?} region-mask={:08b} titlesets={}",
+            o.label,
             o.format,
-            quoted(&vmg.provider),
+            vmg.provider,
             vmg.region_mask,
             vmg.num_title_sets
         );
@@ -775,7 +750,7 @@ impl Cli<'_> {
                     .ok()
                     .filter(|m| m.is_file())
                     .map_or_else(|| fs.files().iter().map(|f| f.size).sum(), |m| m.len() as i64);
-                say!(self, "format={} label={} size={}", fs.format(), quoted(fs.label()), size);
+                say!(self, "format={} label={:?} size={}", fs.format(), fs.label(), size);
                 for f in fs.files() {
                     let mut line = format!("{:12}  {}", f.size, f.path);
                     match fs.place(&f.path) {

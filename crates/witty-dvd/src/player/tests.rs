@@ -193,7 +193,7 @@ fn guide_and_feature_of_every_synthetic_disc() {
             assert!(o.title != d.main && o.kind == "title", "{name}: another choice is {o:?}");
         }
         assert!(
-            g.others.len() <= MAX_OTHERS_FOR_TEST && g.others.len() as i64 + g.hidden + (d.feature.len().max(1) as i64) == d.titles,
+            g.others.len() as i64 + g.hidden + (d.feature.len().max(1) as i64) == d.titles,
             "{name}: {} others and {} hidden don't account for {} titles",
             g.others.len(),
             g.hidden,
@@ -257,8 +257,6 @@ fn guide_and_feature_of_every_synthetic_disc() {
         s.close().unwrap();
     }
 }
-
-const MAX_OTHERS_FOR_TEST: usize = 24;
 
 /// A film the disc cuts into four titles and plays in a row is one stream with one timeline,
 /// wherever the viewer comes into it, and the disc's navigator follows along.
@@ -555,6 +553,62 @@ fn angle_switching_during_playback() {
     let p = s.start(&title(1, 1));
     let tv = p.title.unwrap();
     assert!(tv.angle == 3 && near(tv.duration, d1 + 120.0), "{tv:?} against {d1}");
+}
+
+/// A viewer's choice of soundtrack and subtitles: the registers the disc's program reads (SPRM 1 and 2)
+/// change, the stream handed to the player carries the soundtrack chosen and the title says which subtitles
+/// show; a stream the title doesn't have changes nothing; and the choice holds from one chapter to the next.
+#[test]
+fn audio_and_subtitle_choice_switches_streams() {
+    use crate::vm::{SPRM_AUDIO, SPRM_SUBP};
+    // Two soundtracks and three subtitle streams, all turned on by the film's chain.
+    let mut d = crate::testkit::discs::simple_movie();
+    d.vts[0].pgcs[0].streams_on = Some((2, 3));
+    let t = d.write_folder().unwrap();
+    let mut s = open_folder(t.path(), Prefs::default());
+    let p = s.start(&title(1, 1));
+    let tv = p.title.clone().unwrap();
+    assert!(tv.audio.len() == 2 && tv.subtitles.len() == 3, "{tv:?}");
+    assert_eq!(tv.audio_n, 0);
+    let first_audio = p.media.as_ref().unwrap().audio;
+    let pos = 90.0;
+
+    // The second soundtrack: SPRM 1 says 1, and the stream is played with that soundtrack.
+    let q = s.do_action(Action { kind: "audio".into(), stream: 1, position_sec: pos, ..Default::default() });
+    assert_eq!(s.nav().registers().sprm[SPRM_AUDIO], 1);
+    let qt = q.title.clone().unwrap();
+    assert_eq!(qt.audio_n, 1, "{qt:?}");
+    let m = q.media.clone().unwrap();
+    assert!(m.audio != 0 && m.audio != first_audio, "the stream still has soundtrack {:#x}", m.audio);
+    assert!(near(qt.start_sec, pos), "the film goes on at {} s, not {pos}", qt.start_sec);
+
+    // The third subtitle stream shows: SPRM 2 holds it with its show bit.
+    let r = s.do_action(Action { kind: "subtitle".into(), stream: 2, on: true, position_sec: pos, ..Default::default() });
+    assert_eq!(s.nav().registers().sprm[SPRM_SUBP], 2 | 0x40);
+    assert_eq!(r.title.clone().unwrap().sub_n, 2);
+
+    // Streams the title doesn't have, or that no disc can have: nothing changes.
+    for (kind, stream) in [("audio", 2), ("audio", 9), ("audio", -1), ("subtitle", 3), ("subtitle", 40), ("subtitle", -1)] {
+        let before = s.nav().registers().sprm;
+        let u = s.do_action(Action { kind: kind.into(), stream, on: true, position_sec: pos, ..Default::default() });
+        assert_eq!(s.nav().registers().sprm, before, "{kind} {stream} changed the registers");
+        let ut = u.title.clone().unwrap();
+        assert!(ut.audio_n == 1 && ut.sub_n == 2, "{kind} {stream} changed the choice: {ut:?}");
+    }
+
+    // The next chapter is another cell: the choice holds.
+    let n = s.do_action(Action { kind: "chapter".into(), chapter: 1, ..Default::default() });
+    let nt = n.title.clone().unwrap();
+    assert!(nt.chapter > 1, "no next chapter: {nt:?}");
+    assert!(nt.audio_n == 1 && nt.sub_n == 2, "the choice was lost at the next chapter: {nt:?}");
+    assert_eq!(n.media.as_ref().unwrap().audio, m.audio);
+    let r = s.nav().registers().sprm;
+    assert!(r[SPRM_AUDIO] == 1 && r[SPRM_SUBP] == 2 | 0x40, "{r:?}");
+
+    // Subtitles off: SPRM 2 has no show bit, and the title shows none.
+    let o = s.do_action(Action { kind: "subtitle".into(), stream: 2, on: false, ..Default::default() });
+    assert_eq!(s.nav().registers().sprm[SPRM_SUBP] & 0x40, 0);
+    assert_eq!(o.title.unwrap().sub_n, -1);
 }
 
 // ---------------------------------------------------------------------------------------------

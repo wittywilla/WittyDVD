@@ -117,13 +117,22 @@ fn a_disc_whose_main_index_cannot_be_reached_says_so() {
     assert_eq!((out.where_fn)("VIDEO_TS/VTS_01_1.VOB", 0), "");
 }
 
+/// The check answers the disc's own name: an image's volume label.
+#[test]
+fn a_disc_check_names_the_disc() {
+    let img = discs::simple_movie().write_image(crate::testkit::ImageOptions { udf: true, ..Default::default() }).unwrap();
+    let (f, out, _) = run(img.path(), &DiscOptions::default());
+    assert!(has(&f, "This is a DVD"));
+    assert_eq!(out.label, "SYNTH_UDF");
+}
+
 // DVD-070
 #[test]
 fn index_files_and_structure_are_reported() {
     let t = discs::simple_movie().write_folder().unwrap();
     let (f, out, _) = run(t.path(), &DiscOptions::default());
     assert_eq!(find(&f, "This is a DVD").what.split(',').next().unwrap(), "A folder");
-    assert_eq!(out.label, "", "a disc that has a name keeps it");
+    assert_eq!(out.label, fs_of(t.path()).label(), "a folder is known by the name its files give it");
     let s = find(&f, "What's on this DVD");
     assert_eq!(s.severity, Severity::Info);
     assert!(s.details[0].starts_with("1 title set, 3 titles, "), "{:?}", s.details);
@@ -177,8 +186,17 @@ fn the_ranking_is_reported_with_its_reasons() {
     let (f, _, _) = run(t.path(), &DiscOptions::default());
     let d = f.iter().find(|x| x.title.starts_with("This disc has ") && x.title.ends_with("decoy titles")).expect("a finding about decoys");
     assert!(d.details.iter().any(|l| l.starts_with("Decoy titles: ")), "{:?}", d.details);
-    assert_eq!(find(&f, "How the main title was chosen").more, 91);
-    assert!(find(&f, "What's on this DVD").more == 59);
+    // Every title is listed: nothing is held back as "and N more".
+    let chosen = find(&f, "How the main title was chosen");
+    assert_eq!(chosen.more, 0);
+    assert_eq!(
+        chosen.details.iter().filter(|l| l.split_once(". Title ").is_some_and(|(n, _)| n.parse::<u32>().is_ok())).count(),
+        99,
+        "{:?}",
+        chosen.details
+    );
+    let on = find(&f, "What's on this DVD");
+    assert_eq!(on.more, 0);
 }
 
 /// A disc with a menu of three buttons: the first plays the film, the other two go to a title that
@@ -254,7 +272,7 @@ fn a_crawl_that_runs_out_of_time_says_so() {
     let f = job.findings();
     let n = find(&f, "Not every menu was visited");
     assert_eq!(n.severity, Severity::Info);
-    assert!(n.what.starts_with("The check stopped at the time limit of 0s, with 0 screens still to see."), "{}", n.what);
+    assert!(n.what.starts_with("The check stopped at the time limit of 0 s, with 0 screens still to see."), "{}", n.what);
     // A check that was told to stop reports nothing more.
     let job = Collector::default();
     job.stop();
@@ -311,13 +329,15 @@ fn a_place_in_a_file_is_worded() {
 }
 
 #[test]
-fn sizes_and_times_are_worded_as_before() {
+fn sizes_and_times_are_worded() {
     assert_eq!(bytes_text(12), "12 bytes");
     assert_eq!(bytes_text(2048), "2 KB");
     assert_eq!(bytes_text(5 << 20), "5 MB");
     assert_eq!(bytes_text(3 << 30), "3.0 GB");
     assert_eq!(hms(5400.4), "1:30:00");
-    assert_eq!(go_duration(Duration::from_secs(600)), "10m0s");
+    assert_eq!(limit_words(Duration::from_secs(600)), "10 min");
+    assert_eq!(limit_words(Duration::from_secs(150)), "2 min 30 s");
+    assert_eq!(limit_words(Duration::from_secs(45)), "45 s");
     assert_eq!(region_text(0), "any region");
     assert_eq!(region_text(0b1111_1110), "region 1");
     assert_eq!(region_text(0xff), "no region at all, which is usually a damaged index");
