@@ -70,6 +70,9 @@ pub fn run_with(cmd: &str, args: &[String], out: &mut dyn Write, err: &mut dyn W
     }
 }
 
+/// Reads bytes at an offset of one of a stream's files.
+type ReadFn = Box<dyn Fn(&mut [u8], i64) -> std::io::Result<usize>>;
+
 struct Cli<'a> {
     out: &'a mut dyn Write,
     err: &'a mut dyn Write,
@@ -649,7 +652,7 @@ impl Cli<'_> {
                 return 1;
             };
             // A folder's files are named inside the disc; an image's stream is the image file itself.
-            let r: Box<dyn Fn(&mut [u8], i64) -> std::io::Result<usize>> = match files.open(name) {
+            let r: ReadFn = match files.open(name) {
                 Ok(r) => Box::new(move |b: &mut [u8], at: i64| r.read_at(b, at)),
                 Err(_) if Path::new(name).is_file() => match std::fs::File::open(name) {
                     Ok(f) => Box::new(move |b: &mut [u8], at: i64| {
