@@ -11,7 +11,7 @@
 //!
 //! libdvdread hands its tables over as C structs. They are read here by their offsets in the packed
 //! layout its headers declare for GCC and Clang (`ATTRIBUTE_PACKED`, libdvdread 6 and 7). A build that
-//! isn't packed (MSVC's, as vcpkg makes on Windows) lays them out otherwise, so there [`Dvdread::read`]
+//! isn't packed (an MSVC one) lays them out otherwise, so there [`Dvdread::read`]
 //! says it can't, and only libdvdnav's functions are compared.
 #![allow(unsafe_code)]
 
@@ -23,7 +23,9 @@ use std::{
 use libloading::{Library, Symbol};
 
 /// Where an installed library is, if the machine has one: `WITTY_<NAME>` (a path) first, then the usual
-/// places on Linux and macOS, then vcpkg's `installed/x64-windows/bin` under `VCPKG_ROOT`.
+/// places on Linux and macOS. Nothing is looked for on Windows: vcpkg's libdvdread brings in a libdvdcss
+/// whatever its features, so it is never used; a Windows check would need `WITTY_LIBDVDREAD` naming a build
+/// made from source with libdvdcss off.
 pub fn find(name: &str) -> Option<PathBuf> {
     if let Some(p) = std::env::var_os(format!("WITTY_{}", name.to_uppercase())) {
         return Some(PathBuf::from(p));
@@ -36,24 +38,12 @@ pub fn find(name: &str) -> Option<PathBuf> {
         .into_iter()
         .flat_map(|d| so.iter().map(move |f| Path::new(d).join(f)))
         .find(|p| p.exists());
-    unix.or_else(|| {
-        let bin = vcpkg_bin()?;
-        let short = name.trim_start_matches("lib");
-        std::fs::read_dir(bin).ok()?.filter_map(Result::ok).map(|e| e.path()).find(|p| {
-            let f = p.file_name().and_then(|f| f.to_str()).unwrap_or_default().to_lowercase();
-            f.ends_with(".dll") && (f.starts_with(name) || f.starts_with(short))
-        })
-    })
-}
-
-fn vcpkg_bin() -> Option<PathBuf> {
-    let root = std::env::var_os("VCPKG_ROOT").or_else(|| std::env::var_os("VCPKG_INSTALLATION_ROOT"))?;
-    Some(PathBuf::from(root).join("installed").join("x64-windows").join("bin"))
+    unix
 }
 
 /// The libdvdcss this process has loaded, if any: libdvdread opens one by itself when it finds one, and a
-/// build that names it as a dependency (vcpkg's default features) loads it with libdvdread. Reading a disc
-/// says so as an error, so a test fails rather than read with it. Only the `[core]` builds are used.
+/// build that names it as a dependency loads it with libdvdread. Reading a disc says so as an error, so a
+/// test fails rather than read with it.
 pub fn dvdcss_loaded() -> Option<String> {
     #[cfg(target_os = "linux")]
     {
@@ -79,7 +69,7 @@ pub fn dvdcss_loaded() -> Option<String> {
 
 fn refuse_dvdcss(who: &str) -> Result<(), String> {
     match dvdcss_loaded() {
-        Some(css) => Err(format!("{who} loaded a libdvdcss ({css}); these tests use none in any form: install the [core] build")),
+        Some(css) => Err(format!("{who} loaded a libdvdcss ({css}); these tests use none in any form: use a build without it")),
         None => Ok(()),
     }
 }
@@ -92,7 +82,6 @@ pub fn dvdcss_near(read: &Path) -> Option<PathBuf> {
         ["/usr/lib/x86_64-linux-gnu", "/usr/lib/aarch64-linux-gnu", "/usr/lib64", "/usr/lib", "/usr/local/lib", "/opt/homebrew/lib"]
             .map(PathBuf::from),
     );
-    dirs.extend(vcpkg_bin());
     dirs.into_iter().filter_map(|d| std::fs::read_dir(d).ok()).flatten().filter_map(Result::ok).map(|e| e.path()).find(|p| {
         let f = p.file_name().and_then(|f| f.to_str()).unwrap_or_default().to_lowercase();
         f.starts_with("libdvdcss") || f.starts_with("dvdcss")
