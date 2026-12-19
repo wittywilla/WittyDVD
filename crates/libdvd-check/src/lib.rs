@@ -34,11 +34,10 @@ pub fn find(name: &str) -> Option<PathBuf> {
         "libdvdread" => ["libdvdread.so.8", "libdvdread.8.dylib"],
         _ => ["libdvdnav.so.4", "libdvdnav.4.dylib"],
     };
-    let unix = ["/usr/lib/x86_64-linux-gnu", "/usr/lib/aarch64-linux-gnu", "/usr/lib64", "/usr/lib", "/opt/homebrew/lib", "/usr/local/lib"]
+    ["/usr/lib/x86_64-linux-gnu", "/usr/lib/aarch64-linux-gnu", "/usr/lib64", "/usr/lib", "/opt/homebrew/lib", "/usr/local/lib"]
         .into_iter()
         .flat_map(|d| so.iter().map(move |f| Path::new(d).join(f)))
-        .find(|p| p.exists());
-    unix
+        .find(|p| p.exists())
 }
 
 /// The libdvdcss this process has loaded, if any: libdvdread opens one by itself when it finds one, and a
