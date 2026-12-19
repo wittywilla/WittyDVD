@@ -76,7 +76,7 @@ fn each_disc(test: &str, mut f: impl FnMut(&str, &Path, &Arc<Disc>)) {
             // libdvdread's own warnings about the synthetic tables are left out.
             let ours: Vec<&str> =
                 said.lines().filter(|l| !l.starts_with("libdvdread:") && !l.starts_with("libdvdnav:") && !l.starts_with("**")).collect();
-            for l in ours.iter().filter(|l| l.contains("obeys the guard")) {
+            for l in ours.iter().filter(|l| l.contains("obeys the guard") || l.contains("libdvdnav counts")) {
                 eprintln!("{l}");
             }
             assert!(out.status.success(), "{name} ({how}): {}\n{}", out.status, ours[ours.len().saturating_sub(20)..].join("\n"));
@@ -168,12 +168,23 @@ fn libdvdnav_navigates_as_the_engine_does() {
             for (i, (a, b)) in starts.iter().zip(&summary.chapters).enumerate() {
                 assert!((a - b).abs() < 0.05, "{at}: chapter {} starts at {a} s for libdvdnav, {b} s for the engine", i + 1);
             }
-            assert!(
-                (secs(duration) - summary.duration).abs() < 0.05,
-                "{at}: {} s for libdvdnav, {} s for the engine",
-                secs(duration),
-                summary.duration
-            );
+            // libdvdnav (6.1.1, dvdnav_describe_title_chapters) counts only the first cell of a title's last
+            // chapter: its loop's end for the last program is 0. So its length is the last chapter's start and
+            // that cell; the engine's is every cell's. Either it agrees, or it is short by exactly that.
+            let nav_len = secs(duration);
+            let last = summary.chapters.last().copied().unwrap_or(0.0);
+            let first_of_last = summary.cells.iter().find(|c| c.start >= last - 0.01).map_or(0.0, |c| c.cell.duration);
+            if (nav_len - summary.duration).abs() >= 0.05 {
+                assert!(
+                    (nav_len - (last + first_of_last)).abs() < 0.05,
+                    "{at}: {nav_len} s for libdvdnav, {} s for the engine, and not its last-chapter count either",
+                    summary.duration
+                );
+                eprintln!(
+                    "{at}: libdvdnav counts {nav_len} s (only the first cell of the last chapter), the engine {} s",
+                    summary.duration
+                );
+            }
             // Playing each chapter starts where the engine's navigator starts it. The engine enters a title asked
             // for by number without the guard of its pre-commands (a disc's "Play movie" button sets the flag
             // they check); libdvdnav obeys the guard, so on the guarded disc it may land elsewhere.
