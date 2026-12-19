@@ -1815,7 +1815,7 @@ async fn the_scenes_pictures_are_asked_of_the_host_once() {
         let end = title.chapters.get(i + 1).map_or(title.duration_sec, |x| x.start);
         let into = at - m.start_sec;
         assert!(
-            into >= 0.0 && into <= pictures::LEAD_SEC + 1e-6 && into <= (end - c.start) * pictures::LEAD_SHARE + 1e-6,
+            (0.0..=pictures::LEAD_SEC + 1e-6).contains(&into) && into <= (end - c.start) * pictures::LEAD_SHARE + 1e-6,
             "chapter {n}: {into} s in"
         );
         past_start += usize::from(into > 0.0);
