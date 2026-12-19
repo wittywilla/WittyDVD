@@ -136,7 +136,7 @@ impl RangeSource for Blocks {
     fn read_range(&self, path: &str, off: u64, len: u64) -> io::Result<RangePart> {
         // Only what fits in one block is kept: a bigger read, or one of a block's size that straddles two, goes
         // straight through in one call.
-        if len == 0 || len > RANGE_BLOCK || (len == RANGE_BLOCK && off % RANGE_BLOCK != 0) {
+        if len == 0 || len > RANGE_BLOCK || (len == RANGE_BLOCK && !off.is_multiple_of(RANGE_BLOCK)) {
             return self.src.read_range(path, off, len);
         }
         let want = len as usize;
