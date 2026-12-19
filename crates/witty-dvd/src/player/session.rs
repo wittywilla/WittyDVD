@@ -120,7 +120,7 @@ pub fn locked_by(a: &Action, cur: &Presentation, prefs: &Prefs) -> Option<&'stat
     locks.iter().any(|l| l == lock).then_some(lock)
 }
 
-/// Samples the menus and the feature for CSS. Scrambled packs say so outright. On a drive, the film
+/// Samples the menus and the feature (as the opened disc's ranking finds it) for CSS. Scrambled packs say so outright. On a drive, the film
 /// failing to read does too: drives refuse protected sectors to a player that hasn't unlocked them,
 /// and this one never does.
 pub fn check_protection(o: &Opened, drive: bool) -> Result<(), RefusalError> {
@@ -134,7 +134,8 @@ pub fn check_protection(o: &Opened, drive: bool) -> Result<(), RefusalError> {
     if scrambled(Space { domain: Domain::Vmgm, vts: 0 }, 0).0 {
         return Err(protected());
     }
-    let Some(main) = o.disc.main_title() else { return Ok(()) };
+    // The title the opened disc's ranking puts first, the one that plays: ranked once and kept for the session.
+    let Some(main) = o.analyze().candidates.first().and_then(|c| c.summary.as_deref()) else { return Ok(()) };
     if main.cells.is_empty() {
         return Ok(());
     }
@@ -1129,11 +1130,17 @@ impl DvdSession {
         }
         let runs = self.opened.cell_ranges(sp, &cell.cell)?;
         let sectors: i64 = runs.iter().map(|r| i64::from(r.last) - i64::from(r.first) + 1).sum();
-        let rd = self.opened.reader(sp)?;
-        let Some((_, first)) = nav_at(rd.as_ref(), &runs, 0) else { return Ok(here) };
         if sectors <= 0 || cell.cell.duration <= 0.0 {
             return Ok(here);
         }
+        let rd = self.opened.reader(sp)?;
+        // The VOBU address map says where every VOBU starts: the search reads one sector (the NAV pack) per step
+        // and lands on the very VOBU. A map that doesn't match the disc is left for the search by reading.
+        let starts = vobu_starts(self.opened.vobu_map(sp), &runs);
+        if let Some((at, ptm, first)) = seek_by_map(rd.as_ref(), &runs, &starts, sectors, into, cell.cell.duration) {
+            return Ok(Location { offset: base + at * SECTOR as i64, sec: cell.start + (ptm - first) / 90000.0, pts: ptm as i64 });
+        }
+        let Some((_, first)) = nav_at(rd.as_ref(), &runs, 0) else { return Ok(here) };
         let first = f64::from(first);
         let target = first + into * 90000.0;
         // Narrow in on the VOBU by interpolating between what is known: a few reads are enough,
@@ -1177,6 +1184,71 @@ impl DvdSession {
         }
         Ok(best)
     }
+}
+
+/// The VOBU starts an address map lists inside a cell's runs, as positions in the runs (sectors from the cell's
+/// start).
+fn vobu_starts(map: &[u32], runs: &[SectorRange]) -> Vec<i64> {
+    let mut out = Vec::new();
+    let mut at = 0i64;
+    for r in runs {
+        let from = map.partition_point(|&v| v < r.first);
+        let to = map.partition_point(|&v| v <= r.last).max(from);
+        out.extend(map[from..to].iter().map(|&v| at + i64::from(v - r.first)));
+        at += i64::from(r.last) - i64::from(r.first) + 1;
+    }
+    out
+}
+
+/// The start time of the VOBU whose NAV pack is at a position in the runs: one sector read. `None` when that
+/// sector isn't a NAV pack.
+fn nav_one(rd: &dyn SectorReader, runs: &[SectorRange], index: i64) -> Option<u32> {
+    let (r, off) = run_at(runs, index)?;
+    let buf = rd.read_sectors(r.first + off as u32, 1).ok()?;
+    if buf.len() < SECTOR {
+        return None;
+    }
+    scan_sectors(&buf[..SECTOR], index as u32).navs.into_iter().next().and_then(|n| n.pci).map(|p| p.vobu_start_ptm)
+}
+
+/// Finds the VOBU playing `into` seconds into a cell of `dur` seconds from the VOBU starts its address map lists
+/// (`starts`, positions in the runs, `sectors` in all): interpolating on the start times read, one NAV pack per
+/// step, and halving when the guesses keep falling on one side. Gives the VOBU's position, its start time and
+/// the cell's first start time, or `None` when the map doesn't start at the cell or names a sector that isn't a
+/// NAV pack, and can't be trusted.
+fn seek_by_map(rd: &dyn SectorReader, runs: &[SectorRange], starts: &[i64], sectors: i64, into: f64, dur: f64) -> Option<(i64, f64, f64)> {
+    if starts.first() != Some(&0) {
+        return None;
+    }
+    let first = f64::from(nav_one(rd, runs, 0)?);
+    let target = first + into * 90000.0;
+    let pos = |k: usize| starts.get(k).copied().unwrap_or(sectors);
+    let (mut lo, mut lo_ptm) = (0usize, first);
+    let (mut hi, mut hi_ptm) = (starts.len(), first + dur * 90000.0);
+    let mut side = 0i32;
+    // Under a second to decode through is close enough; the steps are bounded however the times run.
+    for _ in 0..64 {
+        if hi - lo <= 1 || target - lo_ptm < 90000.0 {
+            break;
+        }
+        let k = if (-1..=1).contains(&side) && hi_ptm > lo_ptm {
+            let (a, b) = (pos(lo), pos(hi));
+            let guess = a + ((b - a) as f64 * ((target - lo_ptm) / (hi_ptm - lo_ptm)).clamp(0.0, 1.0)) as i64;
+            starts.partition_point(|&s| s <= guess).saturating_sub(1)
+        } else {
+            lo + (hi - lo) / 2
+        };
+        let k = k.clamp(lo + 1, hi - 1);
+        let ptm = f64::from(nav_one(rd, runs, starts[k])?);
+        if ptm <= target {
+            (lo, lo_ptm) = (k, ptm);
+            side = side.max(0) + 1;
+        } else {
+            (hi, hi_ptm) = (k, ptm);
+            side = side.min(0) - 1;
+        }
+    }
+    Some((pos(lo), lo_ptm, first))
 }
 
 /// Reads the first NAV pack at or after a position (in sectors of the cell's runs), reading little:

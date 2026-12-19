@@ -78,6 +78,8 @@ pub struct NavAt {
     pub id: i64,
     /// The commands of a menu's buttons.
     pub buttons: Vec<Command>,
+    /// The VOBU's start time (PCI `vobu_s_ptm`, 90 kHz).
+    pub ptm: u32,
 }
 
 /// The PCI of a menu with these button commands (none: a plain PCI).
@@ -111,12 +113,27 @@ impl NavAt {
         put32(&mut dsi, 8, i64::from(self.end));
         put16(&mut dsi, 0x18, self.vob);
         dsi[0x1b] = self.id as u8;
-        nav_sector(&button_pci(&self.buttons), &dsi)
+        let mut pci = button_pci(&self.buttons);
+        put32(&mut pci, 0x0c, i64::from(self.ptm));
+        nav_sector(&pci, &dsi)
     }
 }
 
 /// navsOf lists the VOBU starts of a VOB: one per piece of every listed cell.
 pub fn navs_of(pgcs: &[FxPgc], ids: &CellIds, size: u32) -> Vec<NavAt> {
+    navs_split(pgcs, ids, size, 0)
+}
+
+/// How far into a cell of `dur` seconds the point `frac` (0 to 1) of its sectors plays, in 90 kHz ticks: the bit
+/// rate swings by a quarter either way, as a real film's does, so a seek can't find a time by sectors alone.
+fn vobu_ptm(dur: f64, frac: f64) -> u32 {
+    let tau = std::f64::consts::TAU;
+    (dur * 90000.0 * (frac + 0.25 * (tau * frac).sin() / tau)) as u32
+}
+
+/// The VOBU starts of a VOB, as [`navs_of`]; with `every` above 0, a cell that is one piece is cut into VOBUs of
+/// that many sectors, each with its start time.
+pub fn navs_split(pgcs: &[FxPgc], ids: &CellIds, size: u32, every: u32) -> Vec<NavAt> {
     let mut out: Vec<NavAt> = Vec::new();
     let mut seen = std::collections::HashSet::new();
     for p in pgcs {
@@ -129,9 +146,23 @@ pub fn navs_of(pgcs: &[FxPgc], ids: &CellIds, size: u32) -> Vec<NavAt> {
                 continue;
             }
             seen.insert(key);
+            if every > 0 && c.pieces.is_none() && c.last > c.first {
+                let len = f64::from(c.last - c.first + 1);
+                let mut s = c.first;
+                while s <= c.last {
+                    let end = (every - 1).min(c.last - s);
+                    let ptm = vobu_ptm(c.dur, f64::from(s - c.first) / len);
+                    out.push(NavAt { sector: s, end, vob, id, buttons: p.buttons.clone(), ptm });
+                    s = match s.checked_add(every) {
+                        Some(n) => n,
+                        None => break,
+                    };
+                }
+                continue;
+            }
             let pieces = c.pieces.clone().unwrap_or_else(|| vec![k]);
             for pc in pieces {
-                out.push(NavAt { sector: pc.first, end: pc.last.wrapping_sub(pc.first), vob, id, buttons: p.buttons.clone() });
+                out.push(NavAt { sector: pc.first, end: pc.last.wrapping_sub(pc.first), vob, id, buttons: p.buttons.clone(), ptm: 0 });
             }
         }
     }
@@ -189,7 +220,7 @@ impl FxDisc {
                     |k| format!("{base}{}.VOB", k + 1),
                     v.title_sectors,
                     split,
-                    &navs_of(&v.pgcs, &ids_for(&v.pgcs, v.title_sectors), v.title_sectors),
+                    &navs_split(&v.pgcs, &ids_for(&v.pgcs, v.title_sectors), v.title_sectors, v.vobu_sectors),
                 ));
             }
         }

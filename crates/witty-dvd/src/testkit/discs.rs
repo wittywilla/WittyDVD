@@ -156,6 +156,24 @@ pub fn guarded_feature() -> FxDisc {
     }
 }
 
+/// A film whose VOBUs are a real disc's: ten cells of ten minutes, each 12000 sectors cut into 500 VOBUs whose
+/// start times run unevenly (the bit rate swings), and a VOBU address map that lists every one. The seek tests'
+/// disc.
+pub fn many_vobus() -> FxDisc {
+    FxDisc {
+        titles: titles_for(1, 1),
+        vts: vec![FxVts {
+            title_sectors: 120000,
+            audio: 1,
+            subp: 1,
+            pgcs: vec![FxPgc { title: 1, cells: cells_at(0, 10, 10.0 * MIN, 12000), ..Default::default() }],
+            vobu_sectors: 24,
+            ..Default::default()
+        }],
+        ..Default::default()
+    }
+}
+
 /// 99 titles over `pgcs_per_title` program chains each (2970 chains at 30): every title but one
 /// chains its way through junk made of the film's cells, and every chain carries commands.
 pub fn stress_disc(pgcs_per_title: usize) -> FxDisc {

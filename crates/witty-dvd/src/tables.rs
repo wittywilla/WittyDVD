@@ -300,11 +300,16 @@ impl TimeMap {
         if self.unit <= 0 || self.entries.is_empty() {
             return None;
         }
-        if self.entries.windows(2).any(|w| w[1] < w[0]) {
+        if !self.entries.is_sorted() {
             return None;
         }
+        Some(self.at_ordered(sector))
+    }
+
+    /// [`TimeMap::at`] for a map already known to have a unit and entries in order: a binary search.
+    pub fn at_ordered(&self, sector: u64) -> f64 {
         let k = self.entries.partition_point(|&e| (e as u64) < sector);
-        Some((k as i64 * self.unit) as f64)
+        (k as i64 * self.unit) as f64
     }
 }
 
