@@ -561,8 +561,9 @@ fn angle_switching_during_playback() {
 #[test]
 fn audio_and_subtitle_choice_switches_streams() {
     use crate::vm::{SPRM_AUDIO, SPRM_SUBP};
-    // Two soundtracks and three subtitle streams.
-    let d = crate::testkit::discs::simple_movie();
+    // Two soundtracks and three subtitle streams, all turned on by the film's chain.
+    let mut d = crate::testkit::discs::simple_movie();
+    d.vts[0].pgcs[0].streams_on = Some((2, 3));
     let t = d.write_folder().unwrap();
     let mut s = open_folder(t.path(), Prefs::default());
     let p = s.start(&title(1, 1));

@@ -186,8 +186,17 @@ fn the_ranking_is_reported_with_its_reasons() {
     let (f, _, _) = run(t.path(), &DiscOptions::default());
     let d = f.iter().find(|x| x.title.starts_with("This disc has ") && x.title.ends_with("decoy titles")).expect("a finding about decoys");
     assert!(d.details.iter().any(|l| l.starts_with("Decoy titles: ")), "{:?}", d.details);
-    assert_eq!(find(&f, "How the main title was chosen").more, 91);
-    assert!(find(&f, "What's on this DVD").more == 59);
+    // Every title is listed: nothing is held back as "and N more".
+    let chosen = find(&f, "How the main title was chosen");
+    assert_eq!(chosen.more, 0);
+    assert_eq!(
+        chosen.details.iter().filter(|l| l.split_once(". Title ").is_some_and(|(n, _)| n.parse::<u32>().is_ok())).count(),
+        99,
+        "{:?}",
+        chosen.details
+    );
+    let on = find(&f, "What's on this DVD");
+    assert_eq!(on.more, 0);
 }
 
 /// A disc with a menu of three buttons: the first plays the film, the other two go to a title that

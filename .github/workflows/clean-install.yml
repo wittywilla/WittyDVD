@@ -95,7 +95,8 @@ jobs:
           name: installed-${{ matrix.platform }}
       - name: The installed module plays the image
         run: |
-          bin=$(find installed -type f \( -name wittydvd -o -name wittydvd.exe \) | head -n 1)
+          # witty pack installs the module's program as bin/<platform>/main (main.exe on Windows).
+          bin=$(find installed/bin -type f \( -name main -o -name main.exe \) | head -n 1)
           test -n "$bin" || { echo "no wittydvd in the package"; find installed -type f; exit 1; }
           chmod +x "$bin"
           "$bin" version
