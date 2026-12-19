@@ -674,12 +674,12 @@ fn overlays_and_highlight_pictures() {
     let m = p.menu.unwrap();
     assert!(m.has_overlay && m.has_highlights, "{m:?}");
     assert!(m.buttons[0].lit && !m.buttons[1].lit, "{:?}", m.buttons);
-    let overlay = s.art(m.art, "overlay", 0, 0).expect("an overlay");
+    let overlay = s.art(m.art, "overlay", 0, 0, None).expect("an overlay");
     let (w, h, opaque) = decode_png(&overlay);
     let wide = m.aspect == "16:9";
     assert_eq!((w, h), crate::scale::display_size(m.width, m.height, wide), "square pixels at the menu's own lines");
     assert!(opaque > 0, "the overlay draws something");
-    let one = decode_png(&s.art(m.art, "highlight", 1, 0).expect("button 1's highlight"));
+    let one = decode_png(&s.art(m.art, "highlight", 1, 0, None).expect("button 1's highlight"));
     assert!(one.2 > 0 && (one.0, one.1) == (w, h), "{one:?}");
     // Asked for a 1080p screen: the menu's aspect fitted inside it, and more drawn.
     let big = decode_png(&s.art_at(m.art, "overlay", 0, Some((1920, 1080))).expect("a large overlay"));
@@ -688,14 +688,16 @@ fn overlays_and_highlight_pictures() {
     let lit = decode_png(&s.art_at(m.art, "highlight", 1, Some((1920, 1080))).expect("a large highlight"));
     assert!((lit.0, lit.1) == (big.0, big.1) && lit.2 >= one.2 * 2, "{lit:?}");
     assert_eq!(s.art_at(m.art, "overlay", 0, Some((1920, 1080))), s.art_at(m.art, "overlay", 0, Some((1920, 1080))), "kept");
-    let two = decode_png(&s.art(m.art, "highlight", 2, 0).expect("button 2's highlight"));
+    // The routes ask through the session's `art` with the size the viewer gives (`?w=&h=`).
+    assert_eq!(s.art(m.art, "overlay", 0, 0, Some((1920, 1080))), s.art_at(m.art, "overlay", 0, Some((1920, 1080))));
+    let two = decode_png(&s.art(m.art, "highlight", 2, 0, None).expect("button 2's highlight"));
     assert_eq!(two.2, 0, "button 2 is drawn on nothing");
-    assert!(s.art(m.art, "highlight", 9, 0).is_none());
-    assert!(s.art(m.art, "effect", 1, 0).is_none());
-    assert!(s.art(m.art + 100, "overlay", 0, 0).is_none());
+    assert!(s.art(m.art, "highlight", 9, 0, None).is_none());
+    assert!(s.art(m.art, "effect", 1, 0, None).is_none());
+    assert!(s.art(m.art + 100, "overlay", 0, 0, None).is_none());
     assert!(s.sound(0).is_none());
     // Pressing the button to a title drops the menu's art with it only much later: it stays now.
-    assert!(s.art(m.art, "overlay", 0, 0).is_some());
+    assert!(s.art(m.art, "overlay", 0, 0, None).is_some());
 }
 
 // ---------------------------------------------------------------------------------------------

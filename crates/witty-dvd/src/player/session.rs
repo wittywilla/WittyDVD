@@ -1382,8 +1382,8 @@ impl Session for DvdSession {
         }
     }
 
-    fn art(&mut self, art: i64, kind: &str, n: i64, _f: i64) -> Option<Vec<u8>> {
-        self.art_at(art, kind, n, None)
+    fn art(&mut self, art: i64, kind: &str, n: i64, _f: i64, size: Option<(u32, u32)>) -> Option<Vec<u8>> {
+        self.art_at(art, kind, n, size)
     }
 
     fn sound(&mut self, _id: i64) -> Option<Vec<u8>> {
