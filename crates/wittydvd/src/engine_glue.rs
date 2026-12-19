@@ -317,6 +317,11 @@ pub fn transcode_body(item: &str, media: &witty_disc_session::Media, o: &witty_d
     if o.front_only {
         body["media"]["frontOnly"] = true.into();
     }
+    if o.max_height > 0 {
+        body["maxHeight"] = o.max_height.into();
+    }
+    // `o.length` (a cut that ends by itself, disc.playback 1.2's `to`) goes in once the host's transcode request
+    // takes a length; until then such a stream ends when the viewer leaves and the host stops it for being idle.
     body
 }
 

@@ -1504,6 +1504,10 @@ fn chapter_names_and_the_host_requests() {
     assert_eq!(b["media"]["extents"], json!([[0, 0, 2048], [0, -1, 0]]), "the extents went as they are");
     assert_eq!((b["aspect"].as_str(), b["lowPower"].as_bool(), b["angle"].as_i64()), (Some("16:9"), Some(true), Some(2)));
     assert_eq!(b["output"], json!({"format": "hls", "to": "stream"}));
+    assert!(b.get("maxHeight").is_none(), "no limit unless one is asked for");
+    // disc.playback 1.2: a preview asks for a smaller picture, and the host is told the tallest to make.
+    let small = witty_disc_routes::StreamOptions { max_height: 360, ..opts.clone() };
+    assert_eq!(engine_glue::transcode_body("7", &media, &small)["maxHeight"].as_i64(), Some(360));
     let st = engine_glue::still_body("7", &media, 30.0, "thumbs/7/t1-30000.jpg");
     assert_eq!(st["still"], true);
     assert_eq!(st["output"], json!({"format": "jpeg", "to": "data:thumbs/7/t1-30000.jpg"}));
