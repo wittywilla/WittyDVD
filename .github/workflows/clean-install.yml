@@ -5,10 +5,8 @@
 # anything else at run time, and this is where that is shown.
 name: clean-install
 on:
-  push:
-    branches: [main]
   pull_request:
-    branches-ignore: [testing]
+    branches: [main, alpha]
   workflow_dispatch:
 
 permissions: {}
@@ -36,13 +34,13 @@ jobs:
           persist-credentials: false
       - name: Rust
         run: |
-          rustup toolchain install 1.96 --profile minimal
-          rustup default 1.96
+          rustup toolchain install 1.100.1 --profile minimal
+          rustup default 1.100.1
       # Linux packages are static (musl).
       - name: A C compiler for musl
         if: runner.os == 'Linux'
         run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends musl-tools
-      - uses: wittywilla/WittyMediaSDK@testing
+      - uses: wittywilla/WittyMediaSDK@34772969b8f5627f186ce9a20e5abcaf39593c90
         with:
           install-only: "true"
       - name: The package, unpacked as a server installs it
