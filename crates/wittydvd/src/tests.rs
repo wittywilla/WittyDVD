@@ -46,13 +46,13 @@ struct Fake {
 
 impl Fake {
     fn as_person(id: i64, admin: bool) -> Self {
-        Self { who: Some(Who { id, admin }), ..Default::default() }
+        Self { who: Some(Who { id: id.to_string(), admin }), ..Default::default() }
     }
 }
 
 impl Server for Fake {
     fn who(&self) -> Option<Who> {
-        self.who
+        self.who.clone()
     }
     async fn set_play_route(&self, item: &str, route: &str) -> Result<(), Problem> {
         if !self.identified.iter().any(|i| i == item) {
@@ -68,7 +68,7 @@ impl Server for Fake {
             "8" => "bluray-iso",
             _ => return Err(Problem::new(404, "WM4001", "No such item", id)),
         };
-        if self.who.is_some_and(|w| w.id == 3) {
+        if self.who.as_ref().is_some_and(|w| w.id == "3") {
             return Err(Problem::new(404, "WM4001", "No such item", id));
         }
         Ok(Item { id: id.into(), kind: kind.into(), title: "Film".into(), ..Default::default() })
@@ -92,7 +92,7 @@ impl Server for Fake {
     }
     async fn save_settings(&self, values: BTreeMap<String, Value>) -> Result<(), Problem> {
         // As putSettings: a person who isn't an administrator is refused.
-        if self.who.is_some_and(|w| !w.admin) {
+        if self.who.as_ref().is_some_and(|w| !w.admin) {
             return Err(Problem::new(403, "WM2007", "This account may not do that", "putSettings"));
         }
         self.settings.lock().unwrap().extend(values);
@@ -262,7 +262,7 @@ async fn analysis_and_choice() {
     assert_eq!(routes::do_choose(&viewer, &Fixed, "7", ChooseBody { ttn: Some(1) }).await.unwrap_err().status, 403, "a viewer chose");
     let v = routes::do_choose(&admin, &Fixed, "7", ChooseBody { ttn: Some(1) }).await.unwrap().0;
     assert!(v.main == 1 && v.chosen_by == "admin" && v.can_choose);
-    assert_eq!(v.chosen, Some(Choice { ttn: 1, by: 1 }));
+    assert_eq!(v.chosen, Some(Choice { ttn: 1, by: "1".into() }));
     // A viewer reads the choice but isn't told who chose.
     admin.store.lock().unwrap().clone().into_iter().for_each(|(k, val)| {
         viewer.store.lock().unwrap().insert(k, val);
@@ -287,7 +287,7 @@ async fn analysis_and_choice() {
     assert_eq!(routes::do_analysis(&viewer, &Fixed, "8").await.unwrap_err().status, 404);
     // When the engine can't read the disc the choice is kept, and the answer says why it can't be more.
     assert_eq!(routes::do_choose(&admin, &Absent, "7", ChooseBody { ttn: Some(4) }).await.unwrap_err().status, 422);
-    assert_eq!(store::choice(&admin, "7").await.unwrap(), Some(Choice { ttn: 4, by: 1 }));
+    assert_eq!(store::choice(&admin, "7").await.unwrap(), Some(Choice { ttn: 4, by: "1".into() }));
 }
 
 #[tokio::test]
@@ -325,7 +325,7 @@ async fn data_goes_with_the_module_only_when_not_kept() {
     let s = Fake::as_person(1, true);
     put_names(&s, "7", &names(&[("1", "a")], &[]));
     s.store.lock().unwrap().insert(witty_disc_routes::settings_key("7"), json!({"insertFx": "off"}));
-    store::set_choice(&s, "7", &Choice { ttn: 2, by: 1 }).await.unwrap();
+    store::set_choice(&s, "7", &Choice { ttn: 2, by: "1".into() }).await.unwrap();
     put_names(&s, "9", &names(&[("1", "b")], &[]));
     s.store.lock().unwrap().insert("other/x".into(), json!(1));
     store::forget_item(&s, "7").await.unwrap();
@@ -345,7 +345,14 @@ fn key_follows_the_disc() {
     assert_ne!(k, disckey::of_item("7", &[(0, "a.iso", 10)], "u", "v1"), "a disc that changed kept its key");
     assert_ne!(k, disckey::of_item("8", &[(0, "a.iso", 10)], "t", "v1"));
     let mut item = Item { id: "7".into(), ..Default::default() };
-    item.files.push(ItemFile { index: 0, name: "VIDEO_TS/VIDEO_TS.IFO".into(), size: 4, mime: None, path: "VIDEO_TS/VIDEO_TS.IFO".into() });
+    item.files.push(ItemFile {
+        index: 0,
+        name: "VIDEO_TS/VIDEO_TS.IFO".into(),
+        size: 4,
+        mime: None,
+        path: "VIDEO_TS/VIDEO_TS.IFO".into(),
+        ..Default::default()
+    });
     let a = engine_glue::key(&item);
     item.files[0].size = 5;
     assert_ne!(engine_glue::key(&item), a);
@@ -398,7 +405,7 @@ fn the_reader_reads_by_range() {
 
 #[test]
 fn an_items_files_are_a_disc() {
-    let file = |index, name: &str, size| ItemFile { index, name: name.into(), size, mime: None, path: name.into() };
+    let file = |index, name: &str, size| ItemFile { index, name: name.into(), size, mime: None, path: name.into(), ..Default::default() };
     let item = |files| Item { id: "7".into(), title: "Film".into(), files, ..Default::default() };
     let make = |_: i64, size: u64| -> Arc<dyn Image> { Arc::new(Reader::new(Mem(vec![7; size as usize], Arc::default()), size)) };
     // A folder: the item's own folder name is taken off, and files are found ignoring case.
@@ -603,7 +610,12 @@ fn route_fits(route: &str) -> Result<(), Problem> {
 #[tokio::test]
 async fn describing_a_dvd_sets_its_play_route() {
     let s = Fake { identified: vec!["7".into(), "8".into(), "10".into()], ..Default::default() };
-    let d = |item: &str, kind: &str| witty::module::Describe { item: item.into(), library: "1".into(), kind: kind.into() };
+    let d = |item: &str, kind: &str| witty::module::Describe {
+        item: item.into(),
+        library: "1".into(),
+        kind: kind.into(),
+        ..Default::default()
+    };
     for (item, kind) in [("7", "dvd-iso"), ("8", "dvd-folder"), ("10", "movie"), ("9", "dvd-iso")] {
         let got = crate::scan::describe(&s, &d(item, kind), Defaults::default()).await.unwrap();
         assert_eq!(got, witty::module::Described::default(), "{item}: the description is the host's");
@@ -740,7 +752,7 @@ fn dvd_start_goes_into_the_play_route() {
 async fn a_new_dvd_start_sets_every_dvds_route_again() {
     let s = Fake { identified: vec!["1".into(), "2".into()], ..Default::default() };
     s.store.lock().unwrap().insert(witty_disc_routes::settings_key("2"), json!({"playMode": "menu"}));
-    let d = witty::module::Describe { item: "1".into(), library: "lib-1".into(), kind: "dvd-iso".into() };
+    let d = witty::module::Describe { item: "1".into(), library: "lib-1".into(), kind: "dvd-iso".into(), ..Default::default() };
     crate::scan::describe(&s, &d, Defaults { start_title: true, ..Default::default() }).await.unwrap();
     assert_eq!(s.routes.lock().unwrap()["1"], "/play/disc/wittydvd/1?mode=title");
 
@@ -779,7 +791,7 @@ async fn saving_a_discs_settings_sets_its_play_route_again() {
 // and the module leaves it be.
 #[tokio::test]
 async fn the_host_takes_the_route_of_a_described_disc_and_keeps_another_modules() {
-    let d = witty::module::Describe { item: "7".into(), library: "lib-1".into(), kind: "dvd-folder".into() };
+    let d = witty::module::Describe { item: "7".into(), library: "lib-1".into(), kind: "dvd-folder".into(), ..Default::default() };
     let caps = ["library.read".to_owned(), "library.write".to_owned()];
     let route = |c: &witty::host::HostClient| {
         let c = c.clone();
@@ -973,6 +985,7 @@ fn a_dvd_image_is_claimed_and_nothing_else_is() {
         path: path.into(),
         size: Some(size),
         modified: None,
+        ..Default::default()
     };
     let reads = Arc::new(Mutex::new(0u64));
     let fetch = Scanned(bytes.clone(), reads.clone());
@@ -1052,6 +1065,7 @@ fn a_dvd_in_a_raw_sector_image_is_claimed_and_plays() {
         path: path.into(),
         size: Some(size),
         modified: None,
+        ..Default::default()
     };
     for path in ["Films/Film.bin", "Films/Film.img", "Films/Film.iso"] {
         let got = scan_one(&ask(path), Scanned(raw.clone(), Arc::default()));
@@ -1060,7 +1074,7 @@ fn a_dvd_in_a_raw_sector_image_is_claimed_and_plays() {
         assert_eq!((got.kind.as_deref(), got.title.as_deref()), (Some("dvd-iso"), Some("Film")));
     }
 
-    let files = vec![ItemFile { index: 0, name: "Film.bin".into(), size, mime: None, path: "Films/Film.bin".into() }];
+    let files = vec![ItemFile { index: 0, name: "Film.bin".into(), size, mime: None, path: "Films/Film.bin".into(), ..Default::default() }];
     let item = Item { id: "9".into(), kind: "dvd-iso".into(), title: "Film".into(), files, ..Default::default() };
     let bytes = raw.clone();
     let make = move |_: i64, size: u64| -> Arc<dyn Image> { Arc::new(Reader::new(Scanned(bytes.clone(), Arc::default()), size)) };
@@ -1106,6 +1120,7 @@ fn a_dvd_behind_a_cue_sheet_is_claimed_and_plays() {
         path: "Films/Film.cue".into(),
         size: Some(cue.len() as i64),
         modified: None,
+        ..Default::default()
     };
     let got = crate::identify::identify(&ask, both());
     assert!(got.claim);
@@ -1115,8 +1130,22 @@ fn a_dvd_behind_a_cue_sheet_is_claimed_and_plays() {
     assert!(!crate::identify::identify(&ask, Arc::new(Files::new([("Films/Film.cue".to_owned(), file(&cue), cue.len() as u64)]))).claim);
 
     let files = vec![
-        ItemFile { index: 0, name: "Film.cue".into(), size: cue.len() as i64, mime: None, path: "Films/Film.cue".into() },
-        ItemFile { index: 1, name: "Film.bin".into(), size: raw.len() as i64, mime: None, path: "Films/Film.bin".into() },
+        ItemFile {
+            index: 0,
+            name: "Film.cue".into(),
+            size: cue.len() as i64,
+            mime: None,
+            path: "Films/Film.cue".into(),
+            ..Default::default()
+        },
+        ItemFile {
+            index: 1,
+            name: "Film.bin".into(),
+            size: raw.len() as i64,
+            mime: None,
+            path: "Films/Film.bin".into(),
+            ..Default::default()
+        },
     ];
     let item = Item { id: "9".into(), kind: "dvd-iso".into(), title: "Film".into(), files, ..Default::default() };
     let parts = [cue.clone(), raw.clone()];
@@ -1153,7 +1182,7 @@ async fn child() {
     if std::env::var(witty::env::PROCESS).is_err() {
         return;
     }
-    crate::module().run().await;
+    assert_eq!(crate::module().run().await, std::process::ExitCode::SUCCESS);
 }
 
 // LIB-022 on a host: the scan sends WittyDVD each image, and WittyDVD reads it through readScanFile, by range,
@@ -1214,8 +1243,8 @@ async fn checks_rest_while_someone_is_watching() {
     assert!(subscribed.as_array().unwrap().contains(&json!("activity.changed")), "{subscribed}");
 }
 
-const ADMIN: Who = Who { id: 1, admin: true };
-const VIEWER: Who = Who { id: 2, admin: false };
+const ADMIN: Who = Who { id: String::new(), admin: true };
+const VIEWER: Who = Who { id: String::new(), admin: false };
 
 // TestSources
 #[test]
@@ -1249,7 +1278,7 @@ fn sources() {
     let m = rows_of(&info, &none, None, VIEWER, "wittydvd.menus");
     assert!(m.len() == 1 && m[0]["route"] == "/play/disc/wittydvd/7?mode=menu&menu=root&menuVts=1", "{m:?}");
     // A chosen title is the film: the engine's pick is another version to see in Why.
-    let c = Choice { ttn: 1, by: 1 };
+    let c = Choice { ttn: 1, by: "1".into() };
     let why = rows_of(&info, &none, Some(&c), ADMIN, "wittydvd.why");
     assert_eq!(why[0]["title"], "Title 1 was chosen as the film");
     assert!(why.iter().any(|r| op(r) == "wittydvd:clearChoice"), "{why:?}");
@@ -1300,9 +1329,9 @@ async fn commands_answer_what_the_app_shows_next() {
         params: ttn.map(|t| BTreeMap::from([("ttn".to_owned(), t)])).unwrap_or_default(),
         ..Default::default()
     };
-    let refresh = BTreeMap::from([("refresh".to_owned(), json!(true))]);
+    let refresh = witty::Answer::refresh();
     assert_eq!(run(&admin, &Fixed, "choose", &ask(Some(json!(1)))).await.unwrap(), refresh);
-    assert_eq!(store::choice(&admin, "7").await.unwrap(), Some(Choice { ttn: 1, by: 1 }));
+    assert_eq!(store::choice(&admin, "7").await.unwrap(), Some(Choice { ttn: 1, by: "1".into() }));
     assert_eq!(run(&admin, &Fixed, "clearChoice", &ask(None)).await.unwrap(), refresh);
     assert_eq!(store::choice(&admin, "7").await.unwrap(), None);
     // A form sends the digits.
@@ -1312,7 +1341,7 @@ async fn commands_answer_what_the_app_shows_next() {
         [(None, "Say which title."), (Some(json!("x")), "Say which title."), (Some(json!(9)), "This disc has no such title.")]
     {
         let a = run(&admin, &Fixed, "choose", &ask(ttn)).await.unwrap();
-        assert_eq!(a, BTreeMap::from([("errors".to_owned(), json!({"ttn": says}))]));
+        assert_eq!(a, witty::Answer::errors([("ttn", says)]));
     }
     assert_eq!(run(&viewer, &Fixed, "rank", &ask(None)).await.unwrap_err().status, 403);
     assert_eq!(run(&viewer, &Fixed, "choose", &ask(Some(json!(1)))).await.unwrap_err().status, 403);
@@ -1331,7 +1360,7 @@ async fn a_command_runs_in_the_module_on_the_host() {
     let admin = witty_host::people().into_iter().find(|p| p.admin).expect("an administrator");
     let req = witty::module::CommandRequest { screen: "detail".into(), item: Some("dvd-1".into()), ..Default::default() };
     let a = h.command(Some(&admin), "choose", &req).await.unwrap();
-    assert_eq!(a, BTreeMap::from([("errors".to_owned(), json!({"ttn": "Say which title."}))]));
+    assert_eq!(a, witty::Answer::errors([("ttn", "Say which title.")]));
     let p = h.command(Some(&admin), "eject", &req).await.unwrap_err();
     assert_eq!((p.status, p.code.as_str()), (404, "WM4001"));
     h.stop().await;
@@ -1436,6 +1465,7 @@ fn a_lower_case_video_ts_folder_opens_and_plays() {
                 size: std::fs::metadata(p).unwrap().len() as i64,
                 mime: None,
                 path: format!("Film/video_ts/{name}"),
+                ..Default::default()
             }
         })
         .collect();
@@ -1491,7 +1521,7 @@ fn why_names_the_next_best_when_it_matters() {
     assert_eq!(why[1]["id"], "why-detail", "the detail sits right under the film: {why:?}");
     assert!(why[0]["subtitle"].as_str().unwrap().contains("60% sure"), "{why:?}");
     // A chosen film is the administrator's word: no engine detail.
-    let c = Choice { ttn: 1, by: 1 };
+    let c = Choice { ttn: 1, by: "1".into() };
     assert!(!rows_of(&info, &none, Some(&c), VIEWER, "wittydvd.why").iter().any(|r| r["id"] == "why-detail"));
     // A real disc: three variants of the film a second apart; the next best is close behind.
     let (info, _, _d) = synth(&testkit::credit_variants());
@@ -1582,6 +1612,11 @@ fn chapter_names_and_the_host_requests() {
     // disc.playback 1.2: a preview asks for a smaller picture, and the host is told the tallest to make.
     let small = witty_disc_routes::StreamOptions { max_height: 360, ..opts.clone() };
     assert_eq!(engine_glue::transcode_body("7", &media, &small)["maxHeight"].as_i64(), Some(360));
+    // Its `to`: a cut ends by itself, and the SDK's request has the length.
+    assert!(b.get("length").is_none(), "the whole title unless a cut is asked for");
+    let cut = witty_disc_routes::StreamOptions { length: 8.5, ..opts.clone() };
+    let cut = engine_glue::typed(engine_glue::transcode_body("7", &media, &cut)).unwrap();
+    assert_eq!(serde_json::to_value(cut).unwrap()["length"].as_f64(), Some(8.5));
     let st = engine_glue::still_body("7", &media, 30.0, "thumbs/7/t1-30000.jpg");
     assert_eq!(st["still"], true);
     assert_eq!(st["output"], json!({"format": "jpeg", "to": "data:thumbs/7/t1-30000.jpg"}));
@@ -1780,6 +1815,7 @@ fn scene_disc() -> (Item, Vec<(String, Vec<u8>)>, DiscInfo) {
                 size: b.len() as i64,
                 mime: None,
                 path: p.clone(),
+                ..Default::default()
             })
             .collect(),
         ..Default::default()

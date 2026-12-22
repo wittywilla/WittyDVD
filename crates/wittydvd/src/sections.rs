@@ -462,5 +462,5 @@ pub fn answer(r: &Rows<'_>) -> SourceAnswer {
     let limit = [r.req.limit.filter(|l| *l > 0).map(|l| l as usize), cap].into_iter().flatten().min();
     let end = limit.map_or(total, |l| total.min(start + l));
     let items = all.into_iter().skip(start).take(end - start).map(|m| m.into_iter().collect()).collect();
-    SourceAnswer { items, next: (end < total).then(|| end.to_string()), total: Some(total as i64) }
+    SourceAnswer { items, next: (end < total).then(|| end.to_string()), total: Some(total as i64), ..Default::default() }
 }

@@ -78,7 +78,14 @@ fn file(b: &Arc<Vec<u8>>) -> Arc<dyn Image> {
 }
 
 fn ask(path: &str, size: usize) -> Identify {
-    Identify { library: "lib-1".into(), kind: "movies".into(), path: path.into(), size: Some(size as i64), modified: None }
+    Identify {
+        library: "lib-1".into(),
+        kind: "movies".into(),
+        path: path.into(),
+        size: Some(size as i64),
+        modified: None,
+        ..Default::default()
+    }
 }
 
 /// Asks the scan about `sent` with `files` beside it: whether it was claimed, and the host calls and bytes.
@@ -154,7 +161,14 @@ fn open_reads_per_item() {
     for (name, d) in [("simple movie", testkit::simple_movie()), ("stress disc", testkit::stress_disc(30))] {
         let img = image(&d, true, true);
         let count = Arc::new(Count::default());
-        let files = vec![ItemFile { index: 0, name: "Film.iso".into(), size: img.len() as i64, mime: None, path: "Films/Film.iso".into() }];
+        let files = vec![ItemFile {
+            index: 0,
+            name: "Film.iso".into(),
+            size: img.len() as i64,
+            mime: None,
+            path: "Films/Film.iso".into(),
+            ..Default::default()
+        }];
         let item = Item { id: "9".into(), kind: "dvd-iso".into(), title: "Film".into(), files, ..Default::default() };
         let (bytes, c) = (img.clone(), count.clone());
         let make = move |_: i64, size: u64| -> Arc<dyn Image> { Arc::new(Reader::new(Served(bytes.clone(), c.clone()), size)) };

@@ -149,3 +149,10 @@ GNU Affero General Public License v3.0 (or later): see [LICENSE](LICENSE) and [N
 tag and the version didn't. A tag `v<version>` builds, signs and publishes the packages (`witty pack`, with the
 `WITTY_KEY` secret of the `release` environment). How releases and withdrawals work is in the SDK's
 [RELEASING.md](https://github.com/wittywilla/WittyModule/blob/sdk/witty-0.10/docs/RELEASING.md).
+
+<!-- witty -->
+## Releases
+
+A `v<version>` tag that matches `witty.json` builds the packages, signs them and publishes a release
+(`.github/workflows/release.yml`). The *withdraw* workflow on the *Actions* tab takes a version back.
+<!-- /witty -->

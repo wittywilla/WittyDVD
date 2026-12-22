@@ -172,9 +172,9 @@ fn smooth(src: &[u8], w: usize, h: usize, ow: u32, oh: u32) -> Option<Vec<u8>> {
     let opts = ResizeOptions::new().resize_alg(ResizeAlg::Convolution(FilterType::Bilinear)).use_alpha(true);
     Resizer::new().resize(&from, &mut to, &opts).ok()?;
     let mut pix = to.into_vec();
-    for p in pix.chunks_exact_mut(4) {
+    for p in pix.as_chunks_mut::<4>().0 {
         if p[3] == 0 {
-            p.copy_from_slice(&[0, 0, 0, 0]);
+            *p = [0; 4];
         }
     }
     Some(pix)
@@ -197,10 +197,10 @@ fn xbr_tiled(src: &[u8], w: usize, h: usize) -> Vec<u8> {
                 region.extend_from_slice(&src[(y * w + ax0) * 4..(y * w + ax1) * 4]);
             }
             let first = [region[0], region[1], region[2], region[3]];
-            let clear = |p: &[u8]| p[3] == 0;
-            let fill = if region.chunks_exact(4).all(clear) {
+            let clear = |p: &[u8; 4]| p[3] == 0;
+            let fill = if region.as_chunks::<4>().0.iter().all(clear) {
                 Some([0u8; 4])
-            } else if region.chunks_exact(4).all(|p| p == first) {
+            } else if region.as_chunks::<4>().0.iter().all(|p| *p == first) {
                 Some(first)
             } else {
                 None
@@ -209,8 +209,8 @@ fn xbr_tiled(src: &[u8], w: usize, h: usize) -> Vec<u8> {
                 Some([0, 0, 0, 0]) => {}
                 Some(c) => {
                     for y in ty * 2..(ty + th) * 2 {
-                        for p in out[(y * ow + tx * 2) * 4..(y * ow + (tx + tw) * 2) * 4].chunks_exact_mut(4) {
-                            p.copy_from_slice(&c);
+                        for p in out[(y * ow + tx * 2) * 4..(y * ow + (tx + tw) * 2) * 4].as_chunks_mut::<4>().0 {
+                            *p = c;
                         }
                     }
                 }
@@ -327,7 +327,7 @@ mod tests {
         });
         let s = scale_picture(&img, 720, 480, (1920, 1080)).unwrap();
         let mut partial = 0;
-        for p in s.pix.chunks_exact(4) {
+        for p in s.pix.as_chunks::<4>().0 {
             if p[3] > 0 && p[3] < 255 {
                 partial += 1;
             }
@@ -350,9 +350,9 @@ mod tests {
         for out in [(640, 480), (1440, 1080), (2880, 2160)] {
             let s = scale_picture(&img, 720, 480, out).unwrap();
             let mut edge = 0;
-            for p in s.pix.chunks_exact(4) {
+            for p in s.pix.as_chunks::<4>().0 {
                 if p[3] == 0 {
-                    assert_eq!(p, [0, 0, 0, 0], "a clear pixel at {out:?}");
+                    assert_eq!(*p, [0, 0, 0, 0], "a clear pixel at {out:?}");
                 } else {
                     assert!(close(p, WHITE), "a dark halo at {out:?}: {p:?}");
                     if p[3] < 255 {
@@ -375,7 +375,7 @@ mod tests {
         let s = scale_picture(&img, 720, 480, (1920, 1080)).unwrap();
         let mid = px(&s, s.out_w / 2, s.out_h / 2);
         assert!(mid[3] == 136 && close(&mid, c), "{mid:?}");
-        for p in s.pix.chunks_exact(4).filter(|p| p[3] > 0) {
+        for p in s.pix.as_chunks::<4>().0.iter().filter(|p| p[3] > 0) {
             assert!(p[3] <= 136 && close(p, c), "{p:?}");
         }
     }

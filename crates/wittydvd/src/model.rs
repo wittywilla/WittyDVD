@@ -262,7 +262,7 @@ pub struct Choice {
     pub ttn: i64,
     /// The account that chose.
     #[serde(default)]
-    pub by: i64,
+    pub by: String,
 }
 
 /// What the engine says of a disc. Which title is the film is the module's to decide from this and the choice.

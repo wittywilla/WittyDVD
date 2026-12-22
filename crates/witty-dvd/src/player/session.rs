@@ -128,7 +128,7 @@ pub fn check_protection(o: &Opened, drive: bool) -> Result<(), RefusalError> {
     let scrambled = |sp: Space, first: u32| -> (bool, bool) {
         let Ok(rd) = o.reader(sp) else { return (false, true) };
         match rd.read_sectors(first, SAMPLE_SECTORS) {
-            Ok(buf) => (buf.chunks_exact(SECTOR).any(pack_scrambled), false),
+            Ok(buf) => (buf.as_chunks::<SECTOR>().0.iter().any(|p| pack_scrambled(p)), false),
             Err(_) => (false, true),
         }
     };

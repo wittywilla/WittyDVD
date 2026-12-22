@@ -12,10 +12,10 @@ use witty::{
 };
 
 /// Who is asking.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Who {
     /// Their account.
-    pub id: i64,
+    pub id: String,
     /// Whether they administer the server.
     pub admin: bool,
 }
@@ -48,7 +48,7 @@ pub struct CxServer<'a>(pub &'a Cx);
 
 impl Server for CxServer<'_> {
     fn who(&self) -> Option<Who> {
-        self.0.person().map(|p| Who { id: p.id, admin: p.admin })
+        self.0.person().map(|p| Who { id: p.id.clone(), admin: p.admin })
     }
 
     async fn item(&self, id: &str) -> Result<Item, Problem> {
