@@ -304,7 +304,7 @@ pub fn router() -> Router {
     // The disc sessions (open, presentation, action, close, menu pictures and sounds, subtitles) and their
     // limits are `witty-disc-routes`', mounted with WittyDVD's own opener and streamer (engine_glue.rs).
     let routes = crate::engine_glue::disc_routes();
-    // Only once the host's `transcode` can read it (image_route.rs).
+    // The bytes of an image the host can't read itself (image_route.rs).
     let routes =
         if crate::image_route::BY_ROUTE { routes.route("/discs/{item}/image/{key}", get(crate::image_route::get_image)) } else { routes };
     routes

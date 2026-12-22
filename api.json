@@ -691,6 +691,22 @@
         }
       }
     },
+    "/discs/{item}/image/{key}": {
+      "get": {
+        "operationId": "discImageBytes",
+        "summary": "The sectors of a disc image whose video lies in no file as one run of bytes: what the host reads while it transcodes.",
+        "description": "Asked for by the host with Range. The key is told to the host only, and a copy-protected disc is refused.",
+        "x-witty-auth": "host",
+        "parameters": [
+          {"name": "item", "in": "path", "required": true, "description": "The disc's item.", "schema": {"type": "string"}},
+          {"name": "key", "in": "path", "required": true, "description": "This run of the module's key.", "schema": {"type": "string"}}
+        ],
+        "responses": {
+          "200": {"description": "The whole, or with Range the part asked for (206).", "content": {"application/octet-stream": {"schema": {"type": "string", "contentMediaType": "application/octet-stream"}}}},
+          "default": {"$ref": "#/components/responses/Problem"}
+        }
+      }
+    },
     "/discs/{item}/thumb/{ttn}/{n}": {
       "get": {
         "operationId": "discChapterPicture",
@@ -962,7 +978,7 @@
       "get": {
         "operationId": "discSettingsDialog",
         "summary": "The Disc settings dialog: its fields, their choices and the saved values.",
-        "description": "Anyone who may see the disc. An item that isn't this module's disc answers 404. The menu start is only among the choices for a disc that has menus.",
+        "description": "Administrators only (403 otherwise). An item that isn't this module's disc answers 404. The menu start is only among the choices for a disc that has menus.",
         "parameters": [
           {
             "name": "item",
@@ -989,7 +1005,7 @@
             "$ref": "#/components/responses/Problem"
           }
         },
-        "x-witty-auth": "user"
+        "x-witty-auth": "admin"
       },
       "put": {
         "operationId": "discSettingsSave",

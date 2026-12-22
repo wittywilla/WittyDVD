@@ -23,6 +23,8 @@ fn is_zero_f(n: &f64) -> bool {
     *n == 0.0
 }
 
+/// The most versions of a film that are listed.
+const MAX_VERSIONS: usize = 16;
 /// The shortest stretch of a play-all title that counts as something of its own; shorter ones (a
 /// recap, a card between episodes) go with the episode they come before.
 pub const MIN_SEGMENT_SEC: f64 = 90.0;
@@ -463,6 +465,9 @@ impl<'a> Analysis<'a> {
                 (c.title_num, c.duration, c.cells)
             };
             let Some(&fi) = self.by_title.get(&ctitle) else { continue };
+            if self.r.versions.len() >= MAX_VERSIONS {
+                break;
+            }
             let ov = self.shared_of(fi, mi);
             let sectors = self.feats[fi].sectors;
             let share = if sectors > 0 { (100.0 * ov as f64 / sectors as f64).round() / 100.0 } else { 0.0 };

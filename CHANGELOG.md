@@ -7,6 +7,8 @@ What changed in WittyDVD, newest first. What changed before it had a repository 
 
 ### What's new
 
+- **Choosing what is on a disc also sets the item's kind,** a film or a series.
+- **Raw and compressed disc images play,** the host reading their sectors from the module.
 - **Rust, on module API 7, for WittyMediaServer 0.10.** Every part is Rust now, with every feature it had: the
   engine (`witty-dvd`) and the module (`wittydvd`). The module owns what the server used to do for DVDs: the disc
   sessions (through WittyDisc's `witty-disc-routes`), the region, parental and language settings, and the analysis
@@ -19,10 +21,12 @@ What changed in WittyDVD, newest first. What changed before it had a repository 
   shared store, and WittyDVD's own labels route (`PUT /discs/{item}/labels`) is gone. Play opens the module's disc
   player (`/play/disc/wittydvd/{item}`) in every app.
 - **Menus go on without a gap.** The menu that follows a disc's intro is prepared while the intro still plays.
+- **"Disc settings" is in an administrator's menu only.** Others could open it and change nothing.
 - **What is on the disc.** When an administrator says in "Disc settings" that a disc is a movie or a TV series, it is said on its item too, and a library can be grouped by it.
 - **A change of someone's limits counts at once.** A disc they may no longer see is closed, and its stream ended. The module asks for `users.read` for it.
 - **The log topics work.** Turned on, they say every step of the navigator, each menu read and button pressed, with no path, title or name in them.
 - **Fewer requests.** A disc read from one place on is read ahead by up to half a megabyte, one such piece for all its files, and a jump drops it.
+- **A damaged disc can't make its report or its guide endless:** at most 50 dead ends of menus are listed, 16 versions, 64 episodes, and a few warnings and repairs, with the rest counted, as before the move to Rust.
 - **Small and idle.** About 2 MB when idle, no CPU, and stopped when nobody needs it. The worst test disc is opened
   and ranked within a counted memory budget.
 - **Diagnose a DVD that isn't in a library.** An administrator picks a folder or a disc image, and WittyDVD says what is

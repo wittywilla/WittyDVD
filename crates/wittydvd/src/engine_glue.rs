@@ -328,7 +328,7 @@ pub fn transcode_body(item: &str, media: &witty_disc_session::Media, o: &witty_d
         "media": media,
         "output": {"format": "hls", "to": "stream"},
     });
-    crate::image_route::name_source(item, &mut body["media"]);
+    crate::image_route::name_source(item, &mut body);
     if o.start > 0.0 {
         body["start"] = o.start.into();
     }
@@ -374,7 +374,7 @@ pub fn still_body(item: &str, media: &witty_disc_session::Media, at: f64, file: 
         "maxHeight": 360,
         "output": {"format": "jpeg", "to": format!("data:{file}")},
     });
-    crate::image_route::name_source(item, &mut body["media"]);
+    crate::image_route::name_source(item, &mut body);
     body
 }
 

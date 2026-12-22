@@ -342,3 +342,15 @@ fn sizes_and_times_are_worded() {
     assert_eq!(region_text(0b1111_1110), "region 1");
     assert_eq!(region_text(0xff), "no region at all, which is usually a damaged index");
 }
+
+/// One broken menu may be reached in thousands of ways: the report stays readable, and says how many more there are.
+#[test]
+fn a_report_lists_fifty_dead_ends_and_counts_the_rest() {
+    let mut d = DeadEnds::default();
+    for n in 0..80 {
+        d.add(n.to_string(), format!("end {n}"));
+        d.add("0".into(), "end 0".into());
+    }
+    assert_eq!((d.total, d.report().len()), (80, MAX_DEAD_ENDS));
+    assert_eq!(d.report()[0], "end 0 (80 other paths lead to the same end)");
+}

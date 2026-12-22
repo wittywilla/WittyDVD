@@ -5,9 +5,8 @@
 //! bytes (raw 2352-byte sectors, a compressed `.chd`), for the host's `transcode` to read by range. The extents of
 //! such a disc's streams count in these bytes.
 //!
-//! **Switched off** ([`BY_ROUTE`]): the pinned SDK has no `media.route` for `transcode`, so a session refuses such an
-//! image and the route isn't there. To switch it on: pin the SDK that has the field, make [`BY_ROUTE`] true and
-//! declare the route in `api.json` (a test asks for it).
+//! The host names the route in `transcode`'s request and reads it over the module's own socket; nobody else may call
+//! it ([`BY_ROUTE`] says that such images play this way).
 //!
 //! In front of the bytes: the address has a [`secret`] only the host is told, the person must see the item, the disc is
 //! checked for protection as a session checks it, and every sector read is looked at before it is sent.
@@ -39,7 +38,7 @@ use witty_disc_image::fs::ReadAt;
 use witty_dvd::{Opened, navpack::pack_scrambled, player::check_protection};
 
 /// Whether such images play through this route.
-pub const BY_ROUTE: bool = false;
+pub const BY_ROUTE: bool = true;
 
 /// What a stream's bytes are named by when they come from here. No file of an item has such a path.
 pub const SOURCE: &str = "//image";
@@ -73,9 +72,12 @@ fn secret() -> &'static str {
     &SECRET
 }
 
-/// Where the host reads an item's sectors, for `transcode`'s `media.route`.
-pub fn address(item: &str) -> String {
-    format!("/discs/{item}/image/{}", secret())
+/// The operationId of the route in `api.json`.
+const ROUTE: &str = "discImageBytes";
+
+/// The route the host reads an item's sectors from, as `transcode`'s `route` takes it.
+pub fn route(item: &str) -> serde_json::Value {
+    serde_json::json!({"operationId": ROUTE, "path": {"item": item, "key": secret()}})
 }
 
 /// Compares without telling by the time it takes how much was right.
@@ -270,12 +272,12 @@ pub async fn get_image(cx: Cx, Path((id, key)): Path<(String, String)>, headers:
     answer(opened(&cx, item).await?, &headers).await
 }
 
-/// `media` as `transcode` takes it: bytes that come from here are named by the route, not by a file.
-pub fn name_source(item: &str, media: &mut serde_json::Value) {
-    let Some(m) = media.as_object_mut() else { return };
-    if m.get("files").and_then(|f| f.as_array()).is_some_and(|f| f.len() == 1 && f[0] == SOURCE) {
-        m.remove("files");
-        m.insert("route".into(), address(item).into());
+/// A request as `transcode` takes it: bytes that come from here are named by the route, not by a file of the media.
+pub fn name_source(item: &str, request: &mut serde_json::Value) {
+    let files = request["media"]["files"].as_array();
+    if files.is_some_and(|f| f.len() == 1 && f[0] == SOURCE) {
+        request["media"]["files"] = serde_json::json!([]);
+        request["route"] = route(item);
     }
 }
 
@@ -354,15 +356,15 @@ mod tests {
 
     #[test]
     fn only_the_host_knows_the_address() {
-        let a = address("i1");
-        let key = a.strip_prefix("/discs/i1/image/").unwrap();
+        let r = route("i1");
+        let key = r["path"]["key"].as_str().unwrap();
         assert!(key.len() == 64 && is_secret(key));
         assert!(!is_secret("") && !is_secret(&key[1..]) && !is_secret(&"0".repeat(64)));
-        let mut m = serde_json::json!({"files": [SOURCE], "extents": [[0, 0, 2048]]});
+        let mut m = serde_json::json!({"media": {"files": [SOURCE], "extents": [[0, 0, 2048]]}});
         name_source("i1", &mut m);
-        assert_eq!(m, serde_json::json!({"route": a, "extents": [[0, 0, 2048]]}));
-        let mut m = serde_json::json!({"files": ["Films/Film.iso"]});
+        assert_eq!(m, serde_json::json!({"media": {"files": [], "extents": [[0, 0, 2048]]}, "route": r}));
+        let mut m = serde_json::json!({"media": {"files": ["Films/Film.iso"]}});
         name_source("i1", &mut m);
-        assert_eq!(m, serde_json::json!({"files": ["Films/Film.iso"]}));
+        assert_eq!(m, serde_json::json!({"media": {"files": ["Films/Film.iso"]}}));
     }
 }

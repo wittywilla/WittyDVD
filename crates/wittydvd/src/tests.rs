@@ -457,6 +457,11 @@ fn the_manifest_matches_the_program() {
     let mut seen = vec![];
     for (path, ops) in api["paths"].as_object().unwrap() {
         for (method, op) in ops.as_object().unwrap() {
+            if path.contains("/image/") {
+                assert_eq!(op["x-witty-auth"], "host", "{method} {path}");
+                seen.push(format!("{method} {path}"));
+                continue;
+            }
             // The setup step is an administrator's, reading too.
             let want = if (method == "get" && !path.ends_with("/disc-setup")) || path.ends_with("/play") { "user" } else { "admin" };
             if path.contains("/sessions") {
@@ -610,6 +615,7 @@ fn the_disc_dialogs_are_in_the_manifest_and_on_disk() {
     let actions = w["extends"]["actions"].as_array().unwrap();
     for a in f["extends"]["actions"].as_array().unwrap() {
         assert!(actions.contains(a), "action {a}");
+        assert_eq!(a["admin"], true, "a viewer is offered neither");
     }
 }
 
@@ -652,7 +658,7 @@ async fn describing_a_dvd_sets_its_play_route() {
     let w = file("witty.json");
     assert_eq!(
         w["extends"]["scan"],
-        json!({"libraryKinds": ["movies", "shows", "anime", "videos", "discs"], "process": "main", "identify": true,
+        json!({"libraryKinds": ["movies", "shows", "anime", "videos", "discs"], "itemKinds": ["movie", "show"], "process": "main", "identify": true,
             "extensions": [".iso", ".img", ".bin", ".nrg", ".chd", ".cue", ".ccd", ".toc", ".mds"], "describe": true, "facets": [witty_disc_routes::content_facet()]})
     );
     assert!(w["permissions"].as_array().unwrap().iter().any(|p| p["capability"] == "library.write"));

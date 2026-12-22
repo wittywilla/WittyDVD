@@ -10,7 +10,7 @@ publish.workspace = true
 
 [dependencies]
 # Opens the installed libdvdread and libdvdnav by path, when a test asks for them.
-libloading = "0.8"
+libloading = "0.9"
 
 [dev-dependencies]
 witty-dvd = { path = "../witty-dvd", features = ["testkit"] }
