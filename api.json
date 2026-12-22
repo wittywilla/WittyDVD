@@ -702,8 +702,7 @@
           {"name": "key", "in": "path", "required": true, "description": "This run of the module's key.", "schema": {"type": "string"}}
         ],
         "responses": {
-          "200": {"description": "The whole.", "content": {"application/octet-stream": {"schema": {"type": "string", "contentMediaType": "application/octet-stream"}}}},
-          "206": {"description": "The range asked for.", "content": {"application/octet-stream": {"schema": {"type": "string", "contentMediaType": "application/octet-stream"}}}},
+          "200": {"description": "The whole, or with Range the part asked for (206).", "content": {"application/octet-stream": {"schema": {"type": "string", "contentMediaType": "application/octet-stream"}}}},
           "default": {"$ref": "#/components/responses/Problem"}
         }
       }
