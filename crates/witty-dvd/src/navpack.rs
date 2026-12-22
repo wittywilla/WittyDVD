@@ -410,6 +410,14 @@ pub struct StreamScan {
     pub scrambled: bool,
 }
 
+/// The most bytes of sub-picture units one scan holds: every stream of a long film in one cell has about
+/// half of this. Past it the later units are left out, so a cell made of nothing else can't fill the
+/// memory with itself.
+pub const MAX_SCAN_BYTES: usize = 64 << 20;
+
+/// What a unit costs beside its bytes.
+const UNIT_COST: usize = size_of::<SPUUnit>();
+
 struct OpenUnit {
     sector: u32,
     pts: i64,
@@ -431,6 +439,8 @@ pub struct PackScanner {
     /// NoNav skips PCI/DSI parsing except for the first NAV pack.
     pub no_nav: bool,
     open: HashMap<i32, OpenUnit>,
+    /// What the units in `out` take.
+    held: usize,
 }
 
 impl PackScanner {
@@ -466,6 +476,10 @@ impl PackScanner {
         let Some(u) = self.open.remove(&stream) else {
             return;
         };
+        if self.held + u.size + UNIT_COST > MAX_SCAN_BYTES {
+            return;
+        }
+        self.held += u.size + UNIT_COST;
         let mut all = Vec::with_capacity(u.size);
         for p in &u.parts {
             all.extend_from_slice(p);
@@ -532,6 +546,27 @@ pub fn scan_sectors(buf: &[u8], first_sector: u32) -> StreamScan {
 mod tests {
     use super::*;
     use crate::spu::test_support::{spu_pix, spu_setup, spu_unit};
+
+    /// A cell of nothing but sub-pictures is as large as the disc: what is kept of it has an end.
+    #[test]
+    fn a_cell_of_sub_pictures_is_not_kept_whole() {
+        // One pack: a unit of 2,000 bytes with a time stamp of its own.
+        let mut pack = vec![0u8; SECTOR];
+        pack[..5].copy_from_slice(&[0, 0, 1, 0xba, 0x44]);
+        pack[14..18].copy_from_slice(&[0, 0, 1, 0xbd]);
+        pack[18..20].copy_from_slice(&2009u16.to_be_bytes());
+        pack[20..23].copy_from_slice(&[0x80, 0x80, 5]);
+        pack[23..28].copy_from_slice(&[0x21, 0, 1, 0, 1]);
+        pack[28] = 0x20;
+        pack[29..31].copy_from_slice(&2000u16.to_be_bytes());
+        let mebibyte = pack.repeat(512);
+        let mut ps = PackScanner::new();
+        for n in 0..80 {
+            ps.feed(&mebibyte, n * 512);
+        }
+        let kept: usize = ps.out.spus.iter().map(|u| u.bytes.len()).sum();
+        assert!(kept > MAX_SCAN_BYTES * 9 / 10 && kept <= MAX_SCAN_BYTES, "{kept} bytes kept");
+    }
 
     /// A NAV pack: pack header, then the PCI and DSI private stream 2 packets.
     pub(crate) fn nav_sector(pci: &[u8], dsi: &[u8]) -> Vec<u8> {

@@ -464,21 +464,21 @@ fn the_manifest_matches_the_program() {
         seen,
         [
             "delete /discs/{item}/choice",
+            "get /dialogs/disc-names/{item}",
+            "get /dialogs/disc-settings/{item}",
+            "get /dialogs/disc-setup",
             "get /discs/{item}",
             "get /discs/{item}/analysis",
             "get /discs/{item}/guide",
             "get /discs/{item}/scene/{ttn}/{n}/{v}",
             "get /discs/{item}/thumb/{ttn}/{n}",
-            "get /views/disc-names/{item}",
-            "get /views/disc-settings/{item}",
-            "get /views/disc-setup",
             "post /discs/{item}/analysis",
             "post /discs/{item}/check",
             "post /discs/{item}/play",
+            "put /dialogs/disc-names/{item}",
+            "put /dialogs/disc-settings/{item}",
+            "put /dialogs/disc-setup",
             "put /discs/{item}/choice",
-            "put /views/disc-names/{item}",
-            "put /views/disc-settings/{item}",
-            "put /views/disc-setup"
         ]
     );
     // The settings are the ones the program reads.

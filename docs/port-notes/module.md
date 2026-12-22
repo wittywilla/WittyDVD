@@ -183,7 +183,7 @@ confirmed with the SDUI session (it passes `witty check --strict`).
 - `witty` is now `rev = "bc41817"`, spelled the same as `witty-disc-routes` spells it. Cargo.lock has one WittyModule rev.
 - DSC-026: the rows that play go to `/play/disc/wittydvd/{item}` and carry `playRoute`. The film's row adds `t` when the
   source is asked with one. Test: `tests::play_goes_to_the_disc_player`.
-- WittyDisc 861938d adds the per-disc dialogs (`/views/disc-settings/{item}`, `/views/disc-names/{item}`), mounted with
+- WittyDisc 861938d adds the per-disc dialogs (`/dialogs/disc-settings/{item}`, `/dialogs/disc-names/{item}`), mounted with
   the routes and listed in `api.json`: GET for users, PUT for administrators. Their bodies have named schemas
   (`DiscDialog`, `DiscSettings`, `DiscNames`) because `witty check` wants `$ref`s. Every play address adds the
   disc's own `fx=` (`sources::play_extra`, test `tests::play_addresses_take_the_discs_own_animation_setting`).
