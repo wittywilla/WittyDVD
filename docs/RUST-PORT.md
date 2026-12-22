@@ -238,6 +238,9 @@ New in Rust, with no Go test before them, among others: `player::tests::disc_loc
 
 ## Gaps left for others
 
+- **The log topics write nothing.** `nav` and `menus` are declared, but the pinned SDK doesn't tell a module which topics
+  an administrator turned on, and the server keeps every line a module writes at one level. Writing each step always
+  would fill the log.
 - **`api.json` has no per-route time or body limit**; body limits are enforced in the handlers.
 
 ## Windows handoff
