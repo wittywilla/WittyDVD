@@ -10,8 +10,8 @@ use std::time::Instant;
 
 use witty_disc_fs::DiscFs;
 use witty_disc_session::{
-    Action, BoxError, ButtonView, CODE_PROTECTED, CODE_UNREADABLE, Info, Location, MSG_DRIVE_UNREADABLE, MSG_DVD_PROTECTED, Media, Menu,
-    Prefs, Presentation, RefusalError, Session, Start, SubEvent, TitleInfo, TitleView, Track, is_protected, plain_reason,
+    Action, BoxError, ButtonView, CODE_MISSING, CODE_PROTECTED, CODE_UNREADABLE, Info, Location, MSG_DRIVE_UNREADABLE, MSG_DVD_PROTECTED,
+    Media, Menu, Prefs, Presentation, RefusalError, Session, Start, SubEvent, TitleInfo, TitleView, Track, is_protected, plain_reason,
     stop_presentation,
 };
 
@@ -354,12 +354,14 @@ impl DvdSession {
     pub fn choose(&mut self, id: &str) -> Result<Presentation, RefusalError> {
         let g = self.guide();
         let c: Chosen = choose(&g, id)?;
+        // A cut looser than the limit the session was opened with isn't played, whoever asks.
+        if c.parental > 0 && !self.nav.registers_mut().set_parental(c.parental) {
+            return Err(RefusalError::new(CODE_MISSING, "The parental level set for discs doesn't allow this version."));
+        }
         if c.angle > 0 {
             self.nav.set_angle(c.angle);
         }
-        if c.parental > 0 {
-            self.nav.registers_mut().sprm[SPRM_PARENTAL] = c.parental as u16;
-        } else if c.feature {
+        if c.parental == 0 && c.feature {
             // The cut the disc gives a player with no parental limit set.
             let p = self.parental;
             self.nav.registers_mut().sprm[SPRM_PARENTAL] = p;

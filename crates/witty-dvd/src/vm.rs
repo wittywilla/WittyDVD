@@ -38,6 +38,8 @@ pub struct Registers {
     pub counter: [bool; 16],
     /// The system parameters.
     pub sprm: [u16; 24],
+    /// The loosest parental level anything may set: the one the player was opened with, 15 for no limit.
+    pub parental_limit: u16,
     /// The part of a second not yet counted by `tick`.
     pub clock_frac: f64,
     /// The source of random numbers for the Rnd command.
@@ -145,7 +147,7 @@ impl Registers {
     /// Builds a register file with spec defaults.
     pub fn new(o: &RegisterOptions) -> Registers {
         let rand: RandFn = o.rand.clone().unwrap_or_else(|| Arc::new(default_rand));
-        let mut r = Registers { gprm: [0; 16], counter: [false; 16], sprm: [0; 24], clock_frac: 0.0, rand, fuel: None };
+        let mut r = Registers { gprm: [0; 16], counter: [false; 16], sprm: [0; 24], parental_limit: 15, clock_frac: 0.0, rand, fuel: None };
         r.sprm[SPRM_MENU_LANG] = code2("en");
         r.sprm[SPRM_AUDIO] = 15;
         r.sprm[SPRM_SUBP] = 62;
@@ -180,11 +182,26 @@ impl Registers {
         }
         if o.parental >= 1 && o.parental <= 8 {
             r.sprm[SPRM_PARENTAL] = o.parental as u16;
+            r.parental_limit = o.parental as u16;
         }
         if o.country.len() == 2 {
             r.sprm[SPRM_COUNTRY] = code2(&o.country.to_uppercase());
         }
         r
+    }
+
+    /// Whether the limit the player was opened with allows this parental level. Anything but 1 to 8 means no limit.
+    pub fn allows_parental(&self, level: i64) -> bool {
+        self.parental_limit > 8 || (1..=i64::from(self.parental_limit)).contains(&level)
+    }
+
+    /// Sets the parental level, unless it is looser than the limit. Says whether it did.
+    pub fn set_parental(&mut self, level: i64) -> bool {
+        let may = self.allows_parental(level);
+        if may {
+            self.sprm[SPRM_PARENTAL] = level as u16;
+        }
+        may
     }
 
     /// Advances the wall clock: counter GPRMs increment, the navigation timer
@@ -1209,7 +1226,11 @@ impl Registers {
                     SpecialOp::Goto => return (StepKind::Goto, inn.sp_lin),
                     SpecialOp::Break => return (StepKind::Break, 0),
                     SpecialOp::SetTmpPml => {
-                        self.set_sprm(SPRM_PARENTAL, inn.sp_lvl as u16);
+                        // A player asks its owner before a disc loosens the level. Here the limit is the answer:
+                        // refused, the disc goes on with the next command.
+                        if !self.set_parental(inn.sp_lvl) {
+                            return (StepKind::Next, 0);
+                        }
                         return (StepKind::Goto, inn.sp_lin);
                     }
                     _ => {}
@@ -1494,6 +1515,16 @@ mod tests {
             r.gprm[1],
             r.gprm[2]
         );
+        // With a limit, a looser level is refused and the disc goes on with line 2; a stricter one is set.
+        let limited = |level: u8| {
+            let mut r = Registers::new(&RegisterOptions { parental: 3, ..Default::default() });
+            exec_list(&mut r, &[cmd(&[0x00, 0x03, 0, 0, 0, 0, level, 3]), cmd(&[0x71, 0, 0, 1, 0, 1]), cmd(&[0x71, 0, 0, 2, 0, 2])]);
+            (r.sprm[SPRM_PARENTAL], r.gprm[1])
+        };
+        for looser in [4, 8, 0, 9, 15] {
+            assert_eq!(limited(looser), (3, 1), "level {looser}");
+        }
+        assert_eq!((limited(3), limited(2)), ((3, 0), (2, 0)));
         // Break ends the list; nothing after it runs.
         let mut r = regs();
         let res = exec_list(&mut r, &[cmd(&[0x00, 0x02]), cmd(&[0x71, 0, 0, 1, 0, 1])]);

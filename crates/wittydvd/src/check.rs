@@ -125,10 +125,24 @@ pub struct Real<'a>(pub &'a Cx);
 
 /// Checks a disc's files (blocking), reporting to the job.
 pub fn check_fs(fs: Arc<dyn witty_disc_fs::DiscFs>, o: &DiscOptions, progress: impl Fn(f64, &str) + Send + Sync + 'static) -> CheckAnswer {
-    let job = Reporting::new(progress);
-    let out = diagnose::check_all(&job, &LINE, fs, o);
+    check_job(&Reporting::new(progress), fs, o)
+}
+
+/// [`check_fs`] with a job of the caller's, who can stop it.
+fn check_job<F: Fn(f64, &str) + Send + Sync + 'static>(job: &Reporting<F>, fs: Arc<dyn witty_disc_fs::DiscFs>, o: &DiscOptions) -> CheckAnswer {
+    let out = diagnose::check_all(job, &LINE, fs, o);
     let findings = job.collector().findings();
     CheckAnswer { ok: is_ok(&findings), scrambled: out.scrambled, label: out.label, findings }
+}
+
+/// Stops a check when the request that asked for it goes away: cancelled by the host or the administrator, or
+/// closed by the browser.
+pub(crate) struct StopOnDrop<F: Fn()>(pub(crate) F);
+
+impl<F: Fn()> Drop for StopOnDrop<F> {
+    fn drop(&mut self) {
+        (self.0)();
+    }
 }
 
 impl Checks for Real<'_> {
@@ -137,16 +151,21 @@ impl Checks for Real<'_> {
         let cx = self.0.clone();
         let rt = tokio::runtime::Handle::current();
         let it = item.clone();
+        let told = rt.clone();
+        let job = Arc::new(Reporting::new(move |done: f64, note: &str| {
+            if let Some(run) = &run {
+                let r = witty::module::JobRun { run: run.clone(), ..Default::default() };
+                // A progress report that can't be made doesn't stop the check.
+                let _ = told.block_on(cx.progress(&r, done, note));
+            }
+        }));
+        let _stop = StopOnDrop({
+            let job = job.clone();
+            move || job.collector().stop()
+        });
         tokio::task::spawn_blocking(move || {
             let fs: Arc<dyn witty_disc_fs::DiscFs> = Arc::from(reader::open_item(&host, &rt, &it).map_err(unreadable)?);
-            let progress = move |done: f64, note: &str| {
-                if let Some(run) = &run {
-                    let r = witty::module::JobRun { run: run.clone(), ..Default::default() };
-                    // A progress report that can't be made doesn't stop the check.
-                    let _ = rt.block_on(cx.progress(&r, done, note));
-                }
-            };
-            Ok(check_fs(fs, &o, progress))
+            Ok(check_job(&job, fs, &o))
         })
         .await
         .map_err(|e| unreadable(format!("the check stopped: {e}")))?

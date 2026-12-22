@@ -1670,6 +1670,19 @@ impl Checks for Folders {
     }
 }
 
+/// A check whose request goes away stops instead of reading the rest of the disc.
+#[tokio::test]
+async fn a_check_stops_when_its_request_goes_away() {
+    let job = Arc::new(witty_dvd::diagnose::Reporting::new(|_, _| {}));
+    let j = job.clone();
+    let asked = async move {
+        let _stop = check::StopOnDrop(move || j.collector().stop());
+        std::future::pending::<()>().await;
+    };
+    assert!(tokio::time::timeout(std::time::Duration::from_millis(10), asked).await.is_err());
+    assert!(witty_disc_check::Job::stopped(&*job));
+}
+
 #[tokio::test]
 async fn a_disc_is_checked_by_an_administrator() {
     let t = testkit::simple_movie().write_folder().unwrap();
