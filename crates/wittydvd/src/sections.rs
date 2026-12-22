@@ -53,13 +53,15 @@ fn resume_sec(req: &SourceRequest) -> Option<i64> {
 
 /// Gives every row that plays its `playRoute`, the address the host turns a play into: its own route,
 /// and for the film, from the resume point (`t`) when there is one.
-fn with_play_routes(rows: Vec<Row>, req: &SourceRequest) -> Vec<Row> {
-    let t = resume_sec(req);
-    rows.into_iter()
+fn with_play_routes(from: &Rows<'_>) -> Vec<Row> {
+    let t = resume_sec(from.req);
+    from.rows()
+        .into_iter()
         .map(|mut r| {
             let Some(route) = r.get("route").and_then(Value::as_str).filter(|x| x.starts_with(PLAY)).map(str::to_owned) else { return r };
             let play = match (r.get("id").and_then(Value::as_str), t) {
-                (Some("play"), Some(t)) => format!("{route}&t={t}"),
+                // The player takes a place only in a title that is named.
+                (Some("play"), Some(t)) if from.main() > 0 => from.play(&format!("title&ttn={}&t={t}", from.main())),
                 _ => route,
             };
             r.insert("playRoute".into(), json!(play));
@@ -257,7 +259,9 @@ impl Rows<'_> {
                 }
                 let r = set(row(format!("episode-{}", e.index), format!("Episode {}", e.index)), "icon", json!("show"));
                 let r = set(r, "subtitle", json!(join_words(&[&length_words(e.duration_sec), &at])));
-                set(r, "route", json!(self.play(&format!("title&episode={}", e.index))))
+                // One that is part of a longer title plays from where it starts in it.
+                let from = if e.part { format!("&chapter={}&t={}", e.chapter.max(1), e.start_sec) } else { String::new() };
+                set(r, "route", json!(self.play(&format!("title&ttn={}{from}", e.ttn))))
             })
             .collect()
     }
@@ -269,7 +273,8 @@ impl Rows<'_> {
         let main = self.main();
         let mut out = vec![];
         for (i, x) in rk.versions.iter().enumerate() {
-            if x.ttn == main && (x.kind != "angle" || x.main) {
+            // The cuts parental levels choose are all in the one title: each is a way of its own to see it.
+            if x.ttn == main && x.kind != "parental" && (x.kind != "angle" || x.main) {
                 continue;
             }
             let mut label = if x.label.trim().is_empty() { format!("Title {}", x.ttn) } else { x.label.trim().to_owned() };
@@ -279,6 +284,9 @@ impl Rows<'_> {
             let mut q = format!("title&ttn={}", x.ttn);
             if x.kind == "angle" && x.angle > 0 {
                 q += &format!("&angle={}", x.angle);
+            }
+            if x.level > 0 {
+                q += &format!("&parental={}", x.level);
             }
             let r = set(row(format!("version-{i}"), label), "icon", json!("movie"));
             out.push(set(set(r, "subtitle", json!(length_words(x.duration_sec))), "route", json!(self.play(&q))));
@@ -455,7 +463,7 @@ impl Rows<'_> {
 /// Answers a source: the rows, paged as the request says (`limit` is the page's size, `cursor` where it
 /// starts) and as the source's own `limit` parameter caps it.
 pub fn answer(r: &Rows<'_>) -> SourceAnswer {
-    let all = with_play_routes(r.rows(), r.req);
+    let all = with_play_routes(r);
     let total = all.len();
     let start = r.req.cursor.as_deref().and_then(|c| c.parse::<usize>().ok()).unwrap_or(0).min(total);
     let cap = r.req.params.get("limit").and_then(Value::as_i64).filter(|l| *l > 0).map(|l| l as usize);

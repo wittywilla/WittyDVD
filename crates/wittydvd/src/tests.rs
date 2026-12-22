@@ -572,11 +572,11 @@ fn play_goes_to_the_disc_player() {
     }
     assert!(rows_of(&info, &none, None, ADMIN, "wittydvd.copy").iter().all(|r| r.get("playRoute").is_none()));
     let f = rows_from(&info, "wittydvd.feature", json!(1200));
-    assert_eq!(f[0]["playRoute"], "/play/disc/wittydvd/7?mode=title&t=1200");
+    assert_eq!(f[0]["playRoute"], "/play/disc/wittydvd/7?mode=title&ttn=2&t=1200");
     assert_eq!(f[0]["route"], "/play/disc/wittydvd/7?mode=title");
     // The scenes keep their own start; only the film resumes.
     assert_eq!(f[1]["playRoute"], f[1]["route"]);
-    assert_eq!(rows_from(&info, "wittydvd.feature", json!("90.5"))[0]["playRoute"], "/play/disc/wittydvd/7?mode=title&t=90");
+    assert_eq!(rows_from(&info, "wittydvd.feature", json!("90.5"))[0]["playRoute"], "/play/disc/wittydvd/7?mode=title&ttn=2&t=90");
     for none in [json!(0), json!(-5), json!("soon"), json!(null)] {
         assert_eq!(rows_from(&info, "wittydvd.feature", none)[0]["playRoute"], "/play/disc/wittydvd/7?mode=title");
     }
@@ -1488,7 +1488,22 @@ fn episodes_versions_and_decoys_of_real_discs() {
     let eps = rows_of(&tv, &none, None, VIEWER, "wittydvd.episodes");
     assert!(eps.len() >= 2, "{eps:?}");
     assert_eq!(eps[0]["title"], "Episode 1");
-    assert!(eps[0]["route"].as_str().unwrap().ends_with("title&episode=1"));
+    // Each row says which title the episode is, and where in it one starts that has no title of its own.
+    for (r, e) in eps.iter().zip(&tv.rank.as_ref().unwrap().episodes) {
+        let from = if e.part { format!("&chapter={}&t={}", e.chapter, e.start_sec) } else { String::new() };
+        assert_eq!(r["route"], format!("/play/disc/wittydvd/7?mode=title&ttn={}{from}", e.ttn));
+    }
+    let mut part = tv.clone();
+    part.rank.as_mut().unwrap().episodes =
+        vec![crate::model::Episode { index: 1, ttn: 3, start_sec: 1500.5, chapter: 6, part: true, ..Default::default() }];
+    let eps = rows_of(&part, &none, None, VIEWER, "wittydvd.episodes");
+    assert_eq!(eps[0]["route"], "/play/disc/wittydvd/7?mode=title&ttn=3&chapter=6&t=1500.5");
+    // The cuts parental levels choose are in the film's own title, each played at its level.
+    let cut = |level: i64| crate::model::Version { kind: "parental".into(), ttn: tv.engine_main, level, ..Default::default() };
+    part.rank.as_mut().unwrap().versions = vec![cut(3), cut(8)];
+    let cuts = rows_of(&part, &none, None, VIEWER, "wittydvd.versions");
+    assert_eq!(cuts.len(), 2, "{cuts:?}");
+    assert_eq!(cuts[0]["route"], format!("/play/disc/wittydvd/7?mode=title&ttn={}&parental=3", tv.engine_main));
     let (multi, _, _e) = synth(&testkit::multi_angle());
     let v = rows_of(&multi, &none, None, VIEWER, "wittydvd.versions");
     assert!(v.iter().all(|r| r["route"].as_str().unwrap().starts_with("/play/disc/wittydvd/7?mode=title&ttn=")), "{v:?}");
@@ -1653,6 +1668,19 @@ impl Checks for Folders {
             .map(|id| Item { id: id.clone(), kind: "dvd-iso".into(), title: format!("Disc {id}"), ..Default::default() })
             .collect())
     }
+}
+
+/// A check whose request goes away stops instead of reading the rest of the disc.
+#[tokio::test]
+async fn a_check_stops_when_its_request_goes_away() {
+    let job = Arc::new(witty_dvd::diagnose::Reporting::new(|_, _| {}));
+    let j = job.clone();
+    let asked = async move {
+        let _stop = check::StopOnDrop(move || j.collector().stop());
+        std::future::pending::<()>().await;
+    };
+    assert!(tokio::time::timeout(std::time::Duration::from_millis(10), asked).await.is_err());
+    assert!(witty_disc_check::Job::stopped(&*job));
 }
 
 #[tokio::test]

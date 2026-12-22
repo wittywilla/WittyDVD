@@ -165,6 +165,7 @@ pub fn analyze(o: &Opened) -> (DiscInfo, witty_dvd::player::Guide) {
                 kind: v.kind.clone(),
                 ttn: v.title,
                 angle: v.angle,
+                level: v.levels.iter().copied().max().unwrap_or(0),
                 duration_sec: v.duration,
                 label: v.label.clone(),
                 main: v.kind == "angle" && v.angle == 1,
@@ -173,7 +174,11 @@ pub fn analyze(o: &Opened) -> (DiscInfo, witty_dvd::player::Guide) {
         episodes: r
             .episodes
             .iter()
-            .map(|e| Episode { index: e.index, ttn: e.title, duration_sec: e.duration, start_sec: e.start_sec, part: e.source != "titles" })
+            .map(|e| {
+                let part = e.source != "titles";
+                let chapter = if part { e.first_chapter.max(1) } else { 0 };
+                Episode { index: e.index, ttn: e.title, duration_sec: e.duration, start_sec: e.start_sec, chapter, part }
+            })
             .collect(),
         candidates: r
             .candidates
@@ -274,6 +279,11 @@ pub fn disc_config() -> witty_disc_routes::Config {
                 crate::scan::set_route_with(&s, &item, &saved, defaults).await
             })
         })),
+        // The film an administrator chose is the main title everywhere a disc plays.
+        main_title: Some(Arc::new(|cx, item| {
+            Box::pin(async move { Ok(crate::store::choice(&crate::host::CxServer(&cx), &item).await?.map(|c| c.ttn)) })
+        })),
+        open_files: Some(Arc::new(crate::reader::open_session)),
     }
 }
 

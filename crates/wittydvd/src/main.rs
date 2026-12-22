@@ -13,6 +13,8 @@ mod disckey;
 mod engine_glue;
 mod host;
 mod identify;
+#[cfg(test)]
+mod image_tests;
 mod images;
 mod model;
 mod pictures;

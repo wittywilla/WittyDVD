@@ -211,6 +211,9 @@ pub struct Version {
     /// How long.
     #[serde(default)]
     pub duration_sec: f64,
+    /// The parental level to play at for it, 1 to 8, when a parental level chooses it.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub level: i64,
     /// What to call it.
     #[serde(default)]
     pub label: String,
@@ -233,6 +236,9 @@ pub struct Episode {
     /// Where it starts in its title.
     #[serde(default)]
     pub start_sec: f64,
+    /// The chapter it starts in, when it is part of a longer title.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub chapter: i64,
     /// Whether it is part of a longer title.
     #[serde(default)]
     pub part: bool,

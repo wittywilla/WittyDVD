@@ -87,7 +87,7 @@ disc starts in, low power) are drawn by the host from `settings.json`.
 
 ## Building and testing
 
-You need Rust 1.96 and the `witty` tool (`cargo install --locked --git https://github.com/wittywilla/WittyModule --branch testing witty-cli`).
+You need Rust 1.96 and the `witty` tool (`cargo install --locked --git https://github.com/wittywilla/WittyMediaSDK --branch testing witty-cli`).
 Tests that write synthetic discs use sparse files: on a disk without them, point `TMPDIR` at one that has them.
 
 ```bash
@@ -149,7 +149,7 @@ GNU Affero General Public License v3.0 (or later): see [LICENSE](LICENSE) and [N
 `witty bump` raises the version everywhere it is written; `witty needs-bump` fails when code changed since the last
 tag and the version didn't. A tag `v<version>` builds, signs and publishes the packages (`witty pack`, with the
 `WITTY_KEY` secret of the `release` environment). How releases and withdrawals work is in the SDK's
-[RELEASING.md](https://github.com/wittywilla/WittyModule/blob/testing/docs/RELEASING.md).
+[RELEASING.md](https://github.com/wittywilla/WittyMediaSDK/blob/testing/docs/RELEASING.md).
 
 <!-- witty -->
 ## Releases

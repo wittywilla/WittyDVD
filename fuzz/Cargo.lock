@@ -331,7 +331,7 @@ checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 [[package]]
 name = "witty-disc-check"
 version = "0.5.0"
-source = "git+https://github.com/wittywilla/WittyDisc?rev=001d2d4676b79c88a46f2790e15034c37a06f80a#001d2d4676b79c88a46f2790e15034c37a06f80a"
+source = "git+https://github.com/wittywilla/WittyDisc?rev=6f168e2e401845c3057bfd72fff2713d1583dbfd#6f168e2e401845c3057bfd72fff2713d1583dbfd"
 dependencies = [
  "serde",
  "thiserror",
@@ -344,7 +344,7 @@ dependencies = [
 [[package]]
 name = "witty-disc-fs"
 version = "0.5.0"
-source = "git+https://github.com/wittywilla/WittyDisc?rev=001d2d4676b79c88a46f2790e15034c37a06f80a#001d2d4676b79c88a46f2790e15034c37a06f80a"
+source = "git+https://github.com/wittywilla/WittyDisc?rev=6f168e2e401845c3057bfd72fff2713d1583dbfd#6f168e2e401845c3057bfd72fff2713d1583dbfd"
 dependencies = [
  "witty-isofs",
 ]
@@ -352,7 +352,7 @@ dependencies = [
 [[package]]
 name = "witty-disc-image"
 version = "0.5.0"
-source = "git+https://github.com/wittywilla/WittyDisc?rev=001d2d4676b79c88a46f2790e15034c37a06f80a#001d2d4676b79c88a46f2790e15034c37a06f80a"
+source = "git+https://github.com/wittywilla/WittyDisc?rev=6f168e2e401845c3057bfd72fff2713d1583dbfd#6f168e2e401845c3057bfd72fff2713d1583dbfd"
 dependencies = [
  "miniz_oxide 0.8.9",
  "serde",
@@ -361,7 +361,7 @@ dependencies = [
 [[package]]
 name = "witty-disc-session"
 version = "0.5.0"
-source = "git+https://github.com/wittywilla/WittyDisc?rev=001d2d4676b79c88a46f2790e15034c37a06f80a#001d2d4676b79c88a46f2790e15034c37a06f80a"
+source = "git+https://github.com/wittywilla/WittyDisc?rev=6f168e2e401845c3057bfd72fff2713d1583dbfd#6f168e2e401845c3057bfd72fff2713d1583dbfd"
 dependencies = [
  "serde",
  "serde_json",
@@ -397,7 +397,7 @@ dependencies = [
 [[package]]
 name = "witty-isofs"
 version = "0.5.0"
-source = "git+https://github.com/wittywilla/WittyDisc?rev=001d2d4676b79c88a46f2790e15034c37a06f80a#001d2d4676b79c88a46f2790e15034c37a06f80a"
+source = "git+https://github.com/wittywilla/WittyDisc?rev=6f168e2e401845c3057bfd72fff2713d1583dbfd#6f168e2e401845c3057bfd72fff2713d1583dbfd"
 dependencies = [
  "serde",
  "thiserror",
