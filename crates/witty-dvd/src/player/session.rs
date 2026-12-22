@@ -121,16 +121,44 @@ pub fn locked_by(a: &Action, cur: &Presentation, prefs: &Prefs) -> Option<&'stat
     locks.iter().any(|l| l == lock).then_some(lock)
 }
 
+/// Whether any of `n` sectors from `first` is CSS scrambled; `None` when they can't be read.
+fn sample_scrambled(o: &Opened, sp: Space, first: u32, n: i64) -> Option<bool> {
+    let buf = o.reader(sp).ok()?.read_sectors(first, n).ok()?;
+    Some(buf.as_chunks::<SECTOR>().0.iter().any(|p| pack_scrambled(p)))
+}
+
+/// Looks at a title that is about to play, at the start and in the middle of its first, middle and last
+/// cells: a disc can protect one title and leave the film it was opened for clear. What can't be read says
+/// nothing.
+fn title_scrambled(o: &Opened, sp: Space, ts: &TitleSummary) -> bool {
+    let n = ts.cells.len();
+    if n == 0 {
+        return false;
+    }
+    let mut places = vec![0, n / 2, n - 1];
+    places.dedup();
+    places.into_iter().any(|i| {
+        let c = &ts.cells[i].cell;
+        if c.last_sector < c.first_sector {
+            return false;
+        }
+        let len = i64::from(c.last_sector - c.first_sector) + 1;
+        let middle = c.first_sector + (c.last_sector - c.first_sector) / 2;
+        let mut at = vec![(c.first_sector, len.min(SAMPLE_SECTORS))];
+        if len > 2 * SAMPLE_SECTORS {
+            at.push((middle, SAMPLE_SECTORS));
+        }
+        at.into_iter().any(|(first, n)| sample_scrambled(o, sp, first, n) == Some(true))
+    })
+}
+
 /// Samples the menus and the feature (as the opened disc's ranking finds it) for CSS. Scrambled packs say so outright. On a drive, the film
 /// failing to read does too: drives refuse protected sectors to a player that hasn't unlocked them,
 /// and this one never does.
 pub fn check_protection(o: &Opened, drive: bool) -> Result<(), RefusalError> {
-    let scrambled = |sp: Space, first: u32| -> (bool, bool) {
-        let Ok(rd) = o.reader(sp) else { return (false, true) };
-        match rd.read_sectors(first, SAMPLE_SECTORS) {
-            Ok(buf) => (buf.as_chunks::<SECTOR>().0.iter().any(|p| pack_scrambled(p)), false),
-            Err(_) => (false, true),
-        }
+    let scrambled = |sp: Space, first: u32| match sample_scrambled(o, sp, first, SAMPLE_SECTORS) {
+        Some(bad) => (bad, false),
+        None => (false, true),
     };
     if scrambled(Space { domain: Domain::Vmgm, vts: 0 }, 0).0 {
         return Err(protected());
@@ -208,6 +236,8 @@ pub struct DvdSession {
     pub(crate) current: Option<Presentation>,
     menus: HashMap<i64, Art>,
     titles: HashMap<i64, Option<Arc<TitleSummary>>>,
+    /// Whether each title played so far is scrambled: by title, angle and whether it is the film's plan.
+    looked: HashMap<(i64, i64, bool), bool>,
     playing: Option<Playing>,
     no_vocals: bool,
     /// Where into the resume cell the viewer left a title for a menu, so Resume continues from the
@@ -262,6 +292,7 @@ pub fn open_session(fs: Box<dyn DiscFs>, drive: bool, prefs: Prefs) -> Result<Dv
         current: None,
         menus: HashMap::new(),
         titles: HashMap::new(),
+        looked: HashMap::new(),
         playing: None,
         no_vocals: false,
         resume_at: 0.0,
@@ -343,7 +374,7 @@ impl DvdSession {
             let plan = self.plan();
             self.guide = Some(build_guide(&self.opened, plan.as_ref()));
         }
-        let mut g = self.guide.clone().unwrap_or_default();
+        let mut g = self.guide.clone().unwrap_or_default().within(i64::from(self.nav.registers().parental_limit));
         let st = self.opened.read_stats();
         g.padded_sectors = st.bad_sectors;
         g.read_retries = st.retries;
@@ -360,6 +391,8 @@ impl DvdSession {
         }
         if c.angle > 0 {
             self.nav.set_angle(c.angle);
+            // The angle asked for by name wins over the one remembered when the session opened.
+            self.prefs.angle = c.angle;
         }
         if c.parental == 0 && c.feature {
             // The cut the disc gives a player with no parental limit set.
@@ -970,6 +1003,18 @@ impl DvdSession {
         let ttn = ts.number;
         let sp = Space { domain: Domain::Vts, vts: ts.vts };
         let first = ts.cells.get(pl.idx).ok_or("this title has no cells")?;
+        let looked = (ttn, self.angle(ttn), pl.titles.is_some());
+        let bad = match self.looked.get(&looked) {
+            Some(bad) => *bad,
+            None => {
+                let bad = title_scrambled(&self.opened, sp, &ts);
+                self.looked.insert(looked, bad);
+                bad
+            }
+        };
+        if bad {
+            return Err(protected().into());
+        }
         let mut start = first.start;
         if self.seek_to > 0.0 {
             start = self.seek_to; // stream change: continue exactly where the viewer was

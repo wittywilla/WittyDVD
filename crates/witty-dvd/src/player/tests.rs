@@ -371,6 +371,28 @@ fn episodes_of_a_play_all_title() {
     assert!(matches!(c.start, Start::From { ttn, sec, .. } if ttn == d.play_all && near(sec, d.episode_starts[1])), "{:?}", c.start);
 }
 
+/// The cuts parental levels choose are versions, except one that only levels looser than the player's limit choose.
+#[test]
+fn a_cut_looser_than_the_parental_limit_is_left_out() {
+    let t = crate::rank_tests::parental_cuts().write_folder().unwrap();
+    // Levels 1 to 5 choose the tame cut, 6 to 8 the uncut one.
+    for (limit, ids) in [
+        (0, vec!["parental:5", "parental:8"]),
+        (8, vec!["parental:5", "parental:8"]),
+        (7, vec!["parental:5", "parental:7"]),
+        (3, vec!["parental:3"]),
+    ] {
+        let mut s = open_folder(t.path(), Prefs { dvd_parental: limit, ..Prefs::default() });
+        let g = s.guide();
+        assert_eq!(g.versions.iter().map(|v| v.id.as_str()).collect::<Vec<_>>(), ids, "limit {limit}");
+        for id in ids {
+            let p = s.choose(id).unwrap();
+            assert_eq!(p.kind, "title", "limit {limit}, {id}");
+        }
+        assert_eq!(s.choose("parental:8").is_ok(), limit == 0 || limit == 8, "limit {limit}");
+    }
+}
+
 /// Another cut of the film is a version, and plays as its own title.
 #[test]
 fn cut_is_a_version() {
@@ -516,6 +538,28 @@ fn scrambled_disc_is_refused() {
     assert!((opener())(fs, true, Prefs::default()).is_err());
 }
 
+/// A disc whose film is clear opens, but a title of it that is scrambled is refused when it is asked for,
+/// however it is asked for, and the film still plays after.
+#[test]
+fn a_scrambled_title_of_a_clear_disc_is_refused() {
+    let d = crate::testkit::discs::tv_disc();
+    let t = d.write_folder().unwrap();
+    let trailer = Opened::open(t.path()).unwrap().disc.title(6).unwrap();
+    let at = u64::from(trailer.cells[0].cell.first_sector + 1) * 2048;
+    write_at(&t.path().join("VIDEO_TS/VTS_01_1.VOB"), at, &scrambled_pack());
+    let mut s = open_folder(t.path(), Prefs::default());
+    assert_eq!(s.start(&title(1, 1)).kind, "title");
+    for p in [
+        s.do_action(Action { kind: "title".into(), ttn: 6, chapter: 1, ..Default::default() }),
+        s.start(&title(6, 1)),
+        s.start(&title(6, 1)),
+    ] {
+        assert!(p.kind == "stop" && p.protected && p.title.is_none(), "{p:?}");
+        assert_eq!(p.media.unwrap().kind, "none");
+    }
+    assert_eq!(s.start(&title(1, 1)).kind, "title");
+}
+
 // ---------------------------------------------------------------------------------------------
 // Angles (DVD-023)
 // ---------------------------------------------------------------------------------------------
@@ -553,6 +597,9 @@ fn angle_switching_during_playback() {
     let p = s.start(&title(1, 1));
     let tv = p.title.unwrap();
     assert!(tv.angle == 3 && near(tv.duration, d1 + 120.0), "{tv:?} against {d1}");
+    // But an angle chosen by name plays, whatever was remembered.
+    let p = s.choose("angle:2").unwrap();
+    assert_eq!(p.title.unwrap().angle, 2);
 }
 
 /// A viewer's choice of soundtrack and subtitles: the registers the disc's program reads (SPRM 1 and 2)

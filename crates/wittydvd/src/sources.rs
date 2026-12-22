@@ -9,6 +9,7 @@
 use crate::{
     engine_glue::{Engine, Want},
     host::Server,
+    prefs::Prefs,
     routes::{disc, is_dvd},
     sections::{self, Rows},
     store,
@@ -68,6 +69,7 @@ pub async fn answer<S: Server, E: Engine>(s: &S, e: &E, source: &str, req: &Sour
     if let Some(p) = info.page.as_mut() {
         labels.apply(p);
     }
+    let parental = if source == "wittydvd.versions" { Prefs::from_values(&s.settings().await?).parental } else { 0 };
     // The Scenes shelf shows the pictures made so far and has the rest made in the background.
     let pictures = match info.page.as_ref().and_then(|p| p.main.as_ref()) {
         Some(m) if source == "wittydvd.scenes" && !info.scrambled && m.chapters.len() >= 2 => e.scene_pictures(&item, m).await,
@@ -82,6 +84,7 @@ pub async fn answer<S: Server, E: Engine>(s: &S, e: &E, source: &str, req: &Sour
         who,
         req,
         play_extra: &extra,
+        parental,
         pictures: &pictures,
     }))
 }

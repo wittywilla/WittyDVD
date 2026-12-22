@@ -179,7 +179,6 @@ fn format_name(f: &str) -> String {
     }
 }
 
-/// Takes a path out of a file error, leaving what went wrong.
 /// A time limit in words: "45 s", "5 min", "2 min 30 s".
 fn limit_words(d: Duration) -> String {
     match (d.as_secs() / 60, d.as_secs() % 60) {

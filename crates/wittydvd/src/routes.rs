@@ -10,6 +10,7 @@ use crate::{
     engine_glue::{Engine, Real, Want},
     host::{CxServer, Server, Who},
     model::{Analysis, Choice, DiscInfo},
+    prefs::Prefs,
     store,
 };
 use axum::body::Bytes;
@@ -187,11 +188,17 @@ pub struct PlayBody {
     pub id: String,
 }
 
+/// The guide within the parental level an administrator set for discs.
+async fn guide<S: Server, E: Engine>(s: &S, e: &E, item: &Item) -> Result<witty_dvd::player::Guide, Problem> {
+    let limit = Prefs::from_values(&s.settings().await?).parental;
+    Ok(e.guide(item).await?.within(i64::from(limit)))
+}
+
 /// GET /discs/{item}/guide: what the engine would play and what else can be asked for, by id.
 pub async fn do_guide<S: Server, E: Engine>(s: &S, e: &E, id: &str) -> Result<Json<Value>, Problem> {
     who(s)?;
     let item = disc(s, id).await?;
-    let g = e.guide(&item).await?;
+    let g = guide(s, e, &item).await?;
     Ok(Json(serde_json::to_value(g).unwrap_or(Value::Null)))
 }
 
@@ -200,7 +207,7 @@ pub async fn do_guide<S: Server, E: Engine>(s: &S, e: &E, id: &str) -> Result<Js
 pub async fn do_play<S: Server, E: Engine>(s: &S, e: &E, id: &str, body: PlayBody) -> Result<Json<Value>, Problem> {
     who(s)?;
     let item = disc(s, id).await?;
-    let g = e.guide(&item).await?;
+    let g = guide(s, e, &item).await?;
     let c = witty_dvd::player::choose(&g, &body.id)
         .map_err(|r| Problem::new(404, "WD0404", "The disc has no such choice", r.message).fix("Ask for one of the guide's ids."))?;
     Ok(Json(json!({"start": c.start, "angle": c.angle, "parental": c.parental, "feature": c.feature})))

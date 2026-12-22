@@ -211,9 +211,9 @@ pub struct Version {
     /// How long.
     #[serde(default)]
     pub duration_sec: f64,
-    /// The parental level to play at for it, 1 to 8, when a parental level chooses it.
-    #[serde(default, skip_serializing_if = "is_zero")]
-    pub level: i64,
+    /// The parental levels, 1 to 8, that choose it, when a parental level does.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub levels: Vec<i64>,
     /// What to call it.
     #[serde(default)]
     pub label: String,

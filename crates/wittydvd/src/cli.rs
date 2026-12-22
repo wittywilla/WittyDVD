@@ -587,7 +587,6 @@ impl Cli<'_> {
         0
     }
 
-    /// `disc ls <image>` lists the files of a disc; `disc cat <image> <path>` writes one to the output.
     /// Plays the disc's film as the player does: a session starts the engine's pick, and the stream it
     /// gives (the extents of the title's cells) is read from the disc, up to `MiB` (64 by default). It checks
     /// that a disc plays where the module is installed, with nothing else there.
@@ -689,6 +688,7 @@ impl Cli<'_> {
         0
     }
 
+    /// `disc ls <image>` lists the files of a disc; `disc cat <image> <path>` writes one to the output.
     fn disc(&mut self, args: &[String]) -> u8 {
         if args.len() < 2 {
             complain!(self, "usage: disc ls <image.iso>\n       disc cat <image.iso> <path-in-image>   (the file's bytes on stdout)");
