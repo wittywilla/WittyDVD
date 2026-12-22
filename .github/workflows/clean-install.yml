@@ -1,0 +1,105 @@
+# The packaged module plays a DVD on a machine with nothing else installed. Each platform's package is made
+# and unpacked as a server installs it, beside a test image the engine's test kit writes. Then, on Linux in
+# a bare Debian container and on fresh macOS and Windows runners, the installed program plays the image's
+# film: a disc session starts it and its stream is read. WittyDVD needs no libdvdread, libdvdnav, FFmpeg or
+# anything else at run time, and this is where that is shown.
+name: clean-install
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches-ignore: [testing]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: clean-install-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Rust
+        run: |
+          rustup toolchain install 1.96 --profile minimal
+          rustup default 1.96
+      # Linux packages are static (musl).
+      - name: A C compiler for musl
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends musl-tools
+      - uses: wittywilla/WittyModule@sdk/witty-0.10
+        with:
+          install-only: "true"
+      - name: The package, unpacked as a server installs it
+        run: |
+          # The build script writes the shared disc dialogs and the disc.playback contract from the WittyDisc pin
+          # (they aren't kept in git), so the module is built once before witty checks and packs it.
+          cargo build --locked --release -p wittydvd
+          witty pack
+          py=$(command -v python3 || command -v python)
+          for p in dist/*; do "$py" -m zipfile -e "$p" installed; done
+          find installed -type f | sort
+      # No decryption library or key file may ever be in a package (until witty check refuses them for every
+      # module): any file named like one fails the build.
+      - name: Nothing in the package decrypts
+        run: |
+          bad=$(find installed dist -iname '*dvdcss*' -o -iname '*aacs*' -o -iname '*bdplus*' -o -iname '*keydb*')
+          if [ -n "$bad" ]; then echo "a package holds what it never may:"; echo "$bad"; exit 1; fi
+      - name: A test image
+        run: cargo run --locked --release -p witty-dvd --features testkit --example test_disc -- test-disc.iso
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: installed-${{ runner.os }}
+          path: |
+            installed
+            test-disc.iso
+          retention-days: 3
+
+  play:
+    needs: package
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            container: debian:stable-slim
+            platform: Linux
+          - os: macos-latest
+            platform: macOS
+          - os: windows-latest
+            platform: Windows
+    runs-on: ${{ matrix.os }}
+    container: ${{ matrix.container }}
+    timeout-minutes: 20
+    permissions: {}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: installed-${{ matrix.platform }}
+      - name: The installed module plays the image
+        run: |
+          # witty pack installs the module's program as bin/<platform>/main (main.exe on Windows).
+          bin=$(find installed/bin -type f \( -name main -o -name main.exe \) | head -n 1)
+          test -n "$bin" || { echo "no wittydvd in the package"; find installed -type f; exit 1; }
+          chmod +x "$bin"
+          "$bin" version
+          "$bin" info test-disc.iso
+          "$bin" play test-disc.iso 64
