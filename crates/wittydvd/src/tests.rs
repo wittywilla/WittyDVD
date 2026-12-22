@@ -727,7 +727,7 @@ fn made_up_host_with(
 ) -> (tempfile::TempDir, witty_host::WittyHost) {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let dir = tempfile::tempdir().unwrap();
-    for f in ["witty.json", "api.json", "settings.json", "screens.json", witty_disc_routes::playback::CONTRACT_FILE] {
+    for f in ["witty.json", "api.json", "settings.json", "screens.json", "icon.svg", witty_disc_routes::playback::CONTRACT_FILE] {
         std::fs::copy(root.join(f), dir.path().join(f)).unwrap();
     }
     std::fs::create_dir_all(dir.path().join("docs")).unwrap();
@@ -740,6 +740,9 @@ fn made_up_host_with(
         std::fs::copy(f.path(), setup.join(f.file_name())).unwrap();
     }
     let c = witty_manifest::check(dir.path(), None);
+    // A warning or an error means a server may refuse a part of the module; a note does not.
+    let wrong: String = c.found.iter().filter(|f| f.severity.to_string() != "info").map(ToString::to_string).collect();
+    assert!(wrong.is_empty(), "{wrong}");
     let commands = BTreeMap::from([("main".to_owned(), command)]);
     let h =
         witty_host::WittyHost::start(o(witty_host::Options::new(dir.path(), c.manifest.expect("witty.json reads"), c.routes, commands)))
