@@ -62,7 +62,7 @@ pub fn nav_ptm(rd: &dyn SectorReader, sector: u32) -> Option<PCI> {
 pub fn scan_lead(buf: &[u8], first: u32) -> f64 {
     let mut seen: HashSet<i64> = HashSet::new();
     let (mut earliest, mut sub) = (-1i64, -1i64);
-    for pack in buf.chunks_exact(SECTOR) {
+    for pack in buf.as_chunks::<SECTOR>().0 {
         for p in pack_packets(pack) {
             if p.pts < 0 {
                 continue;

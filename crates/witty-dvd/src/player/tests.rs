@@ -665,7 +665,7 @@ fn decode_png(b: &[u8]) -> (u32, u32, usize) {
     let mut r = png::Decoder::new(std::io::Cursor::new(b)).read_info().unwrap();
     let mut buf = vec![0u8; r.output_buffer_size().unwrap()];
     let info = r.next_frame(&mut buf).unwrap();
-    let opaque = buf[..info.buffer_size()].chunks_exact(4).filter(|p| p[3] != 0).count();
+    let opaque = buf[..info.buffer_size()].as_chunks::<4>().0.iter().filter(|p| p[3] != 0).count();
     (info.width, info.height, opaque)
 }
 

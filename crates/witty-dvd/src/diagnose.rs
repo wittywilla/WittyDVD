@@ -444,7 +444,7 @@ fn sample_packs(job: &dyn Job, rest: &dyn Rest, rd: &dyn SectorReader, ranges: &
             Ok(b) if !b.is_empty() => b,
             _ => continue,
         };
-        for pack in buf.chunks_exact(SECTOR) {
+        for pack in buf.as_chunks::<SECTOR>().0 {
             if !pack_holds_stream(pack) {
                 continue;
             }

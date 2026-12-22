@@ -50,7 +50,7 @@ pub fn item_param(req: &SourceRequest) -> Option<String> {
 /// Answers one source for the person asking.
 pub async fn answer<S: Server, E: Engine>(s: &S, e: &E, source: &str, req: &SourceRequest) -> Result<SourceAnswer, Problem> {
     let nothing = || Ok(SourceAnswer::default());
-    let (Some(who), Some(id)) = (s.who().filter(|w| w.id > 0), item_param(req)) else { return nothing() };
+    let (Some(who), Some(id)) = (s.who().filter(|w| !w.id.is_empty()), item_param(req)) else { return nothing() };
     let item = match disc(s, &id).await {
         Ok(i) if is_dvd(&i) => i,
         // Another module's disc, or not this person's: no section.

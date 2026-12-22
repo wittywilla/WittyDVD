@@ -113,8 +113,8 @@ fn parental_block() {
     unrated.title_number = 1;
     let mut d = mk_disc(vec![theatrical, unrated]);
     let mut c = ParentalCountry { country: "US".into(), ..Default::default() };
-    for l in 0..8 {
-        c.masks[l] = vec![0xffff, 0x0001];
+    for m in c.masks.iter_mut().take(8) {
+        *m = vec![0xffff, 0x0001];
     }
     c.masks[7] = vec![0xffff, 0x0002];
     d.vmg.as_mut().unwrap().parental = vec![c];

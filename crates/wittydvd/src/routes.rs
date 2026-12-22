@@ -166,7 +166,7 @@ pub async fn do_choose<S: Server, E: Engine>(s: &S, e: &E, id: &str, body: Choos
     {
         return Err(Problem::mismatch("This disc has no such title."));
     }
-    let choice = Choice { ttn, by: w.id };
+    let choice = Choice { ttn, by: w.id.clone() };
     store::set_choice(s, id, &choice).await?;
     Ok(Json(analysis(&info?, Some(&choice), w)))
 }

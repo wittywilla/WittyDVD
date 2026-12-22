@@ -119,7 +119,7 @@ pub fn decode(t: &Tools, input: &[String], fps: f64, filter: &str, audio: &str) 
     args.extend(input.iter().cloned());
     args.extend(strings(&["-map", "0:v:0", "-vf", &vf, "-fps_mode", "passthrough", "-f", "rawvideo", "-pix_fmt", "gray", "pipe:1"]));
     let raw = t.ffmpeg_run(&args)?;
-    let p = Pictures { fps, frames: raw.chunks_exact(THUMB_SIZE).map(|c| <Thumb>::try_from(c).expect("a whole frame")).collect() };
+    let p = Pictures { fps, frames: raw.as_chunks::<THUMB_SIZE>().0.to_vec() };
     if audio.is_empty() {
         return Ok((p, None));
     }
@@ -141,7 +141,7 @@ pub fn decode(t: &Tools, input: &[String], fps: f64, filter: &str, audio: &str) 
         "pipe:1",
     ]));
     let b = t.ffmpeg_run(&args)?; // no such stream: an empty one
-    let s = b.chunks_exact(2).map(|c| i16::from_le_bytes([c[0], c[1]])).collect();
+    let s = b.as_chunks::<2>().0.iter().map(|c| i16::from_le_bytes(*c)).collect();
     Ok((p, Some(s)))
 }
 

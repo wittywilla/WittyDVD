@@ -1173,13 +1173,12 @@ impl Registers {
 
     /// Runs one instruction.
     pub fn exec(&mut self, inn: &Instr, res: &mut RunResult) -> (StepKind, i64) {
-        let link: Option<Link>;
-        match inn.when {
+        let link: Option<Link> = match inn.when {
             When::Link => {
                 if inn.set != SetOp::None {
                     self.do_set(inn);
                 }
-                link = if self.cond(inn) { inn.link } else { None };
+                if self.cond(inn) { inn.link } else { None }
             }
             When::SetAndLink => {
                 if !self.cond(inn) {
@@ -1188,13 +1187,13 @@ impl Registers {
                 if inn.set != SetOp::None {
                     self.do_set(inn);
                 }
-                link = inn.link;
+                inn.link
             }
             When::Set => {
                 if self.cond(inn) && inn.set != SetOp::None {
                     self.do_set(inn);
                 }
-                link = inn.link;
+                inn.link
             }
             When::All => {
                 if !self.cond(inn) {
@@ -1222,9 +1221,9 @@ impl Registers {
                     res.jump = Some(j);
                     return (StepKind::Jump, 0);
                 }
-                link = inn.link;
+                inn.link
             }
-        }
+        };
         let Some(link) = link else {
             return (StepKind::Next, 0);
         };

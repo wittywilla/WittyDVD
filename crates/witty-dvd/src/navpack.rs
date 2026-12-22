@@ -306,10 +306,10 @@ pub fn parse_pci(b: &[u8]) -> Option<PCI> {
         };
         p.groups.push(ButtonGroup { n: g as i32 + 1, r#type: typ, mode: mode.to_string() });
     }
-    for i in 0..3 {
+    for (i, scheme) in p.schemes.iter_mut().enumerate().take(3) {
         let o = PCI_BTNCOLIT + i * 8;
-        p.schemes[i].select = parse_look(&b[o..o + 4]);
-        p.schemes[i].action = parse_look(&b[o + 4..o + 8]);
+        scheme.select = parse_look(&b[o..o + 4]);
+        scheme.action = parse_look(&b[o + 4..o + 8]);
     }
     p.button_count = i32::from(b[PCI_BTNNS]).min(MAX_BUTTONS as i32);
     // Status 2 ("same as the previous VOBU") still carries a full copy of the
@@ -493,7 +493,7 @@ impl PackScanner {
 
     /// Feed scans whole sectors of buf; firstSector labels the results.
     pub fn feed(&mut self, buf: &[u8], first_sector: u32) {
-        for (s, pack) in buf.chunks_exact(SECTOR).enumerate() {
+        for (s, pack) in buf.as_chunks::<SECTOR>().0.iter().enumerate() {
             let sector = first_sector.wrapping_add(s as u32);
             if pack_scrambled(pack) {
                 self.out.scrambled = true;
