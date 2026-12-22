@@ -17,14 +17,13 @@ use witty_disc_fs::Image;
 use witty_dvd::{
     Domain, DvdError, FileExtent, MenuScanOptions, Nav, NavOptions, Opened, Source, SourceError, Space, open_source,
 };
-use witty_dvd_fuzz::{Files, SECTOR, Sparse};
+use witty_dvd_fuzz::{Files, Sparse};
 
 const BASES: &[&[u8]] = &[
-    include_bytes!("../seeds/disc/movie"),
-    include_bytes!("../seeds/disc/tv"),
-    include_bytes!("../seeds/disc/angles"),
-    include_bytes!("../seeds/disc/guarded"),
-    include_bytes!("../seeds/disc/menus"),
+    include_bytes!("../bases/movie"),
+    include_bytes!("../bases/tv"),
+    include_bytes!("../bases/angles"),
+    include_bytes!("../bases/guarded"),
 ];
 
 fn name(file: u8) -> String {
@@ -95,7 +94,7 @@ fn look(o: &Opened) {
     let titles = o.disc.titles();
     let _ = o.analyze().explain();
     for t in titles.iter().take(3) {
-        let _ = o.title(t.number);
+        let _ = o.disc.title(t.number);
     }
     // Menus: the video manager's and the first title set's.
     let vmg = o.disc.vmg.as_ref().map(|v| (Space { domain: Domain::Vmgm, vts: 0 }, &v.menus));

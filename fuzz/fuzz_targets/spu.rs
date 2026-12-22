@@ -28,7 +28,6 @@ fuzz_target!(|data: &[u8]| {
     };
     // Drawing is per pixel: the first picture and the last say enough.
     for f in frames.first().into_iter().chain(frames.last()) {
-        let _ = f.render(&palette, None);
-        let _ = f.crop();
+        let _ = f.render(&palette, None).crop();
     }
 });
