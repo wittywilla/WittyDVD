@@ -153,6 +153,12 @@ pub fn decode_spu_frames(unit: &[u8]) -> Result<Vec<SPU>, SpuError> {
 
 type BitmapKey = [i32; 6];
 
+/// The most pixels one picture may have. A DVD's frame is at most 720 by 576; the format's fields
+/// can say 4096 by 4096, which a few bytes of run-length code fill.
+const MAX_PIXELS: usize = 1 << 20;
+/// The most pixels all the pictures of one unit may have: 64 whole frames, more than any unit shows.
+const MAX_UNIT_PIXELS: usize = 32 << 20;
+
 /// Builds the picture for the current state (the Go closure `snapshot`).
 fn snapshot(
     st: &SpuState,
@@ -160,6 +166,7 @@ fn snapshot(
     size: usize,
     table_at: usize,
     bitmaps: &mut HashMap<BitmapKey, SPU>,
+    spent: &mut usize,
     at: f64,
 ) -> Result<SPU, SpuError> {
     if !st.have_area {
@@ -168,7 +175,7 @@ fn snapshot(
     if !st.have_pix {
         return Err(spu_err("no pixel data address"));
     }
-    if st.w <= 0 || st.h <= 0 || st.w > 4096 || st.h > 4096 {
+    if st.w <= 0 || st.h <= 0 || st.w > 4096 || st.h > 4096 || (st.w * st.h) as usize > MAX_PIXELS {
         return Err(spu_err(format!("display area {}x{}", st.w, st.h)));
     }
     if st.top as usize >= size || st.bot as usize >= size {
@@ -179,6 +186,10 @@ fn snapshot(
         Some(bm) => bm.clone(),
         None => {
             let (w, h) = (st.w as usize, st.h as usize);
+            *spent += w * h;
+            if *spent > MAX_UNIT_PIXELS {
+                return Err(spu_err("more pictures than a unit can show"));
+            }
             let mut pixels = vec![0u8; w * h];
             let end_of = |start: usize| {
                 let mut end = size;
@@ -226,6 +237,7 @@ fn decode_spu_inner(unit: &[u8]) -> Result<(Vec<SPU>, Option<SPU>), SpuError> {
     let mut first_stp = -1.0f64;
     let mut last_at = 0.0f64;
     let mut bitmaps: HashMap<BitmapKey, SPU> = HashMap::new();
+    let mut spent = 0usize;
     let mut seen: HashSet<usize> = HashSet::new();
     let mut at = table_at;
     let mut n = 0;
@@ -321,7 +333,7 @@ fn decode_spu_inner(unit: &[u8]) -> Result<(Vec<SPU>, Option<SPU>), SpuError> {
         if st.on && cur.is_none() {
             // A start before the area or pixel address is known shows from
             // the sequence that completes them.
-            if let Ok(f) = snapshot(&st, unit, size, table_at, &mut bitmaps, delay) {
+            if let Ok(f) = snapshot(&st, unit, size, table_at, &mut bitmaps, &mut spent, delay) {
                 frames.push(f);
                 cur = Some(frames.len() - 1);
             }
@@ -337,7 +349,7 @@ fn decode_spu_inner(unit: &[u8]) -> Result<(Vec<SPU>, Option<SPU>), SpuError> {
     }
     // Never shown (menu artwork without a start command, or a unit that only
     // stops): the state it leaves.
-    let mut last = snapshot(&st, unit, size, table_at, &mut bitmaps, -1.0)?;
+    let mut last = snapshot(&st, unit, size, table_at, &mut bitmaps, &mut spent, -1.0)?;
     last.stop_sec = first_stp;
     Ok((Vec::new(), Some(last)))
 }
@@ -757,5 +769,30 @@ mod tests {
                 let _ = s.render(&pal, Some(&Look::default())).opaque();
             }
         }
+    }
+
+    /// A 64 KB unit can ask for 64 pictures of 4096 by 4096, a gigabyte: a picture larger than a frame
+    /// could ever be isn't made, and a unit's pictures stop at more than any unit shows.
+    #[test]
+    fn a_unit_cannot_ask_for_a_gigabyte_of_pictures() {
+        // A display area command from (0, 0) to (x, y).
+        let area = |x: u32, y: u32| [&[SPU_SETDAREA][..], &x.to_be_bytes()[1..], &y.to_be_bytes()[1..]].concat();
+        let shows = |x: u32, y: u32| {
+            let seqs: Vec<Vec<u8>> = (0..40u32)
+                .map(|n| {
+                    let mut c = if n == 0 { spu_setup(&[SPU_STADSP]) } else { Vec::new() };
+                    c.extend(area(x, y - n));
+                    c.push(SPU_CMDEND);
+                    with_delay([0, n as u8], &c)
+                })
+                .collect();
+            decode_spu_frames(&spu_unit(&spu_pix(), &seqs)).unwrap_or_default()
+        };
+        let whole = shows(719, 575);
+        assert_eq!(whole.len(), 40, "forty whole frames are shown");
+        let pixels = |f: &[SPU]| f.iter().map(|s| s.pixels.len()).sum::<usize>();
+        assert!(shows(4095, 4095).iter().all(|s| s.pixels.len() <= MAX_PIXELS));
+        let many = shows(1023, 1023);
+        assert!(!many.is_empty() && many.len() < 40 && pixels(&many) <= MAX_UNIT_PIXELS, "{} pictures", many.len());
     }
 }
