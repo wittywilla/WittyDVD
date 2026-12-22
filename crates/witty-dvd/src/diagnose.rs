@@ -31,6 +31,8 @@ pub const MAX_SCREENS: usize = 300;
 pub const MAX_SETTLE_CELLS: usize = 400;
 /// How many crashes end a crawl.
 pub const MAX_CRASHES: usize = 3;
+/// The dead ends a report lists; the rest are counted.
+pub const MAX_DEAD_ENDS: usize = 50;
 /// How long a crawl may take.
 pub const CRAWL_BUDGET: Duration = Duration::from_secs(600);
 /// Past this many seconds a title is the film: a walk stops there.
@@ -865,6 +867,9 @@ impl DeadEnds {
             return;
         }
         self.total += 1;
+        if self.lines.len() >= MAX_DEAD_ENDS {
+            return;
+        }
         self.index.insert(key, self.lines.len());
         self.lines.push(line);
         self.counts.push(0);

@@ -23,6 +23,7 @@ What changed in WittyDVD, newest first. What changed before it had a repository 
 - **A change of someone's limits counts at once.** A disc they may no longer see is closed, and its stream ended. The module asks for `users.read` for it.
 - **The log topics work.** Turned on, they say every step of the navigator, each menu read and button pressed, with no path, title or name in them.
 - **Fewer requests.** A disc read from one place on is read ahead by up to half a megabyte, one such piece for all its files, and a jump drops it.
+- **A damaged disc can't make its report or its guide endless:** at most 50 dead ends of menus are listed, 16 versions, 64 episodes, and a few warnings and repairs, with the rest counted, as before the move to Rust.
 - **Small and idle.** About 2 MB when idle, no CPU, and stopped when nobody needs it. The worst test disc is opened
   and ranked within a counted memory budget.
 - **Diagnose a DVD that isn't in a library.** An administrator picks a folder or a disc image, and WittyDVD says what is

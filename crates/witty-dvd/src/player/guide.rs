@@ -337,6 +337,11 @@ impl Guide {
     }
 }
 
+/// The most a guide lists of what a damaged or decoy-filled disc may have without end.
+const MAX_EPISODES: usize = 64;
+const MAX_NOTES: usize = 8;
+const MAX_REPAIRS: usize = 12;
+
 /// Puts the engine's ranking in a form for a window. The read counts are current.
 pub fn guide(o: &Opened) -> Guide {
     build_guide(o, feature_plan(o).as_ref())
@@ -390,11 +395,7 @@ pub(crate) fn build_guide(o: &Opened, plan: Option<&FeaturePlan>) -> Guide {
     if let Some(w) = &r.why {
         g.why = first_sentence(&w.summary);
     }
-    for d in &r.decisions {
-        if d.kind != "main" {
-            g.reasons.push(d.summary.clone());
-        }
-    }
+    g.reasons = r.decisions.iter().filter(|d| d.kind != "main").take(MAX_NOTES).map(|d| d.summary.clone()).collect();
     for v in &r.versions {
         let mut c = Choice { kind: "version".into(), label: v.label.clone(), title: v.title, duration: v.duration, ..Default::default() };
         match v.kind.as_str() {
@@ -419,7 +420,7 @@ pub(crate) fn build_guide(o: &Opened, plan: Option<&FeaturePlan>) -> Guide {
         }
         g.versions.push(c);
     }
-    for e in &r.episodes {
+    for e in r.episodes.iter().take(MAX_EPISODES) {
         let mut c = Choice {
             id: format!("episode:{}", e.index),
             kind: "episode".into(),
@@ -476,9 +477,9 @@ pub(crate) fn build_guide(o: &Opened, plan: Option<&FeaturePlan>) -> Guide {
             ..Default::default()
         });
     }
-    g.warnings = r.warnings.clone();
+    g.warnings = r.warnings.iter().take(MAX_NOTES).cloned().collect();
     g.repair_count = o.disc.repairs.len() as i64;
-    g.repairs = o.disc.repairs.iter().map(|r| r.note.clone()).collect();
+    g.repairs = o.disc.repairs.iter().take(MAX_REPAIRS).map(|r| r.note.clone()).collect();
     let st = o.read_stats();
     g.padded_sectors = st.bad_sectors;
     g.read_retries = st.retries;
