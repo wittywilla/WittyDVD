@@ -11,6 +11,7 @@ use crate::{
     model::{Choice, DiscInfo, Labels, Rank},
 };
 use serde_json::{Map, Value, json};
+use std::collections::BTreeMap;
 use witty::module::{SourceAnswer, SourceRequest};
 
 /// What the sections are built from.
@@ -31,6 +32,8 @@ pub struct Rows<'a> {
     pub req: &'a SourceRequest,
     /// What every play address adds from the disc's own settings (`&fx=on`), or "".
     pub play_extra: &'a str,
+    /// The film's chapters that have a picture, with its version (`pictures.rs`); the others' rows go without one.
+    pub pictures: &'a BTreeMap<i64, String>,
 }
 
 type Row = Map<String, Value>;
@@ -39,6 +42,9 @@ type Row = Map<String, Value>;
 pub const PLAY: &str = "/play/disc/wittydvd/";
 
 /// The resume point the source was asked with (`t`, in seconds), when there is one.
+/// A runner-up less than this many points behind (a quarter of an hour of video) is close.
+const CLOSE_MARGIN: f64 = 15.0;
+
 fn resume_sec(req: &SourceRequest) -> Option<i64> {
     let t = req.params.get("t")?;
     let sec = t.as_i64().or_else(|| t.as_f64().map(|f| f as i64)).or_else(|| t.as_str()?.trim().parse::<f64>().ok().map(|f| f as i64))?;
@@ -202,7 +208,12 @@ impl Rows<'_> {
                 let name = if c.label.trim().is_empty() { format!("Scene {}", c.n) } else { c.label.trim().to_owned() };
                 let r = set(row(format!("scene-{}", c.n), name), "subtitle", json!(clock(c.start)));
                 let r = set(r, "route", json!(self.play(&format!("title&ttn={}&chapter={}", m.ttn, c.n))));
-                set(r, "images", json!({"backdrop": format!("/api/v2/modules/wittydvd/discs/{}/thumb/{}/{}", self.item, m.ttn, c.n)}))
+                // A chapter's picture once it is made; until then the card is drawn as any row without one.
+                if let Some(v) = self.pictures.get(&c.n) {
+                    set(r, "images", json!({"backdrop": crate::pictures::route(self.item, m.ttn, c.n, v)}))
+                } else {
+                    r
+                }
             })
             .collect()
     }
@@ -318,6 +329,9 @@ impl Rows<'_> {
             head.insert("action".into(), self.command("clearChoice", None));
         }
         let mut out = vec![head];
+        if let Some(r) = self.why_detail(rk, chosen) {
+            out.push(r);
+        }
         for c in &rk.candidates {
             let badge = if c.ttn == main {
                 if chosen { "Chosen" } else { "Film" }
@@ -361,6 +375,22 @@ impl Rows<'_> {
             out.push(set(r, "subtitle", json!("They repeat or scramble the film's scenes, or point at video that isn't there.")));
         }
         out
+    }
+
+    /// The pick explained in full, with the title that came second: shown under the film when the engine
+    /// isn't sure or the next best is close behind.
+    fn why_detail(&self, rk: &Rank, chosen: bool) -> Option<Row> {
+        let close = rk.runner_up > 0 && rk.margin < CLOSE_MARGIN;
+        if chosen || rk.main < 0 || rk.reason.is_empty() || (rk.level == "high" && !close) {
+            return None;
+        }
+        let title = if rk.runner_up > 0 {
+            format!("Next best: {}", self.title_name(rk.runner_up, self.labels))
+        } else {
+            "Why this title".to_owned()
+        };
+        let r = set(row("why-detail", title), "subtitle", json!(rk.reason));
+        Some(set(r, "icon", json!("info")))
     }
 
     /// What was wrong with this copy of the disc and what was mended, and for an administrator the way to

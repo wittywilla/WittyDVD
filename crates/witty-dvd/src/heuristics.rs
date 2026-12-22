@@ -85,6 +85,8 @@ impl Flag {
     pub const NO_VIDEO: Flag = Flag(1 << 24);
     /// Lists more cells than were read.
     pub const TRUNCATED: Flag = Flag(1 << 25);
+    /// One of several titles of the same length that copy one of them with parts swapped out.
+    pub const CLONE: Flag = Flag(1 << 26);
 
     /// Reports whether every flag in `g` is set.
     pub fn has(self, g: Flag) -> bool {
@@ -103,7 +105,7 @@ impl Flag {
 }
 
 /// The names of the flags, bit by bit.
-pub const FLAG_NAMES: [&str; 26] = [
+pub const FLAG_NAMES: [&str; 27] = [
     "main",
     "decoy",
     "menuTarget",
@@ -130,6 +132,7 @@ pub const FLAG_NAMES: [&str; 26] = [
     "part",
     "noVideo",
     "truncated",
+    "clone",
 ];
 
 impl fmt::Display for Flag {
@@ -454,6 +457,10 @@ pub struct Weights {
     pub scrambled: f64,
     /// Its program chain turns on no audio stream, where others of its title set do.
     pub no_audio: f64,
+    /// One of several titles of the same length that copies another with parts swapped out.
+    pub clone: f64,
+    /// Among titles of the same length, the disc's own menu or first play leads to it.
+    pub menu_among_clones: f64,
 }
 
 /// The weights `main_title` uses.
@@ -490,6 +497,8 @@ pub const DEFAULT_WEIGHTS: Weights = Weights {
     menu_play_per_minute: 0.35,
     scrambled: -25.0,
     no_audio: -20.0,
+    clone: -25.0,
+    menu_among_clones: 15.0,
 };
 
 impl Default for Weights {
@@ -550,6 +559,14 @@ pub const HOLLOW_SECTORS_PER_SEC: f64 = 0.5;
 pub const ANALYSIS_FUEL: i64 = 1_000_000;
 /// How many steps the comparisons between titles of one analysis may take.
 pub const ANALYSIS_WORK: i64 = 20_000_000;
+/// How many titles of one length make a set of look-alikes.
+pub const MIN_CLONES: usize = 3;
+/// Titles whose play times differ by no more than this, or by a thousandth, are of one length.
+pub const CLONE_TOLERANCE_SEC: f64 = 1.0;
+/// A copy spends at least this share of its play time in cells most of its look-alikes don't play...
+pub const CLONE_OWN_SHARE: f64 = 0.02;
+/// ...where the title they copy spends at most this share there.
+pub const CLONE_ORIGINAL_SHARE: f64 = 0.005;
 
 /// A stretch of sectors a title plays, and when.
 #[derive(Clone, Copy, Debug, Default)]
@@ -819,6 +836,7 @@ pub fn analyze_shared(disc: &Arc<Disc>, opt: &RankOptions) -> Ranking {
     }
     a.cross_title();
     a.disc_signals();
+    a.clones();
     a.chains();
 
     // Sort the candidates, best first, and point the features at their places.
@@ -1711,6 +1729,151 @@ impl<'a> Analysis<'a> {
         }
     }
 
+    /// Looks at titles of the same length side by side. Structure protection fills a disc with
+    /// titles that last exactly as long as the film, so that length can't pick it; when each is the
+    /// film's cells in the film's order with a few of them swapped for cells of its own, nothing else
+    /// a title shows by itself tells them apart either. Together they do: every copy plays the
+    /// cells most of the others play, but for the few it swapped, while the film plays only those.
+    /// The disc's own menu, where it leads to one of them, says it outright.
+    fn clones(&mut self) {
+        let mut members: Vec<(i64, f64, usize)> = Vec::new();
+        for fi in 0..self.feats.len() {
+            let d = self.cand(fi).duration;
+            if self.feats[fi].seq.is_empty() || d < MIN_FEATURE_SEC || self.is_decoy(fi) {
+                continue;
+            }
+            members.push((self.feats[fi].vts, d, fi));
+        }
+        members.sort_by(|a, b| a.0.cmp(&b.0).then(cmp_f(a.1, b.1)).then(a.2.cmp(&b.2)));
+        let mut i = 0;
+        while i < members.len() {
+            let (vts, d0, _) = members[i];
+            let tol = CLONE_TOLERANCE_SEC.max(d0 / 1000.0);
+            let mut j = i + 1;
+            while j < members.len() && members[j].0 == vts && members[j].1 - d0 <= tol {
+                j += 1;
+            }
+            let group: Vec<usize> = members[i..j].iter().map(|m| m.2).collect();
+            i = j;
+            if !self.look_alikes(&group) {
+                self.r.warnings.push("This disc has so many titles of one length that not all of them could be compared.".to_string());
+                return;
+            }
+        }
+    }
+
+    /// Judges one set of titles of the same length (see `clones`). It answers false when the
+    /// comparison budget ran out.
+    fn look_alikes(&mut self, group: &[usize]) -> bool {
+        // Titles that play the same cells in the same order are one voice: a hundred copies of one
+        // decoy don't outvote the film.
+        let mut voices: Vec<Vec<usize>> = Vec::new();
+        let mut by_seq: HashMap<(u64, usize), usize> = HashMap::new();
+        for &fi in group {
+            let f = &self.feats[fi];
+            let k = (f.seq_hash, f.seq.len());
+            match by_seq.get(&k) {
+                Some(&v) if same_seq(&self.feats[voices[v][0]].seq, &f.seq) => voices[v].push(fi),
+                _ => {
+                    by_seq.insert(k, voices.len());
+                    voices.push(vec![fi]);
+                }
+            }
+        }
+        let n = voices.len();
+        if n < MIN_CLONES {
+            return true;
+        }
+        self.work -= 2 * voices.iter().map(|v| self.feats[v[0]].ts.cells.len() as i64).sum::<i64>();
+        if self.work < 0 {
+            return false;
+        }
+        let key = |c: &Cell| CellRange { first: c.first_sector, last: c.last_sector };
+        let mut votes: HashMap<CellRange, usize> = HashMap::new();
+        for v in &voices {
+            let mine: HashSet<CellRange> = self.feats[v[0]].ts.cells.iter().map(|tc| key(&tc.cell)).collect();
+            for k in mine {
+                *votes.entry(k).or_insert(0) += 1;
+            }
+        }
+        // Each voice's share of play time in cells that no more than half of the voices play.
+        let own: Vec<f64> = voices
+            .iter()
+            .map(|v| {
+                let ts = &self.feats[v[0]].ts;
+                let (mut odd, mut all) = (0.0, 0.0);
+                for (i, tc) in ts.cells.iter().enumerate() {
+                    let end = if i + 1 < ts.cells.len() { ts.cells[i + 1].start } else { ts.duration };
+                    let dur = (end - tc.start).max(0.0);
+                    all += dur;
+                    if votes.get(&key(&tc.cell)).copied().unwrap_or(0) * 2 <= n {
+                        odd += dur;
+                    }
+                }
+                if all > 0.0 { odd / all } else { 0.0 }
+            })
+            .collect();
+        let total = group.len();
+        let dur = fmt_dur(self.cand(group[0]).duration);
+        let w = self.w;
+        let originals: Vec<usize> = (0..n).filter(|&v| own[v] <= CLONE_ORIGINAL_SHARE).collect();
+        let mut copied = false;
+        let first_original = originals.iter().flat_map(|&v| voices[v].iter().map(|&fi| self.feats[fi].title)).min();
+        if let Some(orig) = first_original {
+            for (v, &share) in own.iter().enumerate() {
+                if share < CLONE_OWN_SHARE {
+                    continue;
+                }
+                copied = true;
+                for &fi in &voices[v] {
+                    self.cand_mut(fi).add(
+                        "clone",
+                        w.clone,
+                        Flag::CLONE,
+                        format!(
+                            "one of {total} titles that last {dur}: {:.0}% of its play time is in cells most of them don't play, where title {orig} plays only cells they share. It is a copy of title {orig} with parts swapped out",
+                            100.0 * share
+                        ),
+                    );
+                }
+            }
+            if copied {
+                for &v in &originals {
+                    for &fi in &voices[v] {
+                        self.cand_mut(fi).add(
+                            "cloneOriginal",
+                            0.0,
+                            Flag::NONE,
+                            format!("of the {total} titles that last {dur}, it plays only cells most of them share: the others copy it with parts swapped out"),
+                        );
+                    }
+                }
+            }
+        }
+        // What the disc does by itself outweighs any length: among look-alikes it is the surest sign.
+        let mut led = false;
+        for (t, what) in [(self.r.menu_play, "the menu's Play button"), (self.r.first_play, "first play")] {
+            let Some(&fi) = self.by_title.get(&t) else { continue };
+            if led || t == 0 || !group.contains(&fi) || self.cand(fi).flags.has(Flag::CLONE) {
+                continue;
+            }
+            led = true;
+            self.cand_mut(fi).add(
+                "menuAmongClones",
+                w.menu_among_clones,
+                Flag::NONE,
+                format!("{total} titles last {dur}, so length can't pick the film among them: {what} leads to this one"),
+            );
+        }
+        // Episodes of one length are no puzzle: only a film's length is worth a warning.
+        if !led && !copied && self.cand(group[0]).duration > MAX_EPISODE_SEC {
+            self.r.warnings.push(format!(
+                "{total} titles last {dur} and none of them is plainly the one the others copy: only the disc's own menu can tell which is the film."
+            ));
+        }
+        true
+    }
+
     /// Lists the titles the disc plays one after another from a title, by itself: each ends with a
     /// jump to the next.
     pub(crate) fn chain(&self, head: usize) -> Vec<usize> {
@@ -1849,6 +2012,21 @@ pub(crate) fn decoy_signs(f: &Feat, c: &Candidate) -> i64 {
         if c.flags.has(g) {
             n += 1;
         }
+    }
+    // A copy of another title of its length is only a decoy when something else about it is wrong
+    // too: real discs carry same-length variants (credits in each language) that a viewer may want.
+    let faults = Flag::SHUFFLED
+        | Flag::OVERLAP
+        | Flag::OUT_OF_RANGE
+        | Flag::CELL_SPAM
+        | Flag::ABSURD
+        | Flag::LOOP
+        | Flag::NO_VIDEO
+        | Flag::UNLISTED
+        | Flag::HOLLOW
+        | Flag::REPEATS;
+    if c.flags.has(Flag::CLONE) && (c.flags.any(faults) || f.zero > 0 || f.back > 0) {
+        n += 1;
     }
     if f.invalid > 0 && f.invalid * 2 >= f.seq.len() as i64 + f.invalid {
         n += 1;
