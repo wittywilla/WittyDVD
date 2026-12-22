@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! Sub-pictures of title cells, extracted for client-side subtitle rendering (Go: `subtitles.go`).
+//! Sub-pictures of title cells, extracted for client-side subtitle rendering.
 //! Rendering subtitles in the player (instead of burning them into the video) means switching or
 //! hiding them is instant and never restarts the stream, and forced subtitles can be shown on their
 //! own.
@@ -30,6 +30,14 @@ pub(crate) struct SubsKey {
 }
 
 const MAX_CACHED_SUB_CELLS: usize = 96;
+/// The most the kept cells take together. The one read last is always kept.
+const MAX_CACHED_SUB_BYTES: usize = 64 << 20;
+
+impl CellSubs {
+    fn bytes(&self) -> usize {
+        self.units.iter().map(|u| u.bytes.len() + size_of::<SPUUnit>()).sum()
+    }
+}
 
 impl Opened {
     /// CellSubpictures reads a cell once and returns its sub-picture units (cached per disc). The read
@@ -68,11 +76,11 @@ impl Opened {
         }
         let c = Arc::new(c);
         let mut st = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-        if st.subs.len() >= MAX_CACHED_SUB_CELLS {
-            // drop an arbitrary entry
-            if let Some(key) = st.subs.keys().next().copied() {
-                st.subs.remove(&key);
-            }
+        let mut held: usize = c.bytes() + st.subs.values().map(|s| s.bytes()).sum::<usize>();
+        while st.subs.len() >= MAX_CACHED_SUB_CELLS || held > MAX_CACHED_SUB_BYTES {
+            // Drop an arbitrary entry.
+            let Some(key) = st.subs.keys().next().copied() else { break };
+            held -= st.subs.remove(&key).map_or(0, |s| s.bytes());
         }
         st.subs.insert(k, c.clone());
         Ok(c)
