@@ -538,6 +538,28 @@ fn scrambled_disc_is_refused() {
     assert!((opener())(fs, true, Prefs::default()).is_err());
 }
 
+/// A disc whose film is clear opens, but a title of it that is scrambled is refused when it is asked for,
+/// however it is asked for, and the film still plays after.
+#[test]
+fn a_scrambled_title_of_a_clear_disc_is_refused() {
+    let d = crate::testkit::discs::tv_disc();
+    let t = d.write_folder().unwrap();
+    let trailer = Opened::open(t.path()).unwrap().disc.title(6).unwrap();
+    let at = u64::from(trailer.cells[0].cell.first_sector + 1) * 2048;
+    write_at(&t.path().join("VIDEO_TS/VTS_01_1.VOB"), at, &scrambled_pack());
+    let mut s = open_folder(t.path(), Prefs::default());
+    assert_eq!(s.start(&title(1, 1)).kind, "title");
+    for p in [
+        s.do_action(Action { kind: "title".into(), ttn: 6, chapter: 1, ..Default::default() }),
+        s.start(&title(6, 1)),
+        s.start(&title(6, 1)),
+    ] {
+        assert!(p.kind == "stop" && p.protected && p.title.is_none(), "{p:?}");
+        assert_eq!(p.media.unwrap().kind, "none");
+    }
+    assert_eq!(s.start(&title(1, 1)).kind, "title");
+}
+
 // ---------------------------------------------------------------------------------------------
 // Angles (DVD-023)
 // ---------------------------------------------------------------------------------------------

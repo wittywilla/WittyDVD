@@ -462,6 +462,7 @@
         "summary": "A disc's page: the film first with its chapters, then bonus features, then shortcuts into the disc's menus, with why the film is the film.",
         "description": "Takes up to 2 minutes the first time a disc is read. An encrypted disc is refused with 403. A disc that isn't a DVD, or that the person may not see, is a 404.",
         "x-witty-auth": "user",
+        "x-witty-timeout": "2m",
         "parameters": [
           {
             "name": "item",
@@ -503,6 +504,7 @@
         "summary": "Why a title is the film, for anyone who may see the disc.",
         "description": "Takes up to 5 minutes the first time. Who chose is told to administrators only.",
         "x-witty-auth": "user",
+        "x-witty-timeout": "5m",
         "parameters": [
           {
             "name": "item",
@@ -542,6 +544,7 @@
         "summary": "Works the ranking out again. Administrators only.",
         "description": "Body up to 4 KB; takes up to 5 minutes.",
         "x-witty-auth": "admin",
+        "x-witty-timeout": "5m",
         "parameters": [
           {
             "name": "item",
