@@ -24,6 +24,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1505bd5d3d116872e7271a6d4e16d81d0c8570876c8de68093a09ac269d8aac0"
 
 [[package]]
+name = "autocfg"
+version = "1.5.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "107d767ae7f210ff0fc54d5c3a5b82d419af40bac5d038cc0a8a85c1c9720d0c"
+
+[[package]]
 name = "axum"
 version = "0.8.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -264,6 +270,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "document-features"
+version = "0.2.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d4b8a88685455ed29a21542a33abd9cb6510b6b129abadabdcef0f4c55bc8f61"
+dependencies = [
+ "litrs",
+]
+
+[[package]]
 name = "ed25519"
 version = "2.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -301,6 +316,18 @@ checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
  "windows-sys",
+]
+
+[[package]]
+name = "fast_image_resize"
+version = "6.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f056f6b866ac980e0ebf973c6579170fa03285cb79d448435bd4d8fa2a74b511"
+dependencies = [
+ "cfg-if",
+ "document-features",
+ "num-traits",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -639,6 +666,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53"
 
 [[package]]
+name = "litrs"
+version = "1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "02b614978e47ce529faee66579f2b2fe19c94aa96d910a6a9a8043b2b02d8175"
+
+[[package]]
 name = "log"
 version = "0.4.35"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -728,6 +761,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c3b335231dfd352ffb0f8017f3b6027a4917f7df785ea2143d8af2adc66980ae"
 dependencies = [
  "winapi",
+]
+
+[[package]]
+name = "num-traits"
+version = "0.2.19"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "071dfc062690e90b734c0b2273ce72ad0ffa95f0c74596bc250dcfd960262841"
+dependencies = [
+ "autocfg",
 ]
 
 [[package]]
@@ -1715,7 +1757,7 @@ dependencies = [
 [[package]]
 name = "witty-disc-check"
 version = "0.5.0"
-source = "git+https://github.com/wittywilla/WittyDisc?rev=68ec87b#68ec87b301df82e8fd09007415c8e615f755c0bb"
+source = "git+https://github.com/wittywilla/WittyDisc?rev=3b0eb4c#3b0eb4cfbeb2110ae1ce6991fc2d6a7ede847354"
 dependencies = [
  "serde",
  "thiserror 2.0.21",
@@ -1726,7 +1768,7 @@ dependencies = [
 [[package]]
 name = "witty-disc-fs"
 version = "0.5.0"
-source = "git+https://github.com/wittywilla/WittyDisc?rev=68ec87b#68ec87b301df82e8fd09007415c8e615f755c0bb"
+source = "git+https://github.com/wittywilla/WittyDisc?rev=3b0eb4c#3b0eb4cfbeb2110ae1ce6991fc2d6a7ede847354"
 dependencies = [
  "witty-isofs",
 ]
@@ -1734,7 +1776,7 @@ dependencies = [
 [[package]]
 name = "witty-disc-image"
 version = "0.5.0"
-source = "git+https://github.com/wittywilla/WittyDisc?rev=68ec87b#68ec87b301df82e8fd09007415c8e615f755c0bb"
+source = "git+https://github.com/wittywilla/WittyDisc?rev=3b0eb4c#3b0eb4cfbeb2110ae1ce6991fc2d6a7ede847354"
 dependencies = [
  "miniz_oxide 0.8.9",
  "serde",
@@ -1743,7 +1785,7 @@ dependencies = [
 [[package]]
 name = "witty-disc-routes"
 version = "0.5.0"
-source = "git+https://github.com/wittywilla/WittyDisc?rev=68ec87b#68ec87b301df82e8fd09007415c8e615f755c0bb"
+source = "git+https://github.com/wittywilla/WittyDisc?rev=3b0eb4c#3b0eb4cfbeb2110ae1ce6991fc2d6a7ede847354"
 dependencies = [
  "getrandom 0.4.4",
  "http-body-util",
@@ -1758,7 +1800,7 @@ dependencies = [
 [[package]]
 name = "witty-disc-session"
 version = "0.5.0"
-source = "git+https://github.com/wittywilla/WittyDisc?rev=68ec87b#68ec87b301df82e8fd09007415c8e615f755c0bb"
+source = "git+https://github.com/wittywilla/WittyDisc?rev=3b0eb4c#3b0eb4cfbeb2110ae1ce6991fc2d6a7ede847354"
 dependencies = [
  "serde",
  "serde_json",
@@ -1779,6 +1821,7 @@ name = "witty-dvd"
 version = "0.10.0"
 dependencies = [
  "cap",
+ "fast_image_resize",
  "png",
  "serde",
  "serde_json",
@@ -1787,6 +1830,7 @@ dependencies = [
  "witty-disc-fs",
  "witty-disc-session",
  "witty-isofs",
+ "xbr",
 ]
 
 [[package]]
@@ -1855,7 +1899,7 @@ dependencies = [
 [[package]]
 name = "witty-isofs"
 version = "0.5.0"
-source = "git+https://github.com/wittywilla/WittyDisc?rev=68ec87b#68ec87b301df82e8fd09007415c8e615f755c0bb"
+source = "git+https://github.com/wittywilla/WittyDisc?rev=3b0eb4c#3b0eb4cfbeb2110ae1ce6991fc2d6a7ede847354"
 dependencies = [
  "serde",
  "thiserror 2.0.21",
@@ -1905,6 +1949,12 @@ dependencies = [
  "witty-isofs",
  "witty-manifest",
 ]
+
+[[package]]
+name = "xbr"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "854bec0421f1982c4ebf2573459d15c02c4bde200850f2ae172b0f14a599e5cc"
 
 [[package]]
 name = "zerocopy"
