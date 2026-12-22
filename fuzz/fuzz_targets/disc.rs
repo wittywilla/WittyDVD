@@ -14,9 +14,7 @@ use std::{io, sync::Arc};
 
 use libfuzzer_sys::fuzz_target;
 use witty_disc_fs::Image;
-use witty_dvd::{
-    Domain, DvdError, FileExtent, MenuScanOptions, Nav, NavOptions, Opened, Source, SourceError, Space, open_source,
-};
+use witty_dvd::{Domain, DvdError, FileExtent, MenuScanOptions, Nav, NavOptions, Opened, Source, SourceError, Space, open_source};
 use witty_dvd_fuzz::{Files, Sparse};
 
 const BASES: &[&[u8]] = &[
