@@ -10,6 +10,7 @@
   "api": "7",
   "server": ">=0.10.0-alpha <0.11.0",
   "summary": "DVD images with their real menus, chapters, angles and subtitles.",
+  "icon": "icon.svg",
   "description": "docs/description.md",
   "categories": [
     "discs"
