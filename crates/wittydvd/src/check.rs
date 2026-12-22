@@ -124,12 +124,17 @@ pub trait Checks: Send + Sync {
 pub struct Real<'a>(pub &'a Cx);
 
 /// Checks a disc's files (blocking), reporting to the job.
+#[cfg(test)]
 pub fn check_fs(fs: Arc<dyn witty_disc_fs::DiscFs>, o: &DiscOptions, progress: impl Fn(f64, &str) + Send + Sync + 'static) -> CheckAnswer {
     check_job(&Reporting::new(progress), fs, o)
 }
 
-/// [`check_fs`] with a job of the caller's, who can stop it.
-fn check_job<F: Fn(f64, &str) + Send + Sync + 'static>(job: &Reporting<F>, fs: Arc<dyn witty_disc_fs::DiscFs>, o: &DiscOptions) -> CheckAnswer {
+/// Checks a disc's files (blocking) with a job of the caller's, who can stop it.
+fn check_job<F: Fn(f64, &str) + Send + Sync + 'static>(
+    job: &Reporting<F>,
+    fs: Arc<dyn witty_disc_fs::DiscFs>,
+    o: &DiscOptions,
+) -> CheckAnswer {
     let out = diagnose::check_all(job, &LINE, fs, o);
     let findings = job.collector().findings();
     CheckAnswer { ok: is_ok(&findings), scrambled: out.scrambled, label: out.label, findings }

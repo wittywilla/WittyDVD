@@ -165,7 +165,7 @@ pub fn analyze(o: &Opened) -> (DiscInfo, witty_dvd::player::Guide) {
                 kind: v.kind.clone(),
                 ttn: v.title,
                 angle: v.angle,
-                level: v.levels.iter().copied().max().unwrap_or(0),
+                levels: v.levels.clone(),
                 duration_sec: v.duration,
                 label: v.label.clone(),
                 main: v.kind == "angle" && v.angle == 1,

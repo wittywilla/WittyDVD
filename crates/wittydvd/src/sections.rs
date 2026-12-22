@@ -13,6 +13,7 @@ use crate::{
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 use witty::module::{SourceAnswer, SourceRequest};
+use witty_dvd::player::level_within;
 
 /// What the sections are built from.
 pub struct Rows<'a> {
@@ -32,6 +33,8 @@ pub struct Rows<'a> {
     pub req: &'a SourceRequest,
     /// What every play address adds from the disc's own settings (`&fx=on`), or "".
     pub play_extra: &'a str,
+    /// The parental level an administrator set for discs, 0 for none.
+    pub parental: u8,
     /// The film's chapters that have a picture, with its version (`pictures.rs`); the others' rows go without one.
     pub pictures: &'a BTreeMap<i64, String>,
 }
@@ -277,6 +280,15 @@ impl Rows<'_> {
             if x.ttn == main && x.kind != "parental" && (x.kind != "angle" || x.main) {
                 continue;
             }
+            // A cut only looser levels choose isn't offered: it would play the stricter one.
+            let level = if x.kind == "parental" {
+                match level_within(&x.levels, i64::from(self.parental)) {
+                    Some(level) => level,
+                    None => continue,
+                }
+            } else {
+                0
+            };
             let mut label = if x.label.trim().is_empty() { format!("Title {}", x.ttn) } else { x.label.trim().to_owned() };
             if let Some(c) = label.chars().next() {
                 label = c.to_uppercase().collect::<String>() + &label[c.len_utf8()..];
@@ -285,8 +297,8 @@ impl Rows<'_> {
             if x.kind == "angle" && x.angle > 0 {
                 q += &format!("&angle={}", x.angle);
             }
-            if x.level > 0 {
-                q += &format!("&parental={}", x.level);
+            if level > 0 {
+                q += &format!("&parental={level}");
             }
             let r = set(row(format!("version-{i}"), label), "icon", json!("movie"));
             out.push(set(set(r, "subtitle", json!(length_words(x.duration_sec))), "route", json!(self.play(&q))));

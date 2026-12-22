@@ -371,6 +371,28 @@ fn episodes_of_a_play_all_title() {
     assert!(matches!(c.start, Start::From { ttn, sec, .. } if ttn == d.play_all && near(sec, d.episode_starts[1])), "{:?}", c.start);
 }
 
+/// The cuts parental levels choose are versions, except one that only levels looser than the player's limit choose.
+#[test]
+fn a_cut_looser_than_the_parental_limit_is_left_out() {
+    let t = crate::rank_tests::parental_cuts().write_folder().unwrap();
+    // Levels 1 to 5 choose the tame cut, 6 to 8 the uncut one.
+    for (limit, ids) in [
+        (0, vec!["parental:5", "parental:8"]),
+        (8, vec!["parental:5", "parental:8"]),
+        (7, vec!["parental:5", "parental:7"]),
+        (3, vec!["parental:3"]),
+    ] {
+        let mut s = open_folder(t.path(), Prefs { dvd_parental: limit, ..Prefs::default() });
+        let g = s.guide();
+        assert_eq!(g.versions.iter().map(|v| v.id.as_str()).collect::<Vec<_>>(), ids, "limit {limit}");
+        for id in ids {
+            let p = s.choose(id).unwrap();
+            assert_eq!(p.kind, "title", "limit {limit}, {id}");
+        }
+        assert_eq!(s.choose("parental:8").is_ok(), limit == 0 || limit == 8, "limit {limit}");
+    }
+}
+
 /// Another cut of the film is a version, and plays as its own title.
 #[test]
 fn cut_is_a_version() {

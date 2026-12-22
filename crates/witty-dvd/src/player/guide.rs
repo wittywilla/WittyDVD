@@ -120,6 +120,9 @@ pub struct Choice {
     /// The parental level a version sets before it plays.
     #[serde(rename = "parentalLevel", skip_serializing_if = "is_zero_i")]
     pub parental_level: i64,
+    /// Every parental level that chooses the version, low to high.
+    #[serde(skip)]
+    pub levels: Vec<i64>,
     /// How a feature was found: `chapters`, `commands` or `chain`.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub source: String,
@@ -310,6 +313,30 @@ pub(crate) fn feature_plan(o: &Opened) -> Option<FeaturePlan> {
     Some(FeaturePlan { ts: Arc::new(out), titles: Arc::new(titles) })
 }
 
+/// The highest of a cut's parental `levels` that a player limited to `limit` may be set to; `None` when every one is
+/// looser. A limit that isn't 1 to 8 is none.
+pub fn level_within(levels: &[i64], limit: i64) -> Option<i64> {
+    let most = if (1..=8).contains(&limit) { limit } else { 8 };
+    levels.iter().copied().filter(|l| (1..=most).contains(l)).max()
+}
+
+impl Guide {
+    /// The guide for a player limited to a parental level: a cut only looser levels choose is left out, since asking
+    /// for it would play the stricter one.
+    pub fn within(mut self, limit: i64) -> Guide {
+        self.versions.retain_mut(|c| {
+            if c.parental_level == 0 {
+                return true;
+            }
+            let Some(level) = level_within(&c.levels, limit) else { return false };
+            c.parental_level = level;
+            c.id = format!("parental:{level}");
+            true
+        });
+        self
+    }
+}
+
 /// Puts the engine's ranking in a form for a window. The read counts are current.
 pub fn guide(o: &Opened) -> Guide {
     build_guide(o, feature_plan(o).as_ref())
@@ -377,9 +404,10 @@ pub(crate) fn build_guide(o: &Opened, plan: Option<&FeaturePlan>) -> Guide {
             }
             "parental" => {
                 // The highest level of a cut is the one a player set to "no limit" is nearest to.
-                let Some(&top) = v.levels.last() else { continue };
+                let Some(top) = level_within(&v.levels, 0) else { continue };
                 c.parental_level = top;
                 c.id = format!("parental:{top}");
+                c.levels = v.levels.clone();
             }
             "cut" => {
                 c.id = format!("cut:{}", v.title);

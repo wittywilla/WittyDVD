@@ -533,7 +533,8 @@ fn rows_of(info: &DiscInfo, labels: &Labels, choice: Option<&Choice>, who: Who, 
     if let Some(p) = info.page.as_mut() {
         labels.apply(p);
     }
-    let r = Rows { source, item: "7", info: &info, labels, choice, who, req: &req, play_extra: "", pictures: &BTreeMap::new() };
+    let r =
+        Rows { source, item: "7", info: &info, labels, choice, who, req: &req, play_extra: "", parental: 0, pictures: &BTreeMap::new() };
     sections::answer(&r).items.into_iter().map(|m| json!(m)).collect()
 }
 
@@ -542,8 +543,18 @@ fn rows_from(info: &DiscInfo, source: &str, t: Value) -> Vec<Value> {
     let req =
         SourceRequest { params: BTreeMap::from([("item".into(), json!("7")), ("t".into(), t)]), limit: Some(5000), ..Default::default() };
     let none = Labels::default();
-    let r =
-        Rows { source, item: "7", info, labels: &none, choice: None, who: VIEWER, req: &req, play_extra: "", pictures: &BTreeMap::new() };
+    let r = Rows {
+        source,
+        item: "7",
+        info,
+        labels: &none,
+        choice: None,
+        who: VIEWER,
+        req: &req,
+        play_extra: "",
+        parental: 0,
+        pictures: &BTreeMap::new(),
+    };
     sections::answer(&r).items.into_iter().map(|m| json!(m)).collect()
 }
 
@@ -833,6 +844,7 @@ async fn play_addresses_take_the_discs_own_animation_setting() {
         who: VIEWER,
         req: &req,
         play_extra: &extra,
+        parental: 0,
         pictures: &BTreeMap::new(),
     };
     let f: Vec<Value> = sections::answer(&r).items.into_iter().map(|m| json!(m)).collect();
@@ -1293,6 +1305,7 @@ fn sources() {
         who: ADMIN,
         req: &req,
         play_extra: "",
+        parental: 0,
         pictures: &BTreeMap::new(),
     };
     let a = sections::answer(&r);
@@ -1499,11 +1512,35 @@ fn episodes_versions_and_decoys_of_real_discs() {
     let eps = rows_of(&part, &none, None, VIEWER, "wittydvd.episodes");
     assert_eq!(eps[0]["route"], "/play/disc/wittydvd/7?mode=title&ttn=3&chapter=6&t=1500.5");
     // The cuts parental levels choose are in the film's own title, each played at its level.
-    let cut = |level: i64| crate::model::Version { kind: "parental".into(), ttn: tv.engine_main, level, ..Default::default() };
-    part.rank.as_mut().unwrap().versions = vec![cut(3), cut(8)];
+    let cut = |levels: [i64; 2]| crate::model::Version {
+        kind: "parental".into(),
+        ttn: tv.engine_main,
+        levels: levels.into(),
+        ..Default::default()
+    };
+    part.rank.as_mut().unwrap().versions = vec![cut([2, 3]), cut([7, 8])];
     let cuts = rows_of(&part, &none, None, VIEWER, "wittydvd.versions");
     assert_eq!(cuts.len(), 2, "{cuts:?}");
     assert_eq!(cuts[0]["route"], format!("/play/disc/wittydvd/7?mode=title&ttn={}&parental=3", tv.engine_main));
+    // Under a limit, a cut plays at a level the limit allows, and one that only looser levels choose isn't offered.
+    let req = SourceRequest::default();
+    for (parental, ends) in [(8, vec!["=3", "=8"]), (7, vec!["=3", "=7"]), (6, vec!["=3"]), (2, vec!["=2"]), (1, vec![])] {
+        let r = Rows {
+            source: "wittydvd.versions",
+            item: "7",
+            info: &part,
+            labels: &none,
+            choice: None,
+            who: VIEWER,
+            req: &req,
+            play_extra: "",
+            parental,
+            pictures: &BTreeMap::new(),
+        };
+        let rows = r.rows();
+        assert_eq!(rows.len(), ends.len(), "limit {parental}");
+        assert!(rows.iter().zip(ends).all(|(r, e)| r["route"].as_str().unwrap().ends_with(e)), "limit {parental}: {rows:?}");
+    }
     let (multi, _, _e) = synth(&testkit::multi_angle());
     let v = rows_of(&multi, &none, None, VIEWER, "wittydvd.versions");
     assert!(v.iter().all(|r| r["route"].as_str().unwrap().starts_with("/play/disc/wittydvd/7?mode=title&ttn=")), "{v:?}");
@@ -1899,7 +1936,18 @@ fn scene_media(item: &Item, files: &[(String, Vec<u8>)], title: &Title, want: &[
 fn scene_rows(info: &DiscInfo, item: &str, pictures: &BTreeMap<i64, String>) -> Vec<Value> {
     let req = SourceRequest { params: BTreeMap::from([("item".into(), json!(item))]), limit: Some(5000), ..Default::default() };
     let none = Labels::default();
-    let r = Rows { source: "wittydvd.scenes", item, info, labels: &none, choice: None, who: VIEWER, req: &req, play_extra: "", pictures };
+    let r = Rows {
+        source: "wittydvd.scenes",
+        item,
+        info,
+        labels: &none,
+        choice: None,
+        who: VIEWER,
+        req: &req,
+        play_extra: "",
+        parental: 0,
+        pictures,
+    };
     sections::answer(&r).items.into_iter().map(|m| json!(m)).collect()
 }
 

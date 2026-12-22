@@ -343,7 +343,7 @@ impl DvdSession {
             let plan = self.plan();
             self.guide = Some(build_guide(&self.opened, plan.as_ref()));
         }
-        let mut g = self.guide.clone().unwrap_or_default();
+        let mut g = self.guide.clone().unwrap_or_default().within(i64::from(self.nav.registers().parental_limit));
         let st = self.opened.read_stats();
         g.padded_sectors = st.bad_sectors;
         g.read_retries = st.retries;

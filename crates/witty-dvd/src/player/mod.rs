@@ -18,7 +18,7 @@ mod tests;
 use witty_disc_fs::DiscFs;
 use witty_disc_session::{BoxError, Opener, Prefs, Session};
 
-pub use guide::{Choice, Chosen, Guide, choose, guide};
+pub use guide::{Choice, Chosen, Guide, choose, guide, level_within};
 pub(crate) use session::SharedFs;
 pub use session::{DvdSession, KARAOKE_OFF, STILL_MAX_SEC, check_protection, locked_by, open_session, uop_locks};
 
