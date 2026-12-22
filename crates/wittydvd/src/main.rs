@@ -15,6 +15,7 @@ mod host;
 mod identify;
 mod images;
 mod model;
+mod pictures;
 mod prefs;
 mod reader;
 mod routes;
@@ -37,6 +38,9 @@ use witty::{
 async fn item_removed(cx: Cx, event: Event) -> Result<(), Problem> {
     let item = event.data.get("item").and_then(|v| v.as_str()).unwrap_or_default();
     if store::valid_id(item) {
+        if let Some(dir) = witty::data() {
+            pictures::forget(&dir, item);
+        }
         store::forget_item(&CxServer(&cx), item).await?;
     }
     Ok(())
