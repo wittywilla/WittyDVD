@@ -184,6 +184,24 @@ pub fn open_with(item: &Item, make: impl Fn(i64, u64) -> Arc<dyn Image>) -> io::
             reader: make(f.index, u64::try_from(f.size).unwrap_or(0)),
         })
         .collect::<Vec<_>>();
+    open_listed(&item.title, files)
+}
+
+/// A disc from an item's files as a session opens it. An image whose video the host can't stream (compressed, or
+/// with whole sectors kept) is refused here, with why.
+pub fn open_session(title: &str, files: Vec<Listed>) -> io::Result<Box<dyn DiscFs>> {
+    let fs = open_listed(title, files)?;
+    if let Some(f) = fs.files().first()
+        && let Err(e) = fs.place(&f.path)
+        && e.kind() == io::ErrorKind::Unsupported
+    {
+        return Err(e);
+    }
+    Ok(fs)
+}
+
+/// A disc from an item's files, whatever form it is in: a folder, an image, or a sheet with its data file.
+pub(crate) fn open_listed(title: &str, files: Vec<Listed>) -> io::Result<Box<dyn DiscFs>> {
     if files.is_empty() {
         return Err(io::Error::new(io::ErrorKind::NotFound, "the item has no files"));
     }
@@ -201,7 +219,7 @@ pub fn open_with(item: &Item, make: impl Fn(i64, u64) -> Arc<dyn Image>) -> io::
             return Ok(fs);
         }
     }
-    from_listed(&item.title, files)
+    from_listed(title, files)
 }
 
 /// A disc from a host item, read through `readItemFile`. Call it inside `spawn_blocking`.

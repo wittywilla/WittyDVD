@@ -22,7 +22,7 @@ use witty_disc_image::{
     Disc,
     fs::{
         Fs, Src,
-        range::{RANGE_BLOCK, RANGE_PART, RangeFs, RangePart, RangeSource},
+        range::{RANGE_BLOCK, RANGE_PART, RangeFs, RangePart, RangeSource, relative},
     },
 };
 
@@ -57,6 +57,11 @@ pub fn is_sheet(name: &str) -> bool {
 /// beside it through `src`. An image that holds no DVD, whatever else it holds, is a `NotFound` error, so nothing
 /// that isn't WittyDVD's is ever played or claimed as a DVD.
 pub fn open_dvd(src: Arc<dyn RangeSource>, path: &str) -> io::Result<ImageFs> {
+    open_listed(src, path, &str::to_owned)
+}
+
+/// [`open_dvd`], where `listed` spells a path as the host lists it: that is what a stream's bytes are named by.
+fn open_listed(src: Arc<dyn RangeSource>, path: &str, listed: &dyn Fn(&str) -> String) -> io::Result<ImageFs> {
     let name = path.rsplit('/').next().unwrap_or(path);
     let fs = Arc::new(RangeFs::new(Arc::new(Blocks::new(src))));
     let rooted = RangeFs::path_of(path);
@@ -71,7 +76,7 @@ pub fn open_dvd(src: Arc<dyn RangeSource>, path: &str) -> io::Result<ImageFs> {
         let raw = ending(name) == "bin" && Bytes(file.clone()).read_at(&mut head, 0)? == head.len() && head == SYNC;
         if !raw {
             match ImageFs::from_image(name, Bytes(file), size) {
-                Ok(dvd) if kind(&dvd) == Some(Kind::Dvd) => return Ok(dvd),
+                Ok(dvd) if kind(&dvd) == Some(Kind::Dvd) => return Ok(dvd.inside(&listed(path), Some(0))),
                 // A file system read whole from 2048-byte sectors that holds no DVD: read as a CD-style image, its
                 // data track would be the same sectors, so it isn't read again.
                 Ok(_) => return Err(not_a_dvd("it holds another disc, or data")),
@@ -83,10 +88,16 @@ pub fn open_dvd(src: Arc<dyn RangeSource>, path: &str) -> io::Result<ImageFs> {
     for t in disc.tracks.iter().filter(|t| !t.audio) {
         let Some(data) = disc.user_data(t.number) else { continue };
         let len = data.len();
+        let place = data.place();
         if let Ok(dvd) = ImageFs::from_image(name, Bytes(Arc::new(data)), len)
             && kind(&dvd) == Some(Kind::Dvd)
         {
-            return Ok(dvd);
+            // Where its video lies in the item's own file, for the host to stream it.
+            let place = place.and_then(|(file, at)| Some((relative(&file)?, i64::try_from(at).ok()?)));
+            return Ok(match place {
+                Some((file, at)) => dvd.inside(&listed(&file), Some(at)),
+                None => dvd.inside(&listed(path), None),
+            });
         }
     }
     Err(not_a_dvd("no track of it holds a DVD"))
@@ -191,6 +202,7 @@ impl Image for Bytes {
 /// item's listing. A name is found as the host's `readScanFile` finds a sheet's file: exactly, or else the one
 /// file in the same folder whose name differs only in ASCII case (two such are neither), so what the scan claimed
 /// plays.
+#[derive(Clone)]
 pub struct Files(HashMap<String, (Arc<dyn Image>, u64)>);
 
 impl Files {
@@ -199,8 +211,8 @@ impl Files {
         Self(files.into_iter().map(|(p, r, n)| (p, (r, n))).collect())
     }
 
-    fn find(&self, path: &str) -> Option<&(Arc<dyn Image>, u64)> {
-        if let Some(f) = self.0.get(path) {
+    fn find(&self, path: &str) -> Option<(&String, &(Arc<dyn Image>, u64))> {
+        if let Some(f) = self.0.get_key_value(path) {
             return Some(f);
         }
         let (folder, name) = path.rsplit_once('/').unwrap_or(("", path));
@@ -209,7 +221,7 @@ impl Files {
             f == folder && n.eq_ignore_ascii_case(name)
         });
         match (like.next(), like.next()) {
-            (Some((_, f)), None) => Some(f),
+            (Some(f), None) => Some(f),
             _ => None,
         }
     }
@@ -217,7 +229,7 @@ impl Files {
 
 impl RangeSource for Files {
     fn read_range(&self, path: &str, off: u64, len: u64) -> io::Result<RangePart> {
-        let (reader, total) = self.find(path).ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))?;
+        let (_, (reader, total)) = self.find(path).ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))?;
         let want = len.min(RANGE_PART).min(total.saturating_sub(off));
         let mut bytes = vec![0; want as usize];
         let n = if want == 0 { 0 } else { reader.read_at(&mut bytes, i64::try_from(off).unwrap_or(i64::MAX))? };
@@ -226,11 +238,13 @@ impl RangeSource for Files {
     }
 
     fn size(&self, path: &str) -> Option<u64> {
-        self.find(path).map(|(_, n)| *n)
+        self.find(path).map(|(_, (_, n))| *n)
     }
 }
 
 /// Opens an item's image as a DVD's files, boxed as the engine takes them: `main` is the image (or its sheet).
 pub fn open_item_dvd(files: Files, main: &str) -> io::Result<Box<dyn DiscFs>> {
-    Ok(Box::new(open_dvd(Arc::new(files), main)?))
+    let names = files.clone();
+    let listed = |p: &str| names.find(p).map_or_else(|| p.to_owned(), |(name, _)| name.clone());
+    Ok(Box::new(open_listed(Arc::new(files), main, &listed)?))
 }

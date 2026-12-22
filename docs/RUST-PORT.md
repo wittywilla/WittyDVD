@@ -249,7 +249,7 @@ Nothing here is Windows-specific: no `unsafe`, no platform APIs, files read thro
 the Windows PC (`ssh windows-pc`, repositories in `D:\WittyDev\Github`):
 
 1. Clone `wittywilla/WittyDVD`, branch `rust-0.10`, into `D:\WittyDev\Github\WittyDVD`; Rust 1.96 (MSVC); the `witty` tool:
-   `cargo install --locked --git https://github.com/wittywilla/WittyModule --branch testing witty-cli`.
+   `cargo install --locked --git https://github.com/wittywilla/WittyMediaSDK --branch testing witty-cli`.
 2. Set `CARGO_TARGET_DIR` to a folder on D:, and `TMP` to a folder on an NTFS volume: the synthetic discs are
    sparse files, and NTFS only keeps them small when the file is marked sparse, so a test run may write a few GB.
    Watch the space the first time.
