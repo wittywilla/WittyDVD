@@ -44,10 +44,10 @@ type Row = Map<String, Value>;
 /// Where the disc player is: `/play/disc/wittydvd/{item}`, the module's player in every app.
 pub const PLAY: &str = "/play/disc/wittydvd/";
 
-/// The resume point the source was asked with (`t`, in seconds), when there is one.
 /// A runner-up less than this many points behind (a quarter of an hour of video) is close.
 const CLOSE_MARGIN: f64 = 15.0;
 
+/// The resume point the source was asked with (`t`, in seconds), when there is one.
 fn resume_sec(req: &SourceRequest) -> Option<i64> {
     let t = req.params.get("t")?;
     let sec = t.as_i64().or_else(|| t.as_f64().map(|f| f as i64)).or_else(|| t.as_str()?.trim().parse::<f64>().ok().map(|f| f as i64))?;

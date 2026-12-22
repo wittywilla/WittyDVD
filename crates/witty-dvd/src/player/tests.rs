@@ -575,6 +575,9 @@ fn angle_switching_during_playback() {
     let p = s.start(&title(1, 1));
     let tv = p.title.unwrap();
     assert!(tv.angle == 3 && near(tv.duration, d1 + 120.0), "{tv:?} against {d1}");
+    // But an angle chosen by name plays, whatever was remembered.
+    let p = s.choose("angle:2").unwrap();
+    assert_eq!(p.title.unwrap().angle, 2);
 }
 
 /// A viewer's choice of soundtrack and subtitles: the registers the disc's program reads (SPRM 1 and 2)

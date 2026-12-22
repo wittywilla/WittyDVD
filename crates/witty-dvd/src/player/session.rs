@@ -360,6 +360,8 @@ impl DvdSession {
         }
         if c.angle > 0 {
             self.nav.set_angle(c.angle);
+            // The angle asked for by name wins over the one remembered when the session opened.
+            self.prefs.angle = c.angle;
         }
         if c.parental == 0 && c.feature {
             // The cut the disc gives a player with no parental limit set.
