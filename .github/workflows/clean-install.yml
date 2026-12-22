@@ -6,7 +6,7 @@
 name: clean-install
 on:
   push:
-    branches: [main, testing, rust-0.10]
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
