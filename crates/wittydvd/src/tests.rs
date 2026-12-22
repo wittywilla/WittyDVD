@@ -2,7 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 
 //! The module's routes and store with a stand-in for the host that answers as the Host API does, and a
-//! stand-in for the engine. The Go tests of 0.9 each have their twin here (docs/port-notes/module.md).
+//! stand-in for the engine. The Go tests of 0.9 each have their twin here.
 
 use crate::{
     check::{self, CheckAnswer, CheckBody, Checks},
