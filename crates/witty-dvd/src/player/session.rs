@@ -9,6 +9,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use witty_disc_fs::DiscFs;
+use witty_disc_session::log::{MENUS, NAV, note, quietly, word};
 use witty_disc_session::{
     Action, BoxError, ButtonView, CODE_MISSING, CODE_PROTECTED, CODE_UNREADABLE, Info, Location, MSG_DRIVE_UNREADABLE, MSG_DVD_PROTECTED,
     Media, Menu, Prefs, Presentation, RefusalError, Session, Start, SubEvent, TitleInfo, TitleView, Track, is_protected, plain_reason,
@@ -119,6 +120,11 @@ pub fn locked_by(a: &Action, cur: &Presentation, prefs: &Prefs) -> Option<&'stat
         _ => return None,
     };
     locks.iter().any(|l| l == lock).then_some(lock)
+}
+
+/// Whether a menu's cell is one picture that is held, with no sound of its own.
+fn holds_a_picture(st: &Step) -> bool {
+    !st.r#loop && (st.cell_duration <= STILL_MAX_SEC || (st.still_sec.is_infinite() && st.cell_duration <= 3.0))
 }
 
 /// Whether any of `n` sectors from `first` is CSS scrambled; `None` when they can't be read.
@@ -469,6 +475,7 @@ impl DvdSession {
             let st = self.nav.press_button(n, None);
             return self.show(st);
         };
+        note(MENUS, || format!("button {n} pressed"));
         let cmd: Option<Command> = self.menus.get(&cur.serial).and_then(|a| a.pic.buttons.iter().rev().find(|b| b.n == n).map(|b| b.cmd));
         let st = self.nav.press_button(n, cmd.as_ref());
         self.show(st)
@@ -884,28 +891,13 @@ impl DvdSession {
         if pic.scrambled {
             return Err(protected().into());
         }
+        note(MENUS, || {
+            let place = format!("{} {} chain {} cell {}", st.domain, st.vts, st.pgcn, st.cell_n);
+            format!("menu read from {place}: {} buttons, {} by {}", pic.buttons.len(), pic.frame_w, pic.frame_h)
+        });
         let serial = st.serial;
-        let (still, lp) = (st.still_sec, st.r#loop);
-        let is_still = !lp && (st.cell_duration <= STILL_MAX_SEC || (still.is_infinite() && st.cell_duration <= 3.0));
-        let segs = self.step_extents(sp, st)?;
-        let token = format!("m-{}-{}-{}-{}", st.domain_name, st.vts, st.pgcn, st.cell_n);
-        let mut m = self.placer.media("mpeg", &token, &[segs], &[st.cell_duration])?;
-        m.video = VIDEO_STREAM_ID;
-        m.r#loop = lp;
-        m.duration = st.cell_duration;
-        m.deinterlace = true;
-        m.still_sec = if still.is_infinite() { -1.0 } else { still };
-        if !is_still {
-            if st.domain == Domain::Vts {
-                let id = self.opened.disc.vts.get(&st.vts).map_or(0, |v| self.title_audio(v, self.nav.step_pgc(st).as_deref()));
-                if id > 0 {
-                    m.audio = id;
-                    m.token.push_str(&format!("-a{id:x}"));
-                }
-            } else {
-                m.audio_first = true;
-            }
-        }
+        let (lp, is_still) = (st.r#loop, holds_a_picture(st));
+        let mut m = self.menu_media(sp, st)?;
         let mut menu = Menu {
             width: pic.frame_w,
             height: pic.frame_h,
@@ -952,6 +944,57 @@ impl DvdSession {
         self.menus.insert(serial, Art { pic, overlay: HashMap::new(), highlights: HashMap::new() });
         self.menus.retain(|k, _| *k >= serial - 4);
         Ok(())
+    }
+
+    /// The stream of a menu's cell. Its shape isn't told here: the menu's picture says it.
+    fn menu_media(&mut self, sp: Space, st: &Step) -> Result<Media, BoxError> {
+        let segs = self.step_extents(sp, st)?;
+        let token = format!("m-{}-{}-{}-{}", st.domain_name, st.vts, st.pgcn, st.cell_n);
+        let mut m = self.placer.media("mpeg", &token, &[segs], &[st.cell_duration])?;
+        m.video = VIDEO_STREAM_ID;
+        m.r#loop = st.r#loop;
+        m.duration = st.cell_duration;
+        m.deinterlace = true;
+        m.still_sec = if st.still_sec.is_infinite() { -1.0 } else { st.still_sec };
+        if !holds_a_picture(st) {
+            if st.domain == Domain::Vts {
+                let id = self.opened.disc.vts.get(&st.vts).map_or(0, |v| self.title_audio(v, self.nav.step_pgc(st).as_deref()));
+                if id > 0 {
+                    m.audio = id;
+                    m.token.push_str(&format!("-a{id:x}"));
+                }
+            } else {
+                m.audio_first = true;
+            }
+        }
+        Ok(m)
+    }
+
+    /// The menu clip that plays when the one showing has ended, found by a copy of the navigator so that nothing
+    /// changes (Go: `prefetchNext`). A clip that loops or waits for the viewer has none, and neither has a scrambled
+    /// one: when the disc gets there it is refused in words.
+    fn next_menu_clip(&mut self) -> Option<Media> {
+        let m = self.current.as_ref().filter(|p| p.kind == "menu").and_then(|p| p.media.as_ref())?;
+        if m.r#loop || m.still_sec < 0.0 {
+            return None;
+        }
+        let mut ahead = self.nav.clone();
+        let st = quietly(|| ahead.cell_ended());
+        if st.kind != StepKind::Menu {
+            return None;
+        }
+        let sp = space_for(st.domain, st.vts);
+        if sample_scrambled(&self.opened, sp, st.first_sector, SAMPLE_SECTORS) != Some(false) {
+            return None;
+        }
+        // Built as it will be then, with the registers as the disc leaves them.
+        let now = std::mem::replace(&mut self.nav, ahead);
+        let built = self.menu_media(sp, &st);
+        let wide = self.video_attr(&st).wide;
+        self.nav = now;
+        let mut m = built.ok()?;
+        m.aspect = if wide { "16:9" } else { "4:3" }.into();
+        Some(m)
     }
 
     /// The video of the step's cell, following only that cell's VOBUs when it is interleaved
@@ -1438,6 +1481,9 @@ impl Session for DvdSession {
             p.reason = format!("The disc doesn't allow that here ({lock}).");
             return p;
         }
+        if a.kind != "tick" {
+            note(NAV, || format!("the player: {} {} at {:.1} s", word(&a.kind), word(&a.key), a.position_sec));
+        }
         match a.kind.as_str() {
             "tick" => cur,
             "press" => self.press(a.button),
@@ -1504,6 +1550,10 @@ impl Session for DvdSession {
             }
             _ => cur,
         }
+    }
+
+    fn upcoming(&mut self) -> Option<Media> {
+        self.next_menu_clip()
     }
 
     fn locate(&mut self, sec: f64) -> Result<Location, BoxError> {

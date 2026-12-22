@@ -271,12 +271,13 @@ pub fn disc_config() -> witty_disc_routes::Config {
         labels: witty_disc_routes::StoredLabels::shared(),
         limits: witty_disc_routes::Limits::default(),
         // A disc's own start and insert animation, saved in its "Disc settings" dialog, go into its play route, over
-        // the module's.
+        // the module's. What an administrator says is on it goes on the item.
         settings_saved: Some(Arc::new(|cx, item, saved| {
             Box::pin(async move {
                 let s = crate::host::CxServer(&cx);
                 let defaults = crate::prefs::defaults(&s).await?;
-                crate::scan::set_route_with(&s, &item, &saved, defaults).await
+                crate::scan::set_route_with(&s, &item, &saved, defaults).await?;
+                witty_disc_routes::say_content(&cx, &item, &saved).await
             })
         })),
         // The film an administrator chose is the main title everywhere a disc plays.
@@ -289,7 +290,17 @@ pub fn disc_config() -> witty_disc_routes::Config {
 
 /// The disc sessions' routes (open, presentation, action, close, pictures, sounds, subtitles, dialogs).
 pub fn disc_routes() -> witty::web::Router {
-    witty_disc_routes::routes(disc_config())
+    witty_disc_routes::routes_of(disc_config(), DISCS.clone())
+}
+
+/// The discs people have open, which the routes serve and a change of someone's limits may close.
+static DISCS: std::sync::LazyLock<Arc<witty_disc_routes::Discs>> =
+    std::sync::LazyLock::new(|| Arc::new(witty_disc_routes::Discs::new(witty_disc_routes::Limits::default())));
+
+/// `user.limits.changed`: a person's open discs that they may no longer see are closed, and their streams ended.
+pub async fn limits_changed(cx: Cx, event: witty::module::Event) -> Result<(), Problem> {
+    let person = event.data.get("user").and_then(|v| v.as_str()).unwrap_or_default();
+    DISCS.limits_changed(&cx, person).await
 }
 
 /// The module's settings as a session's preferences (the viewer's own choices of language and screen are
@@ -317,6 +328,7 @@ pub fn transcode_body(item: &str, media: &witty_disc_session::Media, o: &witty_d
         "media": media,
         "output": {"format": "hls", "to": "stream"},
     });
+    crate::image_route::name_source(item, &mut body["media"]);
     if o.start > 0.0 {
         body["start"] = o.start.into();
     }
@@ -353,7 +365,7 @@ pub fn transcode_body(item: &str, media: &witty_disc_session::Media, o: &witty_d
 
 /// The still of a title at `at`: the file it is kept under in the module's data folder.
 pub fn still_body(item: &str, media: &witty_disc_session::Media, at: f64, file: &str) -> serde_json::Value {
-    serde_json::json!({
+    let mut body = serde_json::json!({
         "item": item,
         "profile": "video-hls",
         "media": media,
@@ -361,7 +373,9 @@ pub fn still_body(item: &str, media: &witty_disc_session::Media, at: f64, file: 
         "still": true,
         "maxHeight": 360,
         "output": {"format": "jpeg", "to": format!("data:{file}")},
-    })
+    });
+    crate::image_route::name_source(item, &mut body["media"]);
+    body
 }
 
 /// The body as the SDK's typed request: a field the host's schema doesn't have is caught here, not by
@@ -381,10 +395,7 @@ impl witty_disc_routes::Streamer for HostStream {
         media: &'a witty_disc_session::Media,
         opts: witty_disc_routes::StreamOptions,
     ) -> Pin<Box<dyn Future<Output = Result<witty_disc_routes::Stream, Problem>> + Send + 'a>> {
-        Box::pin(async move {
-            let a = cx.host().transcode(&typed(transcode_body(item, media, &opts))?).await?;
-            Ok(witty_disc_routes::Stream { url: a.url, token: media.token.clone() })
-        })
+        Box::pin(async move { witty_disc_routes::transcode(cx, media, &opts, |m, o| typed(transcode_body(item, m, o))).await })
     }
 
     fn still<'a>(&'a self, cx: &'a Cx, item: &'a str, media: &'a witty_disc_session::Media, at: f64) -> witty_disc_routes::Picture<'a> {

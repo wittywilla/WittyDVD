@@ -12,6 +12,7 @@
 //! driving the requests while the blocking thread waits. A read must never be made from a runtime thread
 //! (`block_on` would panic): [`open_item`] and the engine are called inside `spawn_blocking` only.
 
+use crate::{image_route::BY_ROUTE, images::Found};
 use std::{io, sync::Arc};
 use tokio::runtime::Handle;
 use witty::{
@@ -19,7 +20,7 @@ use witty::{
     host::{HostClient, Item},
     web::{HeaderMap, header},
 };
-use witty_disc_fs::{DiscFs, Image, Listed, from_listed};
+use witty_disc_fs::{DiscFs, Image, Listed, ReadAhead, from_listed};
 
 /// The most one ranged request asks for: a bigger read is made in pieces, so a request never holds much.
 pub const MAX_PIECE: usize = 1 << 20;
@@ -142,12 +143,20 @@ impl witty_disc_image::fs::range::RangeSource for ScanFiles {
 pub struct Reader<F: Fetch> {
     fetch: F,
     size: u64,
+    /// What the disc reads ahead, and this file's number in it.
+    ahead: Option<(Arc<ReadAhead>, u64)>,
 }
 
 impl<F: Fetch> Reader<F> {
     /// A file of `size` bytes.
     pub fn new(fetch: F, size: u64) -> Self {
-        Self { fetch, size }
+        Self { fetch, size, ahead: None }
+    }
+
+    /// The same, reading ahead for a reader that reads on; all files of a disc share one [`ReadAhead`].
+    pub fn ahead(mut self, disc: &Arc<ReadAhead>) -> Self {
+        self.ahead = Some((disc.clone(), disc.file()));
+        self
     }
 }
 
@@ -158,7 +167,10 @@ impl<F: Fetch> Image for Reader<F> {
             return Ok(0);
         }
         let want = buf.len().min(usize::try_from(self.size - offset).unwrap_or(usize::MAX));
-        let mut done = 0;
+        let mut done = match &self.ahead {
+            Some((a, file)) => a.read(*file, &mut buf[..want], offset, self.size, |at, len| self.fetch.fetch(at, len.min(MAX_PIECE))),
+            None => 0,
+        };
         while done < want {
             let piece = (want - done).min(MAX_PIECE);
             let got = self.fetch.fetch(offset + done as u64, piece)?;
@@ -173,24 +185,31 @@ impl<F: Fetch> Image for Reader<F> {
     }
 }
 
-/// A disc from an item's files, each read by `make(index, size)`.
-pub fn open_with(item: &Item, make: impl Fn(i64, u64) -> Arc<dyn Image>) -> io::Result<Box<dyn DiscFs>> {
-    let files = item
-        .files
+/// An item's files, each read by `make(index, size)`.
+pub fn listed(item: &Item, make: impl Fn(i64, u64) -> Arc<dyn Image>) -> Vec<Listed> {
+    item.files
         .iter()
         .map(|f| Listed {
             path: if f.path.is_empty() { f.name.clone() } else { f.path.clone() },
             size: f.size,
             reader: make(f.index, u64::try_from(f.size).unwrap_or(0)),
         })
-        .collect::<Vec<_>>();
-    open_listed(&item.title, files)
+        .collect()
+}
+
+/// A disc from an item's files, each read by `make(index, size)`.
+pub fn open_with(item: &Item, make: impl Fn(i64, u64) -> Arc<dyn Image>) -> io::Result<Box<dyn DiscFs>> {
+    open_listed(&item.title, listed(item, make), BY_ROUTE)
 }
 
 /// A disc from an item's files as a session opens it. An image whose video the host can't stream (compressed, or
-/// with whole sectors kept) is refused here, with why.
+/// with whole sectors kept) is refused here, with why, until it can read the module's own route for it.
 pub fn open_session(title: &str, files: Vec<Listed>) -> io::Result<Box<dyn DiscFs>> {
-    let fs = open_listed(title, files)?;
+    session_files(title, files, BY_ROUTE)
+}
+
+pub(crate) fn session_files(title: &str, files: Vec<Listed>, by_route: bool) -> io::Result<Box<dyn DiscFs>> {
+    let fs = open_listed(title, files, by_route)?;
     if let Some(f) = fs.files().first()
         && let Err(e) = fs.place(&f.path)
         && e.kind() == io::ErrorKind::Unsupported
@@ -201,28 +220,32 @@ pub fn open_session(title: &str, files: Vec<Listed>) -> io::Result<Box<dyn DiscF
 }
 
 /// A disc from an item's files, whatever form it is in: a folder, an image, or a sheet with its data file.
-pub(crate) fn open_listed(title: &str, files: Vec<Listed>) -> io::Result<Box<dyn DiscFs>> {
+pub(crate) fn open_listed(title: &str, files: Vec<Listed>, by_route: bool) -> io::Result<Box<dyn DiscFs>> {
     if files.is_empty() {
         return Err(io::Error::new(io::ErrorKind::NotFound, "the item has no files"));
     }
+    match open_image(&files, by_route) {
+        Ok(found) => Ok(Box::new(found.fs)),
+        Err(_) => from_listed(title, files),
+    }
+}
+
+/// The DVD in an item that is a disc image; an error for any other item.
+pub(crate) fn open_image(files: &[Listed], by_route: bool) -> io::Result<Found> {
     // A disc image (one file, or a sheet with the files it names): a DVD in it is found whatever form the image
     // is in, as the scan found it (LIB-022).
     let sheets: Vec<&Listed> = files.iter().filter(|f| crate::images::is_sheet(&f.path)).collect();
-    let main = match (files.as_slice(), sheets.as_slice()) {
-        ([one], _) if crate::images::is_image(&one.path) => Some(one.path.clone()),
-        (_, [sheet]) => Some(sheet.path.clone()),
-        _ => None,
+    let main = match (files, sheets.as_slice()) {
+        ([one], _) if crate::images::is_image(&one.path) => one.path.clone(),
+        (_, [sheet]) => sheet.path.clone(),
+        _ => return Err(io::Error::new(io::ErrorKind::NotFound, "the item isn't a disc image")),
     };
-    if let Some(main) = main {
-        let all = crate::images::Files::new(files.iter().map(|f| (f.path.clone(), f.reader.clone(), u64::try_from(f.size).unwrap_or(0))));
-        if let Ok(fs) = crate::images::open_item_dvd(all, &main) {
-            return Ok(fs);
-        }
-    }
-    from_listed(title, files)
+    let all = crate::images::Files::new(files.iter().map(|f| (f.path.clone(), f.reader.clone(), u64::try_from(f.size).unwrap_or(0))));
+    crate::images::open_item_dvd(all, &main, by_route)
 }
 
 /// A disc from a host item, read through `readItemFile`. Call it inside `spawn_blocking`.
 pub fn open_item(host: &HostClient, runtime: &Handle, item: &Item) -> io::Result<Box<dyn DiscFs>> {
-    open_with(item, |index, size| Arc::new(Reader::new(HostFile::new(host.clone(), runtime.clone(), &item.id, index), size)))
+    let ahead = Arc::new(ReadAhead::default());
+    open_with(item, |index, size| Arc::new(Reader::new(HostFile::new(host.clone(), runtime.clone(), &item.id, index), size).ahead(&ahead)))
 }

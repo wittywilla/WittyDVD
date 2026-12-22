@@ -4,7 +4,7 @@
 //! Every kind of disc image a session opens, with a DVD that plays and with one that is copy-protected.
 
 use crate::{
-    reader::{open_listed, open_session},
+    reader::{open_listed, open_session, session_files},
     tests::{cue_for, raw_mode1},
 };
 use std::sync::Arc;
@@ -13,7 +13,7 @@ use witty_disc_session::{Prefs, Start, is_protected};
 use witty_dvd::{Opened, player::opener, testkit};
 
 /// A pack of video whose PES says it is scrambled.
-fn scrambled_pack() -> Vec<u8> {
+pub(crate) fn scrambled_pack() -> Vec<u8> {
     let mut b = vec![0u8; 2048];
     b[..5].copy_from_slice(&[0, 0, 1, 0xba, 0x44]);
     b[14..20].copy_from_slice(&[0, 0, 1, 0xe0, 0x07, 0xf0]);
@@ -201,8 +201,47 @@ fn a_protected_disc_is_refused_in_every_kind_of_image() {
             Err(e) => assert!(!streams, "{what}: {e}"),
         }
         // The engine refuses it by itself too, whatever the image keeps.
-        let fs = open_listed("Film", listed(&files)).unwrap_or_else(|e| panic!("{what}: {e}"));
+        let fs = open_listed("Film", listed(&files), false).unwrap_or_else(|e| panic!("{what}: {e}"));
         let e = opener()(fs, false, Prefs::default()).err().unwrap_or_else(|| panic!("{what}: a protected disc was opened"));
         assert!(is_protected(&*e), "{what}: {e}");
+    }
+}
+
+// What the image route adds once it is switched on: an image the host can't read itself plays from the route's bytes,
+// where the extents are, and a protected one is refused by the session and by the route.
+#[test]
+fn an_image_the_host_cant_read_plays_by_the_route() {
+    let bytes = iso(false);
+    for kind in 0.. {
+        let Some((what, files, streams)) = made(kind, bytes.clone()) else { break };
+        let fs = session_files("Film", listed(&files), true).unwrap_or_else(|e| panic!("{what}: {e}"));
+        let place = fs.place("VIDEO_TS/VTS_01_0.IFO").unwrap();
+        assert_eq!(place.source == crate::image_route::SOURCE, !streams, "{what}: {place:?}");
+        let route = crate::image_route::open("Film", listed(&files), "\"a\"");
+        if streams {
+            assert_eq!(route.err().map(|p| p.status), Some(404), "{what}");
+            continue;
+        }
+        assert!(route.is_ok(), "{what}");
+        // The route's bytes are the disc's own sectors.
+        let at = place.extents[0].offset as usize;
+        assert_eq!(&bytes[at..at + 12], b"DVDVIDEO-VTS", "{what}");
+        let mut s = opener()(fs, false, Prefs::default()).unwrap_or_else(|e| panic!("{what}: {e}"));
+        let m = s.start(&Start::Title { ttn: 1, chapter: 1 }).media.unwrap_or_else(|| panic!("{what}: nothing plays"));
+        assert_eq!(m.files, [crate::image_route::SOURCE], "{what}");
+        s.close().unwrap();
+    }
+}
+
+#[test]
+fn a_protected_disc_is_refused_by_the_route_in_every_kind_of_image() {
+    let bytes = iso(true);
+    for kind in 0.. {
+        let Some((what, files, streams)) = made(kind, bytes.clone()) else { break };
+        let fs = session_files("Film", listed(&files), true).unwrap_or_else(|e| panic!("{what}: {e}"));
+        let e = opener()(fs, false, Prefs::default()).err().unwrap_or_else(|| panic!("{what}: a protected disc was opened"));
+        assert!(is_protected(&*e), "{what}: {e}");
+        let refused = crate::image_route::open("Film", listed(&files), "\"a\"").err().map(|p| p.status);
+        assert_eq!(refused, Some(if streams { 404 } else { 403 }), "{what}");
     }
 }

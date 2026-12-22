@@ -18,6 +18,11 @@ What changed in WittyDVD, newest first. What changed before it had a repository 
   "Name titles and scenes" are in a DVD's menu, the same for every disc module. The names are kept in WittyDisc's
   shared store, and WittyDVD's own labels route (`PUT /discs/{item}/labels`) is gone. Play opens the module's disc
   player (`/play/disc/wittydvd/{item}`) in every app.
+- **Menus go on without a gap.** The menu that follows a disc's intro is prepared while the intro still plays.
+- **What is on the disc.** When an administrator says in "Disc settings" that a disc is a movie or a TV series, it is said on its item too, and a library can be grouped by it.
+- **A change of someone's limits counts at once.** A disc they may no longer see is closed, and its stream ended. The module asks for `users.read` for it.
+- **The log topics work.** Turned on, they say every step of the navigator, each menu read and button pressed, with no path, title or name in them.
+- **Fewer requests.** A disc read from one place on is read ahead by up to half a megabyte, one such piece for all its files, and a jump drops it.
 - **Small and idle.** About 2 MB when idle, no CPU, and stopped when nobody needs it. The worst test disc is opened
   and ranked within a counted memory budget.
 - **Diagnose a DVD that isn't in a library.** An administrator picks a folder or a disc image, and WittyDVD says what is

@@ -19,7 +19,7 @@ use witty::{
     Problem,
     module::{Describe, Described},
 };
-use witty_disc_routes::{DiscSettings, play_query, settings_key};
+use witty_disc_routes::{CONTENT_FIELD, DiscSettings, play_query, settings_key};
 
 /// The play route of a disc: `/play/disc/wittydvd/{item}`, and after a `?` how it starts and whether the insert
 /// animation shows, when those aren't the player's defaults. The disc's own settings come first, then the
@@ -38,11 +38,15 @@ pub fn play_route(item: &str, own: &DiscSettings, d: Defaults) -> String {
     }
 }
 
+/// A DVD's own settings, as an administrator saved them.
+async fn own<S: Server>(s: &S, item: &str) -> Result<DiscSettings, Problem> {
+    Ok(s.stored(&settings_key(item)).await?.and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default())
+}
+
 /// Sets a DVD's play route. A refusal means another module owns the item's link, which is fine and is not
 /// tried again; only the server failing is an error.
 pub async fn set_route<S: Server>(s: &S, item: &str, d: Defaults) -> Result<(), Problem> {
-    let own: DiscSettings = s.stored(&settings_key(item)).await?.and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default();
-    set_route_with(s, item, &own, d).await
+    set_route_with(s, item, &own(s, item).await?, d).await
 }
 
 /// Sets a DVD's play route from its own settings as given (the dialog's save, which already wrote them). Only
@@ -57,10 +61,15 @@ pub async fn set_route_with<S: Server>(s: &S, item: &str, own: &DiscSettings, d:
     }
 }
 
-/// Describes an item: for a DVD, sets its play route. It adds nothing to the description.
+/// Describes an item: for a DVD, sets its play route, and says what is on it when an administrator said so
+/// (DSC-024). It adds nothing else to the description.
 pub async fn describe<S: Server>(s: &S, d: &Describe, defaults: Defaults) -> Result<Described, Problem> {
     if KINDS.contains(&d.kind.as_str()) && crate::store::valid_id(&d.item) {
-        set_route(s, &d.item, defaults).await?;
+        let own = own(s, &d.item).await?;
+        set_route_with(s, &d.item, &own, defaults).await?;
+        if let Some(content) = own.content_words() {
+            return Ok(Described { fields: [(CONTENT_FIELD.to_owned(), content.into())].into(), ..Default::default() });
+        }
     }
     Ok(Described::default())
 }
