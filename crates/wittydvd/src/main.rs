@@ -13,6 +13,7 @@ mod disckey;
 mod engine_glue;
 mod host;
 mod identify;
+mod image_route;
 #[cfg(test)]
 mod image_tests;
 mod images;
@@ -96,6 +97,7 @@ fn module() -> witty::Module {
         .event(events::LIBRARY_ITEM_REMOVED, item_removed)
         .event(events::SETTINGS_CHANGED, settings_changed)
         .event(events::ACTIVITY_CHANGED, activity_changed)
+        .event(events::USER_LIMITS_CHANGED, engine_glue::limits_changed)
         .start(start)
         .uninstall(uninstall)
         .check("disc", check::run_library_check)

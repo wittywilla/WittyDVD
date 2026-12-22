@@ -27,9 +27,9 @@ test is a binary of its own (`[[test]] memory_budget`), so no other test's alloc
 
 ## Gaps left for others
 
-- **The log topics write nothing.** `nav` and `menus` are declared, but the pinned SDK doesn't tell a module which topics
-  an administrator turned on, and the server keeps every line a module writes at one level. Writing each step always
-  would fill the log.
+- **Raw and compressed images don't play yet** (`.bin` of 2352-byte sectors, `.chd`, and sheets to such files). The route
+  that serves their sectors to the host is written and switched off (`crates/wittydvd/src/image_route.rs`): it waits for
+  the SDK's `transcode` to take `media.route`. Its head says how to switch it on.
 - **`api.json` has no per-route time or body limit**; body limits are enforced in the handlers.
 
 
@@ -38,7 +38,7 @@ test is a binary of its own (`[[test]] memory_budget`), so no other test's alloc
 Nothing here is Windows-specific: no `unsafe`, no platform APIs, files read through `witty-disc-fs`. What to check on
 the Windows PC (`ssh windows-pc`, repositories in `D:\WittyDev\Github`):
 
-1. Clone `wittywilla/WittyDVD`, branch `testing`, into `D:\WittyDev\Github\WittyDVD`; Rust 1.96 (MSVC); the `witty` tool:
+1. Clone `wittywilla/WittyDVD`, branch `testing`, into `D:\WittyDev\Github\WittyDVD`; Rust 1.100.1 (MSVC); the `witty` tool:
    `cargo install --locked --git https://github.com/wittywilla/WittyMediaSDK --branch testing witty-cli`.
 2. Set `CARGO_TARGET_DIR` to a folder on D:, and `TMP` to a folder on an NTFS volume: the synthetic discs are
    sparse files, and NTFS only keeps them small when the file is marked sparse, so a test run may write a few GB.
