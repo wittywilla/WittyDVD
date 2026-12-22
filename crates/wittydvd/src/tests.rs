@@ -610,6 +610,7 @@ fn the_disc_dialogs_are_in_the_manifest_and_on_disk() {
     let actions = w["extends"]["actions"].as_array().unwrap();
     for a in f["extends"]["actions"].as_array().unwrap() {
         assert!(actions.contains(a), "action {a}");
+        assert_eq!(a["admin"], true, "a viewer is offered neither");
     }
 }
 

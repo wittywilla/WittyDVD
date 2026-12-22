@@ -962,7 +962,7 @@
       "get": {
         "operationId": "discSettingsDialog",
         "summary": "The Disc settings dialog: its fields, their choices and the saved values.",
-        "description": "Anyone who may see the disc. An item that isn't this module's disc answers 404. The menu start is only among the choices for a disc that has menus.",
+        "description": "Administrators only (403 otherwise). An item that isn't this module's disc answers 404. The menu start is only among the choices for a disc that has menus.",
         "parameters": [
           {
             "name": "item",
@@ -989,7 +989,7 @@
             "$ref": "#/components/responses/Problem"
           }
         },
-        "x-witty-auth": "user"
+        "x-witty-auth": "admin"
       },
       "put": {
         "operationId": "discSettingsSave",

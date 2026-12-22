@@ -19,6 +19,7 @@ What changed in WittyDVD, newest first. What changed before it had a repository 
   shared store, and WittyDVD's own labels route (`PUT /discs/{item}/labels`) is gone. Play opens the module's disc
   player (`/play/disc/wittydvd/{item}`) in every app.
 - **Menus go on without a gap.** The menu that follows a disc's intro is prepared while the intro still plays.
+- **"Disc settings" is in an administrator's menu only.** Others could open it and change nothing.
 - **What is on the disc.** When an administrator says in "Disc settings" that a disc is a movie or a TV series, it is said on its item too, and a library can be grouped by it.
 - **A change of someone's limits counts at once.** A disc they may no longer see is closed, and its stream ended. The module asks for `users.read` for it.
 - **The log topics work.** Turned on, they say every step of the navigator, each menu read and button pressed, with no path, title or name in them.
