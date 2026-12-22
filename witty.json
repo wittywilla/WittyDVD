@@ -38,7 +38,7 @@
     },
     {
       "capability": "library.write",
-      "why": "Makes a DVD the host found play in WittyDVD's disc player, with its menus, from every card and page. When an administrator says in a disc's settings that it is a movie or a TV series, that is written on the item too. It changes nothing else about the item."
+      "why": "Makes a DVD the host found play in WittyDVD's disc player with its menus, everywhere. When an administrator says it is a movie or a TV series, that is written on the item. Nothing else changes."
     },
     {
       "capability": "users.read",
