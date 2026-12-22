@@ -130,7 +130,7 @@
           ]
         }
       ],
-      "options": "diagnose-options.json"
+      "options": "views/disc-settings/diagnose-options.json"
     },
     "actions": [
       {

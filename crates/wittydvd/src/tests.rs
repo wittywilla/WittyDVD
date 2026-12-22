@@ -699,7 +699,7 @@ fn made_up_host_with(
 ) -> (tempfile::TempDir, witty_host::WittyHost) {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let dir = tempfile::tempdir().unwrap();
-    for f in ["witty.json", "api.json", "settings.json", "diagnose-options.json", "screens.json", witty_disc_routes::playback::CONTRACT_FILE] {
+    for f in ["witty.json", "api.json", "settings.json", "screens.json", witty_disc_routes::playback::CONTRACT_FILE] {
         std::fs::copy(root.join(f), dir.path().join(f)).unwrap();
     }
     std::fs::create_dir_all(dir.path().join("docs")).unwrap();
@@ -1755,6 +1755,7 @@ fn the_manifest_declares_the_check() {
     let endings: Vec<String> = witty_disc_check::DISC_ENDINGS.iter().map(|e| format!(".{e}")).collect();
     let kind = json!({"name": "dvd", "title": "DVD", "markers": ["VIDEO_TS"], "extensions": endings});
     assert_eq!(m["extends"]["diagnose"]["kinds"], json!([kind]));
+    assert_eq!(m["extends"]["diagnose"]["options"], format!("views/{}", witty_disc_routes::views::DIAGNOSE_OPTIONS));
     assert!(m["events"]["subscribe"].as_array().unwrap().contains(&json!("task.cancelled")));
 }
 

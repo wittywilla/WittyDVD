@@ -233,8 +233,8 @@ New in Rust, with no Go test before them, among others: `player::tests::disc_loc
 - The host's library check (`extends.checks` `disc`) checks every DVD in the library, page by page, without pressing
   buttons. `runCheck` has no body, so it can't name one disc.
 - `wittydvd:diagnose` (`extends.diagnose`) checks a folder or an image an administrator picks by its path, in a library
-  or not. WittyDisc's `check_path` opens it, and the engine's check runs on it. `diagnose-options.json` has its two
-  options: look for damage (on), press every menu button (off).
+  or not. WittyDisc's `check_path` opens it, and the engine's check runs on it. Its two options come
+  with WittyDisc's dialogs (`views/disc-settings/diagnose-options.json`): look for damage (on), press every menu button (off).
 
 ## Gaps left for others
 
