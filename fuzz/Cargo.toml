@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 WittyWilla and contributors
+
+# cargo-fuzz targets for the DVD parsers (`cargo +nightly fuzz run <target>`). A workspace of its own,
+# so the main workspace and its lockfile don't see it.
+
+[package]
+name = "witty-dvd-fuzz"
+version = "0.0.0"
+edition = "2024"
+license = "AGPL-3.0-or-later"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+witty-dvd = { path = "../crates/witty-dvd" }
+# The revision the workspace uses (its Cargo.toml).
+witty-disc-fs = { git = "https://github.com/wittywilla/WittyDisc", rev = "3b0eb4c" }
+
+[workspace]
+
+[[bin]]
+name = "ifo"
+path = "fuzz_targets/ifo.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "spu"
+path = "fuzz_targets/spu.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "nav"
+path = "fuzz_targets/nav.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "disc"
+path = "fuzz_targets/disc.rs"
+test = false
+doc = false
+bench = false
