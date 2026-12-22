@@ -16,6 +16,7 @@ async fn starts() {
     let checked = witty_manifest::check(&root, None);
     let found: String = checked.found.iter().map(ToString::to_string).collect();
     let manifest = checked.manifest.unwrap_or_else(|| panic!("witty.json: {found}"));
+    assert!(checked.routes.is_some(), "the routes don't read: {found}");
     // Every process is this one program; only `main` is started here.
     let exe = env!("CARGO_BIN_EXE_wittydvd").to_owned();
     let commands: BTreeMap<_, _> = manifest.processes.keys().map(|n| (n.clone(), vec![exe.clone()])).collect();
