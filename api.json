@@ -955,7 +955,7 @@
         }
       }
     },
-    "/views/disc-settings/{item}": {
+    "/dialogs/disc-settings/{item}": {
       "get": {
         "operationId": "discSettingsDialog",
         "summary": "The Disc settings dialog: its fields, their choices and the saved values.",
@@ -1031,7 +1031,7 @@
         "x-witty-auth": "admin"
       }
     },
-    "/views/disc-names/{item}": {
+    "/dialogs/disc-names/{item}": {
       "get": {
         "operationId": "discNamesDialog",
         "summary": "The Name titles and scenes dialog: the film, its scenes, the bonus titles and the saved names.",
@@ -1107,7 +1107,7 @@
         "x-witty-auth": "admin"
       }
     },
-    "/views/disc-setup": {
+    "/dialogs/disc-setup": {
       "get": {
         "operationId": "discSetupDialog",
         "summary": "The Discs setup step: how DVDs start and whether the insert animation shows. Administrators only.",

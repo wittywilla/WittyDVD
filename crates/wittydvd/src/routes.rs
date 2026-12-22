@@ -304,5 +304,5 @@ pub fn router() -> Router {
         .route("/discs/{item}/scene/{ttn}/{n}/{v}", get(get_scene))
         .route("/discs/{item}/play", post(post_play))
         .route("/discs/{item}/check", post(crate::check::post_check))
-        .route("/views/disc-setup", get(get_setup).merge(put(put_setup)))
+        .route("/dialogs/disc-setup", get(get_setup).merge(put(put_setup)))
 }
