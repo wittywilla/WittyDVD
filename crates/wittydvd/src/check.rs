@@ -2,7 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 
 //! The disc check as the module runs it (Go: `diagnose/job.go` and `handler.go`). The check itself is the
-//! engine's (`witty_dvd::diagnose`). Here it is offered two ways:
+//! engine's (`witty_dvd::diagnose`). Here it is offered three ways:
 //!
 //! - `POST /discs/{item}/check` (`checkDisc`, administrators): checks one disc and answers every finding.
 //!   The body may carry a job's `run`: progress is then reported to the host through `cx.progress`, and the
@@ -10,9 +10,11 @@
 //! - the host's diagnostics ask the `disc` check (`extends.checks`, `runCheck`): it checks the DVDs of the
 //!   library, a few at a time, and says whether any of them has a problem.
 //!
+//! - `wittydvd:diagnose` (`extends.diagnose`, administrators): checks a folder or an image picked by its path, in
+//!   a library or not, through WittyDisc's shared check. The host lets the module read it for that task only.
+//!
 //! One check runs at a time, with a short line behind it ([`LINE`]): a check reads a whole disc, and two at once
-//! would only make both slower on a small computer. Only the host's library items can be checked, so a check
-//! never reads outside the libraries.
+//! would only make both slower on a small computer.
 //!
 //! While anyone is playing something on the server, a running check rests after each read (SYS-168): the module
 //! reads the host's activity when it starts (`getActivity`) and hears each change (`activity.changed`).
@@ -24,8 +26,15 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 use std::{future::Future, sync::Arc};
-use witty::{Cx, Problem, host::Item, module::CheckResult};
-use witty_disc_check::{Line, LineError, Turn};
+use witty::{
+    Cx, Problem,
+    host::{DiagnoseReport, Item},
+    module::{CheckResult, DiagnoseRequest},
+};
+use witty_disc_check::{
+    DiscKind, Engine, Line, LineError, Turn,
+    module::{self, Diagnose},
+};
 use witty_dvd::diagnose::{self, DiscOptions, Finding, Reporting, Severity};
 
 /// The line every check of this process stands in, and rests by when the host is busy.
@@ -56,11 +65,15 @@ async fn turn() -> Result<Turn<'static>, Problem> {
 
 /// Waits for a turn in `line`: 429 when it is full, 503 when it was closed.
 pub async fn turn_in(line: &Line) -> Result<Turn<'_>, Problem> {
-    line.turn().await.map_err(|e| match e {
+    line.turn().await.map_err(no_turn)
+}
+
+fn no_turn(e: LineError) -> Problem {
+    match e {
         LineError::Full => Problem::new(429, "WD0429", "Too many checks are already waiting", "the disc check line is full")
             .fix("Try again when one has finished."),
         LineError::Closed => Problem::new(503, "WD0503", "Checks have stopped", "the module is stopping"),
-    })
+    }
 }
 
 /// How many items one call for the library's DVDs asks for; the check goes on page after page to the end.
@@ -231,4 +244,17 @@ pub(crate) async fn post_check(
 
 pub(crate) async fn run_library_check(cx: Cx) -> Result<CheckResult, Problem> {
     do_library_check(&Real(&cx)).await
+}
+
+/// The engine's check of a DVD, for WittyDisc's check of a path.
+pub fn engine(o: DiscOptions) -> Engine<'static> {
+    Box::new(move |job, rest, fs| diagnose::check_all(job, rest, fs, &o).scrambled)
+}
+
+/// `extends.diagnose`: an administrator picked a folder or an image.
+pub(crate) async fn run_diagnose(cx: Cx, req: DiagnoseRequest) -> Result<DiagnoseReport, Problem> {
+    let (crawl, damage) = (module::chosen(&req, "crawl", false), module::chosen(&req, "damage", true));
+    let o = DiscOptions { crawl, damage, ..Default::default() }.with_bar();
+    let d = Diagnose { want: DiscKind::Dvd, damage, engine: Some(engine(o)), no_turn };
+    module::diagnose(&cx, &LINE, &req, d).await
 }

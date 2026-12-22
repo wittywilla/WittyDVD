@@ -227,12 +227,20 @@ New in Rust, with no Go test before them, among others: `player::tests::disc_loc
 - **Fallback to an older ranking rule (BIM-201)** is gone: there are no older WittyDVD versions to fall back from.
 - The rest of the small differences are listed in each part's notes.
 
+## Checking a disc
+
+- An administrator's **Check this disc** is the module's own route, `POST /discs/{item}/check`.
+- The host's library check (`extends.checks` `disc`) checks every DVD in the library, page by page, without pressing
+  buttons. `runCheck` has no body, so it can't name one disc.
+- `wittydvd:diagnose` (`extends.diagnose`) checks a folder or an image an administrator picks by its path, in a library
+  or not. WittyDisc's `check_path` opens it, and the engine's check runs on it. Its two options come
+  with WittyDisc's dialogs (`views/disc-settings/diagnose-options.json`): look for damage (on), press every menu button (off).
+
 ## Gaps left for others
 
-
-- **A host check can't name a disc** (`runCheck` has no body). The library-wide check (`extends.checks` `disc`) checks
-  every DVD in the library, page by page, without pressing buttons; an administrator's **Check this disc** is the module's own route
-  `POST /discs/{item}/check`.
+- **The log topics write nothing.** `nav` and `menus` are declared, but the pinned SDK doesn't tell a module which topics
+  an administrator turned on, and the server keeps every line a module writes at one level. Writing each step always
+  would fill the log.
 - **`api.json` has no per-route time or body limit**; body limits are enforced in the handlers.
 
 ## Windows handoff

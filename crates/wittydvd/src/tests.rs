@@ -1751,6 +1751,35 @@ async fn the_hosts_disc_check_says_which_discs_have_problems() {
 fn the_manifest_declares_the_check() {
     let m = file("witty.json");
     assert_eq!(m["extends"]["checks"], json!([{"id": "disc", "label": "DVD discs", "process": "main"}]));
+    // Diagnosing takes every image the shared check opens, and is told to stop.
+    let endings: Vec<String> = witty_disc_check::DISC_ENDINGS.iter().map(|e| format!(".{e}")).collect();
+    let kind = json!({"name": "dvd", "title": "DVD", "markers": ["VIDEO_TS"], "extensions": endings});
+    assert_eq!(m["extends"]["diagnose"]["kinds"], json!([kind]));
+    assert_eq!(m["extends"]["diagnose"]["options"], format!("views/{}", witty_disc_routes::views::DIAGNOSE_OPTIONS));
+    assert!(m["events"]["subscribe"].as_array().unwrap().contains(&json!("task.cancelled")));
+}
+
+/// `wittydvd:diagnose` on a host: a folder and an image picked by their paths, and what isn't a DVD.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_picked_folder_or_image_is_diagnosed_on_the_host() {
+    use witty::host::DiagnoseCheckStatus as Status;
+    let img = testkit::simple_movie().write_image(testkit::ImageOptions { udf: true, iso: true, ..Default::default() }).unwrap();
+    let folder = testkit::simple_movie().write_folder().unwrap();
+    let exe = std::env::current_exe().unwrap().to_string_lossy().into_owned();
+    let (_dir, h) = made_up_host_running(vec![exe, "--exact".into(), "tests::child".into(), "--nocapture".into()]);
+    for path in [img.path(), folder.path()] {
+        let r = h.diagnose("dvd", path, json!({"damage": true, "crawl": true})).await.unwrap();
+        assert!(r.checks.iter().any(|c| c.id == "this-is-a-dvd" && c.status == Status::Ok), "{r:?}");
+        assert!(!r.summary.is_empty());
+    }
+    let other = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(other.path().join("BDMV")).unwrap();
+    std::fs::write(other.path().join("BDMV/index.bdmv"), b"INDX0200").unwrap();
+    let r = h.diagnose("dvd", other.path(), json!({})).await.unwrap();
+    assert_eq!((r.checks.len(), r.checks[0].status, r.summary.as_str()), (1, Status::Fail, "This isn't a DVD."));
+    let r = h.diagnose("dvd", &other.path().join("gone.iso"), json!({})).await.unwrap();
+    assert_eq!(r.checks[0].id, "nothing-is-there");
+    h.stop().await;
 }
 
 // ---------------------------------------------------------------------------------------------

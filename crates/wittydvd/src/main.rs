@@ -97,6 +97,7 @@ fn module() -> witty::Module {
         .start(start)
         .uninstall(uninstall)
         .check("disc", check::run_library_check)
+        .diagnose(check::run_diagnose)
         .identify(identify::on_host)
         .describe(|cx, d| async move {
             // Only a DVD's route needs the setting; other items cost no call.
