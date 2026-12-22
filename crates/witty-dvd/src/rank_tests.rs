@@ -697,6 +697,52 @@ pub(crate) fn scenarios() -> Vec<Scenario> {
             ..sc("chained film among fake title sets", chained_among_fakes, 7)
         },
         Scenario { episodes: vec![5, 2, 3, 4], play_all: 1, decoys: 40, ..sc("TV disc among sixty decoys", tv_among_decoys, 1) },
+        // Decoys of the film's length, beyond what the Go engine looked for.
+        Scenario {
+            decoys: 9,
+            length: 112.0,
+            level: "high",
+            flags: vec![
+                (1, F::SHUFFLED | F::DECOY),
+                (2, F::SHUFFLED | F::DECOY),
+                (8, F::SHUFFLED | F::DECOY),
+                (10, F::SHUFFLED | F::DECOY),
+            ],
+            ..sc("scrambled-order decoys of the film's length", scrambled_decoys, 6)
+        },
+        Scenario {
+            decoys: 5,
+            length: 112.0,
+            level: "high",
+            class: vec![(7, CLASS_TRAILER), (8, CLASS_FEATURETTE)],
+            flags: vec![
+                (1, F::OVERLAP | F::DECOY),
+                (2, F::OVERLAP | F::DECOY),
+                (3, F::CLONE | F::DECOY),
+                (5, F::CLONE | F::OUT_OF_RANGE | F::DECOY),
+                (6, F::CLONE | F::DECOY),
+            ],
+            without: vec![(4, F::CLONE | F::OVERLAP | F::OUT_OF_RANGE)],
+            ..sc("overlapping and salted decoys of the film's length", overlapping_decoys, 4)
+        },
+        // Copies that are clean but for the parts they swap stay visible, as another cut: real discs
+        // carry same-length variants. Only a second sign makes a copy a decoy.
+        Scenario {
+            length: 112.0,
+            level: "high",
+            class: vec![(1, CLASS_ALTERNATE), (12, CLASS_ALTERNATE)],
+            flags: vec![(1, F::CLONE), (12, F::CLONE)],
+            without: vec![(9, F::CLONE), (1, F::DECOY), (12, F::DECOY)],
+            ..sc("same-length copies with cells swapped out", clone_decoys, 9)
+        },
+        Scenario {
+            opened: true,
+            length: 112.0,
+            level: "high",
+            flags: vec![(9, F::MENU_PLAY), (1, F::CLONE)],
+            without: vec![(1, F::DECOY)],
+            ..sc("the Play button among same-length copies", clone_decoys, 9)
+        },
     ]
 }
 
@@ -923,6 +969,75 @@ fn decoy_warning() {
         .iter()
         .any(|w| w.contains("98 decoy titles") && w.contains("picked title 37 because") && w.contains("Nothing is decrypted"));
     assert!(found, "no decoy warning: {:?}", r.warnings);
+}
+
+/// Each decoy pattern of the film's length is picked apart, and the pick says why: which title came
+/// second, and what gave the film away.
+#[test]
+fn same_length_decoys_are_explained() {
+    // Copies with cells swapped out: the film is the one the others copy.
+    let r = open_fs(clone_decoys().files()).disc.analyze(&RankOptions::default());
+    let why = r.why.clone().unwrap();
+    assert!(r.main == 9 && why.summary.contains("copies of it with parts swapped out"), "{}", r.explain());
+    assert!(
+        why.runner_up != 0 && why.runner_up != 9 && why.summary.contains("is a copy of it with parts swapped out"),
+        "runner-up {}: {}",
+        why.runner_up,
+        why.summary
+    );
+    let ru = r.candidate(why.runner_up).unwrap();
+    assert!(ru.flags.has(Flag::CLONE) && !ru.flags.has(Flag::DECOY), "the runner-up {}: {}", ru.title_num, ru.flags);
+    assert!(r.decoys.is_empty(), "clean copies aren't decoys: {:?}", r.decoys);
+    let c = r.candidate(1).unwrap();
+    assert!(c.reasons.iter().any(|x| x.contains("a copy of title 9 with parts swapped out")), "title 1: {:?}", c.reasons);
+    assert!(r.candidate(9).unwrap().evidence.iter().any(|e| e.signal == "cloneOriginal"), "{}", r.explain());
+    assert!(!r.warnings.iter().any(|w| w.starts_with("Close call")), "{:?}", r.warnings);
+
+    // Scrambled orders: the film is the one that plays forwards.
+    let r = open_fs(scrambled_decoys().files()).disc.analyze(&RankOptions::default());
+    assert!(r.main == 6, "{}", r.explain());
+    assert!(r.why.as_ref().unwrap().summary.contains("plays its cells in order"), "{:?}", r.why);
+    for t in [1, 3, 5, 10] {
+        let c = r.candidate(t).unwrap();
+        assert!(c.reasons.iter().any(|x| x.contains("plays title 6's cells in a scrambled order")), "title {t}: {:?}", c.reasons);
+    }
+
+    // Look-alikes with nothing in common: from the index alone nothing tells, and the ranking says
+    // so; the menu's Play button does tell.
+    let d = lookalike_titles();
+    let r = open_fs(d.files()).disc.analyze(&RankOptions::default());
+    assert!(r.warnings.iter().any(|w| w.contains("only the disc's own menu can tell")), "{:?}", r.warnings);
+    assert!(r.level != "high", "from the index alone a pick among look-alikes is a guess: {} {}", r.confidence, r.level);
+    let folder = d.write_folder().unwrap();
+    let o = Opened::open(folder.path()).unwrap();
+    let r = o.analyze();
+    assert!(r.main == 5 && r.menu_play == 5 && r.level == "high", "{}", r.explain());
+    let c = r.candidate(5).unwrap();
+    assert!(c.flags.has(Flag::MENU_PLAY) && c.evidence.iter().any(|e| e.signal == "menuAmongClones"), "{}", r.explain());
+    assert!(r.why.as_ref().unwrap().summary.contains("the menu's Play button starts it"), "{:?}", r.why);
+    assert!(!r.warnings.iter().any(|w| w.contains("only the disc's own menu can tell")), "{:?}", r.warnings);
+    o.close().unwrap();
+}
+
+/// Three real variants of the film that differ only in their credits, two sharing theirs: the one
+/// with credits of its own looks like a copy, and still nothing is hidden. The pick is the film and
+/// every variant can be played from the guide.
+#[test]
+fn credit_variants_stay_visible() {
+    let folder = credit_variants().write_folder().unwrap();
+    let o = Opened::open(folder.path()).unwrap();
+    let r = o.analyze().clone();
+    assert!(r.main == 2 || r.main == 3, "{}", r.explain());
+    assert!(r.decoys.is_empty(), "decoys {:?}\n{}", r.decoys, r.explain());
+    let c = r.candidate(1).unwrap();
+    assert!(c.flags.has(Flag::CLONE) && !c.flags.has(Flag::DECOY) && c.class != CLASS_DECOY, "title 1: {} {}", c.flags, c.class);
+    let g = crate::player::guide(&o);
+    assert_eq!(g.feature.as_ref().map(|f| f.title), Some(r.main));
+    assert_eq!(g.hidden, 0, "nothing is hidden: {g:?}");
+    for t in [1, 2, 3].into_iter().filter(|&t| t != r.main) {
+        assert!(g.others.iter().chain(g.versions.iter()).any(|x| x.title == t), "title {t} can't be played from the guide: {g:?}");
+    }
+    o.close().unwrap();
 }
 
 /// The menu's default button plays title 3: only an opened disc can see it, from the NAV pack of the

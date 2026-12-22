@@ -20,6 +20,7 @@ them into the page, the analysis and the sections' rows. The routes are generic 
 | `GET /discs/{item}/guide` | getGuide | user | new (the session contract has none); `player::guide` | `the_guide_and_a_chosen_title_open_the_disc` |
 | `POST /discs/{item}/play` `{id}` | playChoice | user | new; `player::choose` | `the_guide_and_a_chosen_title_open_the_disc` |
 | `GET /discs/{item}/thumb/{ttn}/{n}` | discChapterPicture | user | server `api_disc.go` `handleDiscThumb` (DVD-009) | `witty-disc-routes` tests; the stills are `engine_glue::still_body` (`chapter_names_and_the_host_requests`) |
+| `GET /discs/{item}/scene/{ttn}/{n}/{v}` | discScenePicture | user | new in 0.10 (the Scenes shelf's pictures, `pictures.rs`) | `the_scenes_pictures_are_asked_of_the_host_once`, `scene_cards_carry_their_pictures_once_made` |
 | the nine sources `wittydvd.refusal ... copy` (`uiSource`) | none | the host's, as the person | `api.Items` (DVD-008..016) | `sources_answer_for_dvds_the_person_may_see` |
 | `POST /discs/{item}/sessions`, `GET/DELETE /sessions/{sid}`, `POST /sessions/{sid}/action`, `GET /sessions/{sid}/art/...`, `/sound/{id}`, `/subs`, `/subpic/{key}`, `/bdj`, `/bdj/frame` | from the contract | user | server `api_dvd.go`, `api_disc.go` (BIM-197..215, RT1-160..) | WittyDisc's `witty-disc-routes` tests |
 
@@ -145,7 +146,7 @@ confirmed with the SDUI session (it passes `witty check --strict`).
 | DVD-006 names | `labels_clean`, `page_with_its_names`, `chapter_names_and_the_host_requests` |
 | DVD-007 libbluray | not ported: Blu-ray's |
 | DVD-008 feature | `sources`, `a_real_disc_is_a_page_a_ranking_and_a_guide` |
-| DVD-009 scenes | `sources` (pictures at `/api/modules/wittydvd/discs/7/thumb/2/2`) |
+| DVD-009 scenes | `sources`; pictures once made at `/api/v2/modules/wittydvd/discs/7/scene/2/2/<version>` (`scene_cards_carry_their_pictures_once_made`) |
 | DVD-010 episodes | `episodes_versions_and_decoys_of_real_discs` |
 | DVD-011 other versions | `episodes_versions_and_decoys_of_real_discs`, `the_guide_and_a_chosen_title_open_the_disc` |
 | DVD-012 bonus | `sources`, `episodes_versions_and_decoys_of_real_discs` (decoys left out) |
