@@ -35,6 +35,12 @@ pub trait Engine: Send + Sync {
     fn rank_again(&self, item: &Item) -> impl Future<Output = Result<DiscInfo, Problem>> + Send;
     /// The engine's guide of the disc (what a viewer can ask to play), as JSON.
     fn guide(&self, item: &Item) -> impl Future<Output = Result<witty_dvd::player::Guide, Problem>> + Send;
+    /// The chapters of a title that have a picture for the Scenes shelf, with each picture's version; the rest
+    /// are made in the background (`pictures.rs`). An engine with nowhere to keep pictures has none, and the rows
+    /// go without.
+    fn scene_pictures(&self, _item: &Item, _title: &Title) -> impl Future<Output = BTreeMap<i64, String>> + Send {
+        async { BTreeMap::new() }
+    }
 }
 
 /// How many analyses are kept: the same few discs are looked at in runs.
@@ -96,6 +102,11 @@ impl Engine for Real<'_> {
     async fn guide(&self, item: &Item) -> Result<witty_dvd::player::Guide, Problem> {
         Ok(self.read(item).await?.1)
     }
+
+    async fn scene_pictures(&self, item: &Item, title: &Title) -> BTreeMap<i64, String> {
+        // Made as the module, which reads the disc and keeps the pictures for everyone who may see it.
+        witty::data().map(|dir| crate::pictures::shelf(self.0.host_as_module(), &dir, item, title)).unwrap_or_default()
+    }
 }
 
 fn names(attrs: impl Iterator<Item = (String, &'static str)>) -> Vec<String> {
@@ -144,6 +155,9 @@ pub fn analyze(o: &Opened) -> (DiscInfo, witty_dvd::player::Guide) {
         confidence: r.confidence,
         level: g.level.clone(),
         why: g.why.clone(),
+        reason: r.why.as_ref().map(|w| w.summary.clone()).unwrap_or_default(),
+        runner_up: r.why.as_ref().map_or(0, |w| w.runner_up),
+        margin: r.why.as_ref().map_or(0.0, |w| w.margin),
         versions: r
             .versions
             .iter()

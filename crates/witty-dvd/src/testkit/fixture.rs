@@ -113,6 +113,9 @@ pub struct FxVts {
     pub no_tmap: bool,
     /// An index with no video files.
     pub no_vob: bool,
+    /// Cuts every title cell into VOBUs of this many sectors, as a real disc is, each with its NAV pack and its
+    /// start time, and lists them all in the VOBU address map (0: a cell is one VOBU).
+    pub vobu_sectors: u32,
 }
 
 /// A title of the video manager.
@@ -573,6 +576,13 @@ pub fn encode_vts(v: &FxVts) -> Vec<u8> {
         tables.push(Table { ptr: 0xe0, data: c });
     }
     if !v.no_admap {
+        let starts = if v.vobu_sectors > 0 {
+            let mut s: Vec<u32> = super::navs_split(&v.pgcs, &ids, v.title_sectors, v.vobu_sectors).iter().map(|n| n.sector).collect();
+            s.dedup();
+            s
+        } else {
+            starts
+        };
         tables.push(Table { ptr: 0xe4, data: admap(&starts) });
     }
     let mut ifo_sectors = 1;

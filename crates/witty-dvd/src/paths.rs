@@ -213,14 +213,17 @@ impl<'a> CellTimer<'a> {
 
     fn estimate(&self, pgcn: i64, p: &PGC) -> Option<Vec<f64>> {
         let mut out = vec![0.0; p.cells.len()];
-        let mut tm = crate::tables::TimeMap::default();
+        let none = crate::tables::TimeMap::default();
+        let mut tm = &none;
         if let Some(v) = self.v
             && pgcn >= 1
             && pgcn <= v.time_maps.len() as i64
             && v.table_usable(TBL_TMAPTI)
         {
-            tm = v.time_maps[(pgcn - 1) as usize].clone();
+            tm = &v.time_maps[(pgcn - 1) as usize];
         }
+        // Whether the map can say is the same for every cell: looked at once, not once a cell.
+        let ordered = tm.unit > 0 && !tm.entries.is_empty() && tm.entries.is_sorted();
         let mut known = 0.0;
         let mut need: u64 = 0;
         for c in &p.cells {
@@ -239,8 +242,8 @@ impl<'a> CellTimer<'a> {
             if !needs_estimate(c) {
                 continue;
             }
-            let t0 = tm.at(u64::from(c.first_sector));
-            let t1 = tm.at(u64::from(c.last_sector) + 1);
+            let t0 = ordered.then(|| tm.at_ordered(u64::from(c.first_sector)));
+            let t1 = ordered.then(|| tm.at_ordered(u64::from(c.last_sector) + 1));
             match (t0, t1) {
                 (Some(a), Some(b)) if b > a => out[i] = b - a,
                 _ if left > 0.0 && need > 0 => out[i] = left * (u64::from(c.last_sector - c.first_sector) + 1) as f64 / need as f64,

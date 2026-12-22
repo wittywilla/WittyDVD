@@ -18,7 +18,7 @@ use crate::{
 };
 use serde_json::{Value, json};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     io,
     sync::{Arc, Mutex},
 };
@@ -464,20 +464,21 @@ fn the_manifest_matches_the_program() {
         seen,
         [
             "delete /discs/{item}/choice",
+            "get /dialogs/disc-names/{item}",
+            "get /dialogs/disc-settings/{item}",
+            "get /dialogs/disc-setup",
             "get /discs/{item}",
             "get /discs/{item}/analysis",
             "get /discs/{item}/guide",
+            "get /discs/{item}/scene/{ttn}/{n}/{v}",
             "get /discs/{item}/thumb/{ttn}/{n}",
-            "get /views/disc-names/{item}",
-            "get /views/disc-settings/{item}",
-            "get /views/disc-setup",
             "post /discs/{item}/analysis",
             "post /discs/{item}/check",
             "post /discs/{item}/play",
+            "put /dialogs/disc-names/{item}",
+            "put /dialogs/disc-settings/{item}",
+            "put /dialogs/disc-setup",
             "put /discs/{item}/choice",
-            "put /views/disc-names/{item}",
-            "put /views/disc-settings/{item}",
-            "put /views/disc-setup"
         ]
     );
     // The settings are the ones the program reads.
@@ -525,7 +526,7 @@ fn rows_of(info: &DiscInfo, labels: &Labels, choice: Option<&Choice>, who: Who, 
     if let Some(p) = info.page.as_mut() {
         labels.apply(p);
     }
-    let r = Rows { source, item: "7", info: &info, labels, choice, who, req: &req, play_extra: "" };
+    let r = Rows { source, item: "7", info: &info, labels, choice, who, req: &req, play_extra: "", pictures: &BTreeMap::new() };
     sections::answer(&r).items.into_iter().map(|m| json!(m)).collect()
 }
 
@@ -534,7 +535,8 @@ fn rows_from(info: &DiscInfo, source: &str, t: Value) -> Vec<Value> {
     let req =
         SourceRequest { params: BTreeMap::from([("item".into(), json!("7")), ("t".into(), t)]), limit: Some(5000), ..Default::default() };
     let none = Labels::default();
-    let r = Rows { source, item: "7", info, labels: &none, choice: None, who: VIEWER, req: &req, play_extra: "" };
+    let r =
+        Rows { source, item: "7", info, labels: &none, choice: None, who: VIEWER, req: &req, play_extra: "", pictures: &BTreeMap::new() };
     sections::answer(&r).items.into_iter().map(|m| json!(m)).collect()
 }
 
@@ -819,6 +821,7 @@ async fn play_addresses_take_the_discs_own_animation_setting() {
         who: VIEWER,
         req: &req,
         play_extra: &extra,
+        pictures: &BTreeMap::new(),
     };
     let f: Vec<Value> = sections::answer(&r).items.into_iter().map(|m| json!(m)).collect();
     assert_eq!(f[0]["route"], "/play/disc/wittydvd/7?mode=title&fx=off");
@@ -1020,7 +1023,7 @@ fn a_dvd_image_is_claimed_and_nothing_else_is() {
 
 /// A DVD image's 2048-byte sectors as a CD-style image stores them: raw 2352-byte Mode 1 sectors, each with its
 /// sync and header (and its error correction left empty).
-fn raw_mode1(iso: &[u8]) -> Vec<u8> {
+pub(crate) fn raw_mode1(iso: &[u8]) -> Vec<u8> {
     let bcd = |v: usize| (((v / 10) << 4) | (v % 10)) as u8;
     let mut out = Vec::with_capacity(iso.len() / 2048 * 2352);
     for (lba, data) in iso.chunks(2048).enumerate() {
@@ -1078,7 +1081,7 @@ fn a_dvd_in_a_raw_sector_image_is_claimed_and_plays() {
 }
 
 /// A cue sheet for one raw Mode 1 data file.
-fn cue_for(bin: &str) -> Vec<u8> {
+pub(crate) fn cue_for(bin: &str) -> Vec<u8> {
     format!("FILE \"{bin}\" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n").into_bytes()
 }
 
@@ -1224,7 +1227,8 @@ fn sources() {
     assert_eq!(f[0]["subtitle"], "1 hr 30 min");
     assert_eq!(f[1]["subtitle"], "2 chapters");
     let s = rows_of(&info, &none, None, VIEWER, "wittydvd.scenes");
-    assert!(s.len() == 2 && s[1]["images"]["backdrop"] == "/api/v2/modules/wittydvd/discs/7/thumb/2/2", "scenes: {s:?}");
+    // No picture is made yet: the cards go without.
+    assert!(s.len() == 2 && s.iter().all(|r| r["images"].is_null()), "scenes: {s:?}");
     assert_eq!(s[0]["title"], "Scene 1");
     assert_eq!(s[1]["route"], "/play/disc/wittydvd/7?mode=title&ttn=2&chapter=2");
     let why = rows_of(&info, &none, None, ADMIN, "wittydvd.why");
@@ -1251,7 +1255,17 @@ fn sources() {
     assert!(why.iter().any(|r| op(r) == "wittydvd:clearChoice"), "{why:?}");
     // Paging.
     let req = SourceRequest { limit: Some(1), ..Default::default() };
-    let r = Rows { source: "wittydvd.why", item: "7", info: &info, labels: &none, choice: None, who: ADMIN, req: &req, play_extra: "" };
+    let r = Rows {
+        source: "wittydvd.why",
+        item: "7",
+        info: &info,
+        labels: &none,
+        choice: None,
+        who: ADMIN,
+        req: &req,
+        play_extra: "",
+        pictures: &BTreeMap::new(),
+    };
     let a = sections::answer(&r);
     assert!(a.items.len() == 1 && a.next.as_deref() == Some("1") && a.total.is_some_and(|t| t >= 3));
 }
@@ -1454,6 +1468,38 @@ fn episodes_versions_and_decoys_of_real_discs() {
     assert!(why.iter().any(|r| r["id"] == "decoys"), "{why:?}");
     assert!(decoys.page.as_ref().unwrap().hidden > 0, "the decoys aren't counted as hidden");
     assert!(decoys.page.as_ref().unwrap().extras.len() < 90, "decoys are listed as extras");
+}
+
+/// Under the film, Why says in full why the engine picked it and which title came next, when it isn't sure or the
+/// next best is close; a sure pick far ahead shows no such row.
+#[test]
+fn why_names_the_next_best_when_it_matters() {
+    let none = Labels::default();
+    let detail = |info: &DiscInfo| rows_of(info, &none, None, VIEWER, "wittydvd.why").into_iter().find(|r| r["id"] == "why-detail");
+    let mut info = Fixed::info(Want::default());
+    assert!(detail(&info).is_none(), "a sure pick gets no detail row");
+    let rk = info.rank.as_mut().unwrap();
+    rk.level = "medium".into();
+    rk.confidence = 0.6;
+    rk.runner_up = 1;
+    rk.margin = 8.0;
+    rk.reason = "Title 2 is the main feature because it has the most distinct video. Title 1 comes second, 8.0 points behind.".into();
+    let r = detail(&info).expect("a detail row");
+    assert_eq!(r["title"], "Next best: Title 1");
+    assert_eq!(r["subtitle"], info.rank.as_ref().unwrap().reason.as_str());
+    let why = rows_of(&info, &none, None, VIEWER, "wittydvd.why");
+    assert_eq!(why[1]["id"], "why-detail", "the detail sits right under the film: {why:?}");
+    assert!(why[0]["subtitle"].as_str().unwrap().contains("60% sure"), "{why:?}");
+    // A chosen film is the administrator's word: no engine detail.
+    let c = Choice { ttn: 1, by: 1 };
+    assert!(!rows_of(&info, &none, Some(&c), VIEWER, "wittydvd.why").iter().any(|r| r["id"] == "why-detail"));
+    // A real disc: three variants of the film a second apart; the next best is close behind.
+    let (info, _, _d) = synth(&testkit::credit_variants());
+    let rk = info.rank.as_ref().unwrap();
+    assert!(rk.runner_up > 0 && rk.reason.contains("is the main feature because"), "{rk:?}");
+    let r = detail(&info).expect("a detail row on a close call");
+    assert!(r["title"].as_str().unwrap().starts_with("Next best: Title "), "{r:?}");
+    assert_eq!(r["subtitle"], rk.reason.as_str());
 }
 
 #[test]
@@ -1670,4 +1716,370 @@ async fn the_hosts_disc_check_says_which_discs_have_problems() {
 fn the_manifest_declares_the_check() {
     let m = file("witty.json");
     assert_eq!(m["extends"]["checks"], json!([{"id": "disc", "label": "DVD discs", "process": "main"}]));
+}
+
+// ---------------------------------------------------------------------------------------------
+// The Scenes shelf's pictures (pictures.rs)
+// ---------------------------------------------------------------------------------------------
+
+#[test]
+fn a_scene_picture_is_taken_past_a_fade() {
+    use crate::pictures::point;
+    assert_eq!(point(100.0, 400.0), 105.0, "5 s into a long chapter");
+    assert_eq!(point(0.0, 20.0), 2.0, "10% into a short one");
+    assert_eq!(point(30.0, 30.0), 30.0, "a chapter with no length: its start");
+    assert_eq!(point(30.0, 10.0), 30.0, "nor one that ends before it starts");
+    assert_eq!(point(f64::NAN, 10.0), 0.0);
+}
+
+/// Makes stills as the host does (a file in the data folder), or refuses as a host without `transcode` does.
+struct Stills {
+    dir: std::path::PathBuf,
+    asked: Mutex<Vec<witty::host::TranscodeRequest>>,
+    refuse: bool,
+}
+
+impl Stills {
+    fn new(dir: &std::path::Path, refuse: bool) -> Self {
+        Self { dir: dir.to_owned(), asked: Mutex::default(), refuse }
+    }
+}
+
+impl crate::pictures::Ask for Stills {
+    async fn still(&self, req: &witty::host::TranscodeRequest) -> Result<(), Problem> {
+        self.asked.lock().unwrap().push(req.clone());
+        if self.refuse {
+            return Err(Problem::new(403, "WM2003", "The module may not do this", "transcode"));
+        }
+        let to = req.output.as_ref().and_then(|o| o.to.as_deref()).and_then(|t| t.strip_prefix("data:")).expect("into the data folder");
+        let f = self.dir.join(to);
+        std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+        std::fs::write(f, b"jpeg").unwrap();
+        Ok(())
+    }
+}
+
+/// The simple film as a folder item ("dvd-9"), its files' bytes, and what the engine says of it.
+fn scene_disc() -> (Item, Vec<(String, Vec<u8>)>, DiscInfo) {
+    let dir = testkit::TempDir::new().unwrap();
+    testkit::simple_movie().write_folder_at(dir.path()).unwrap();
+    let vts = dir.path().join("VIDEO_TS");
+    let mut names: Vec<String> = std::fs::read_dir(&vts).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+    names.sort();
+    let files: Vec<(String, Vec<u8>)> = names.iter().map(|n| (format!("Film/VIDEO_TS/{n}"), std::fs::read(vts.join(n)).unwrap())).collect();
+    let item = Item {
+        id: "dvd-9".into(),
+        kind: "dvd-folder".into(),
+        title: "Film".into(),
+        files: files
+            .iter()
+            .enumerate()
+            .map(|(i, (p, b))| ItemFile {
+                index: i as i64,
+                name: p.rsplit('/').next().unwrap_or(p).to_owned(),
+                size: b.len() as i64,
+                mime: None,
+                path: p.clone(),
+            })
+            .collect(),
+        ..Default::default()
+    };
+    let o = witty_dvd::Opened::from_fs(open_mem(&item, &files), &item.title).unwrap();
+    let (info, _) = engine_glue::analyze(&o);
+    o.close().unwrap();
+    (item, files, info)
+}
+
+fn open_mem(item: &Item, files: &[(String, Vec<u8>)]) -> Box<dyn witty_disc_fs::DiscFs> {
+    open_with(item, |i, size| -> Arc<dyn Image> { Arc::new(Reader::new(Mem(files[i as usize].1.clone(), Arc::default()), size)) }).unwrap()
+}
+
+/// Where each wanted chapter of the film is, from a session of the disc, as the background job finds them.
+fn scene_media(item: &Item, files: &[(String, Vec<u8>)], title: &Title, want: &[i64]) -> crate::pictures::Found {
+    use witty_disc_session::Session as _;
+    let mut s = witty_dvd::player::open_session(open_mem(item, files), false, engine_glue::session_prefs(&Default::default())).unwrap();
+    let found = crate::pictures::chapter_media(&mut s, title, want);
+    s.close().unwrap();
+    found
+}
+
+fn scene_rows(info: &DiscInfo, item: &str, pictures: &BTreeMap<i64, String>) -> Vec<Value> {
+    let req = SourceRequest { params: BTreeMap::from([("item".into(), json!(item))]), limit: Some(5000), ..Default::default() };
+    let none = Labels::default();
+    let r = Rows { source: "wittydvd.scenes", item, info, labels: &none, choice: None, who: VIEWER, req: &req, play_extra: "", pictures };
+    sections::answer(&r).items.into_iter().map(|m| json!(m)).collect()
+}
+
+// A chapter's card carries its picture once it is made, and only then; the source asks the engine for them.
+#[tokio::test]
+async fn scene_cards_carry_their_pictures_once_made() {
+    let info = Fixed::info(Want { page: true });
+    let s = scene_rows(&info, "7", &BTreeMap::from([(2, "0123456789abcdef".to_owned())]));
+    assert!(s[0]["images"].is_null(), "{s:?}");
+    assert_eq!(s[1]["images"]["backdrop"], "/api/v2/modules/wittydvd/discs/7/scene/2/2/0123456789abcdef", "the address has the version");
+    assert_eq!(s[1]["route"], "/play/disc/wittydvd/7?mode=title&ttn=2&chapter=2", "the card plays as before");
+
+    /// The engine that knows disc 7, with chapter 2 of its film made.
+    struct Pictured;
+    impl Engine for Pictured {
+        async fn disc(&self, _: &Item, want: Want) -> Result<DiscInfo, Problem> {
+            Ok(Fixed::info(want))
+        }
+        async fn rank_again(&self, _: &Item) -> Result<DiscInfo, Problem> {
+            Ok(Fixed::info(Want::default()))
+        }
+        async fn guide(&self, _: &Item) -> Result<witty_dvd::player::Guide, Problem> {
+            Ok(witty_dvd::player::Guide::default())
+        }
+        async fn scene_pictures(&self, _: &Item, title: &Title) -> BTreeMap<i64, String> {
+            assert_eq!(title.ttn, 2, "the film's chapters");
+            BTreeMap::from([(2, "v2".to_owned())])
+        }
+    }
+    let ask = SourceRequest { params: BTreeMap::from([("item".into(), json!("7"))]), ..Default::default() };
+    let viewer = Fake::as_person(2, false);
+    let a = sources::answer(&viewer, &Pictured, "wittydvd.scenes", &ask).await.unwrap();
+    let rows: Vec<Value> = a.items.into_iter().map(|m| json!(m)).collect();
+    assert!(rows[0]["images"].is_null() && rows[1]["images"]["backdrop"] == "/api/v2/modules/wittydvd/discs/7/scene/2/2/v2", "{rows:?}");
+    // Another section asks for none.
+    let f = sources::answer(&viewer, &Pictured, "wittydvd.feature", &ask).await.unwrap();
+    assert!(f.items.iter().all(|r| !r.contains_key("images")));
+    // An engine with nowhere to keep pictures: the cards as they were.
+    let plain = sources::answer(&viewer, &Fixed, "wittydvd.scenes", &ask).await.unwrap();
+    assert!(plain.items.iter().all(|r| !r.contains_key("images")));
+    // The picture route: nothing made for this disc is a 404, as is a chapter that isn't a number.
+    let data = tempfile::tempdir().unwrap();
+    for (ttn, n) in [("2", "2"), ("2", "x"), ("0", "1")] {
+        assert_eq!(routes::do_scene(&viewer, Some(data.path()), "7", ttn, n, "v2").await.unwrap_err().status, 404);
+    }
+    assert_eq!(routes::do_scene(&viewer, None, "7", "2", "2", "v2").await.unwrap_err().status, 404);
+    assert_eq!(routes::do_scene(&Fake::as_person(3, false), Some(data.path()), "7", "2", "2", "v2").await.unwrap_err().status, 404);
+    assert_eq!(routes::do_scene(&Fake::default(), Some(data.path()), "7", "2", "2", "v2").await.unwrap_err().status, 401);
+    // Made for disc 7 as the host has it: the route serves it at its version, and only there.
+    let seven = Fake::as_person(2, false).item("7").await.unwrap();
+    let media = witty_disc_session::Media { kind: "clip".into(), start_sec: 600.0, ..Default::default() };
+    let key = engine_glue::key(&seven);
+    crate::pictures::paint(&Stills::new(data.path(), false), data.path(), "7", &key, 2, vec![(2, Some((media, 605.0)))]).await.unwrap();
+    let v = crate::pictures::version(&key, 2, 2, 600.0);
+    assert_eq!(routes::do_scene(&viewer, Some(data.path()), "7", "2", "2", &v).await.unwrap(), b"jpeg");
+    assert_eq!(routes::do_scene(&viewer, Some(data.path()), "7", "2", "2", &format!("{v}.jpg")).await.unwrap(), b"jpeg");
+    assert_eq!(routes::do_scene(&viewer, Some(data.path()), "7", "2", "2", "0000000000000000").await.unwrap_err().status, 404);
+    assert!(routes::SCENE_CACHE.contains("immutable") && routes::SCENE_CACHE.contains("max-age=31536000"));
+}
+
+// Each chapter of the film is asked of the host once: one frame a few seconds in, as a thumbnail with the disc's
+// aspect, into the data folder; then the cards carry them and nothing is asked again.
+#[tokio::test]
+async fn the_scenes_pictures_are_asked_of_the_host_once() {
+    use crate::pictures::{self, Index, Made};
+    let (item, files, info) = scene_disc();
+    let title = info.page.as_ref().unwrap().main.clone().expect("the film");
+    assert!(title.chapters.len() >= 2, "{title:?}");
+    let key = engine_glue::key(&item);
+    let data = tempfile::tempdir().unwrap();
+    let want = pictures::wanted(&title, &Made::default());
+    assert_eq!(want.len(), title.chapters.len().min(pictures::MOST));
+    let found = scene_media(&item, &files, &title, &want);
+    assert_eq!(found.len(), want.len());
+    let mut past_start = 0;
+    for (i, (n, got)) in found.iter().enumerate() {
+        let (m, at) = got.as_ref().expect("every chapter of the film plays");
+        let c = &title.chapters[i];
+        assert_eq!(c.n, *n);
+        let end = title.chapters.get(i + 1).map_or(title.duration_sec, |x| x.start);
+        let into = at - m.start_sec;
+        assert!(
+            (0.0..=pictures::LEAD_SEC + 1e-6).contains(&into) && into <= (end - c.start) * pictures::LEAD_SHARE + 1e-6,
+            "chapter {n}: {into} s in"
+        );
+        past_start += usize::from(into > 0.0);
+    }
+    assert!(past_start > 0, "no picture is past its chapter's start");
+
+    let ask = Stills::new(data.path(), false);
+    let idx = pictures::paint(&ask, data.path(), &item.id, &key, title.ttn, found.clone()).await.unwrap();
+    let asked = ask.asked.lock().unwrap().clone();
+    assert_eq!(asked.len(), found.len(), "one still a chapter");
+    for (req, (n, got)) in asked.iter().zip(&found) {
+        let (m, at) = got.as_ref().unwrap();
+        assert_eq!(
+            (req.item.as_deref(), req.still, req.max_height, req.start),
+            (Some("dvd-9"), Some(true), Some(pictures::HEIGHT), Some(*at))
+        );
+        assert_eq!(pictures::HEIGHT, 180);
+        let dm = req.media.as_ref().expect("the chapter's media");
+        assert_eq!(dm.files, m.files);
+        assert_eq!(dm.extents, m.extents.iter().map(|e| e.to_vec()).collect::<Vec<_>>(), "the extents go as they are");
+        assert_eq!(dm.start_sec, (m.start_sec != 0.0).then_some(m.start_sec));
+        if m.aspect.is_empty() {
+            assert!(req.aspect.is_none());
+        } else {
+            assert_eq!(req.aspect.as_deref(), Some(m.aspect.as_str()), "the disc's own aspect");
+        }
+        let out = serde_json::to_value(&req.output).unwrap();
+        assert_eq!(out, json!({"format": "jpeg", "to": format!("data:scenes/dvd-9/{}-{n}.jpg", title.ttn)}));
+    }
+    // Kept for the disc: the cards carry them, and a page view asks for nothing more.
+    let made = idx.title(title.ttn);
+    assert_eq!(made.made.len(), found.len());
+    assert_eq!(Index::read(data.path(), &item.id, &key), idx);
+    assert!(pictures::wanted(&title, &made).is_empty(), "nothing is asked again");
+    let rows = scene_rows(&info, "dvd-9", &made.made);
+    assert_eq!(rows.len(), title.chapters.len());
+    for ((r, c), (_, got)) in rows.iter().zip(&title.chapters).zip(&found) {
+        let v = pictures::version(&key, title.ttn, c.n, got.as_ref().unwrap().0.start_sec);
+        assert_eq!(made.made[&c.n], v);
+        assert_eq!(r["images"]["backdrop"], json!(pictures::route("dvd-9", title.ttn, c.n, &v)));
+    }
+    let (first, v1) = (title.chapters[0].n, made.made[&title.chapters[0].n].clone());
+    assert_eq!(pictures::picture(data.path(), &item, title.ttn, first, &v1).as_deref(), Some(&b"jpeg"[..]));
+    assert!(pictures::picture(data.path(), &item, title.ttn, 999, &v1).is_none());
+    assert!(made.made.values().collect::<BTreeSet<_>>().len() == made.made.len(), "each chapter has a version of its own");
+    // The disc is swapped under the same item: the old pictures are gone at once, and the new ones have new
+    // addresses, so a picture an app kept is never shown for the other disc.
+    let mut other = item.clone();
+    other.files[0].size += 1;
+    let other_key = engine_glue::key(&other);
+    assert!(pictures::picture(data.path(), &other, title.ttn, first, &v1).is_none());
+    assert!(Index::read(data.path(), &item.id, &other_key).titles.is_empty());
+    let swapped = Stills::new(data.path(), false);
+    let idx2 = pictures::paint(&swapped, data.path(), &item.id, &other_key, title.ttn, found.clone()).await.unwrap();
+    let made2 = idx2.title(title.ttn);
+    let rows2 = scene_rows(&info, "dvd-9", &made2.made);
+    for (a, b) in rows.iter().zip(&rows2) {
+        assert!(b["images"]["backdrop"].is_string() && a["images"]["backdrop"] != b["images"]["backdrop"], "{a} / {b}");
+    }
+    let v2 = made2.made[&first].clone();
+    assert!(pictures::picture(data.path(), &other, title.ttn, first, &v1).is_none(), "the old address is a 404");
+    assert!(pictures::picture(data.path(), &other, title.ttn, first, &v2).is_some());
+    assert!(pictures::picture(data.path(), &item, title.ttn, first, &v1).is_none(), "the old disc's index is gone");
+    // Back to the first disc's pictures for the rest.
+    pictures::paint(&Stills::new(data.path(), false), data.path(), &item.id, &key, title.ttn, found.clone()).await.unwrap();
+    // A chapter the disc won't play is not asked for, and not again.
+    let again = Stills::new(data.path(), false);
+    let idx = pictures::paint(&again, data.path(), &item.id, &key, 99, vec![(1, None)]).await.unwrap();
+    assert!(again.asked.lock().unwrap().is_empty());
+    assert!(idx.title(99).none.contains(&1) && idx.title(title.ttn) == made);
+    pictures::forget(data.path(), &item.id);
+    assert!(Index::read(data.path(), &item.id, &key).titles.is_empty(), "the item went, and its pictures with it");
+}
+
+// A host that won't make stills leaves the cards as they were: the first refusal stops the job and nothing is
+// counted as made. On the SDK's made-up host, a module without `transcode` is refused and one with it gets its
+// still into the data folder.
+#[tokio::test]
+async fn a_host_that_refuses_stills_leaves_the_scenes_as_they_were() {
+    use crate::pictures::{self, Index, Made};
+    let (item, files, info) = scene_disc();
+    let title = info.page.as_ref().unwrap().main.clone().expect("the film");
+    let key = engine_glue::key(&item);
+    let found = scene_media(&item, &files, &title, &pictures::wanted(&title, &Made::default()));
+    let data = tempfile::tempdir().unwrap();
+    let no = Stills::new(data.path(), true);
+    let p = pictures::paint(&no, data.path(), &item.id, &key, title.ttn, found.clone()).await.unwrap_err();
+    assert_eq!(p.status, 403);
+    assert_eq!(no.asked.lock().unwrap().len(), 1, "the first refusal stops it");
+    let made = Index::read(data.path(), &item.id, &key).title(title.ttn);
+    assert!(made.made.is_empty());
+    assert!(scene_rows(&info, "dvd-9", &made.made).iter().all(|r| r["images"].is_null()));
+
+    let (_dir, h) = made_up_host(|o| o.item_files("dvd-9", "lib-1", "dvd-folder", "Film", files.clone()));
+    let one = vec![found[0].clone()];
+    let refused = h.client_with(None, &["media.read".to_owned()]);
+    assert!(pictures::paint(&refused, h.data(), &item.id, &key, title.ttn, one.clone()).await.is_err());
+    assert!(Index::read(h.data(), &item.id, &key).title(title.ttn).made.is_empty());
+    let granted = h.client(None);
+    let idx = pictures::paint(&granted, h.data(), &item.id, &key, title.ttn, one).await.unwrap();
+    assert!(idx.title(title.ttn).made.contains_key(&found[0].0), "{idx:?}");
+    assert!(h.data().join(pictures::file("dvd-9", title.ttn, found[0].0)).is_file());
+    h.stop().await;
+}
+
+/// How often the module called the made-up host's `operation`, and how many of those calls were refused.
+fn host_calls(h: &witty_host::WittyHost, operation: &str) -> (usize, usize) {
+    let calls: Vec<_> = h.record().since(0).into_iter().filter(|e| e.data["operation"] == operation).collect();
+    (calls.len(), calls.iter().filter(|e| !e.data["refused"].is_null()).count())
+}
+
+/// Waits (at most two minutes) until `done` says so.
+async fn until(what: &str, mut done: impl FnMut() -> bool) {
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(120);
+    while !done() {
+        assert!(std::time::Instant::now() < end, "waited two minutes for {what}");
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    }
+}
+
+// End to end, with WittyDVD's own process on the SDK's made-up host: the Scenes view goes out plain and starts
+// one background job, which asks the host for one still a chapter; the cards then carry their pictures, served
+// by the module's route to be kept for good; another view starts nothing. A host that refuses stills leaves the
+// cards plain and is asked once.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_scenes_view_gets_its_pictures_from_the_module_on_the_host() {
+    let (_item, files, info) = scene_disc();
+    let chapters = info.page.as_ref().unwrap().main.as_ref().unwrap().chapters.len();
+    assert!(chapters >= 2);
+    let exe = std::env::current_exe().unwrap().to_string_lossy().into_owned();
+    let child = vec![exe, "--exact".into(), "tests::child".into(), "--nocapture".into()];
+    let admin = witty_host::people().into_iter().find(|p| p.admin).expect("an administrator");
+    let req = SourceRequest { params: BTreeMap::from([("item".into(), json!("dvd-9"))]), ..Default::default() };
+    let index = |h: &witty_host::WittyHost| -> crate::pictures::Made {
+        std::fs::read(h.data().join("scenes/dvd-9/index.json"))
+            .ok()
+            .and_then(|b| serde_json::from_slice::<crate::pictures::Index>(&b).ok())
+            .and_then(|i| i.titles.into_values().next())
+            .unwrap_or_default()
+    };
+
+    let disc = files.clone();
+    let (_dir, h) = made_up_host_with(child.clone(), move |o| o.item_files("dvd-9", "lib-1", "dvd-folder", "Film", disc));
+    let view = async |h: &witty_host::WittyHost| -> Vec<Value> {
+        h.source(Some(&admin), "wittydvd.scenes", &req).await.unwrap().items.into_iter().map(|m| json!(m)).collect()
+    };
+    // Two people open the page at once: the cards go out plain, and one job makes the pictures.
+    let (a, b) = tokio::join!(view(&h), view(&h));
+    for rows in [&a, &b] {
+        assert_eq!(rows.len(), chapters);
+        assert!(rows.iter().all(|r| r["images"].is_null()), "a picture before any was made: {rows:?}");
+    }
+    until("the pictures", || index(&h).made.len() == chapters).await;
+    assert_eq!(host_calls(&h, "transcode"), (chapters, 0), "one still a chapter: the job ran once");
+    let rows = view(&h).await;
+    let made = index(&h);
+    for r in &rows {
+        let n = r["id"].as_str().unwrap().trim_start_matches("scene-").parse::<i64>().unwrap();
+        let addr = r["images"]["backdrop"].as_str().unwrap_or_else(|| panic!("no picture: {r}"));
+        assert!(addr.ends_with(&format!("/scene/{}/{n}/{}", info.engine_main, made.made[&n])), "{addr}");
+    }
+    // The module serves it from its route, to be kept for good.
+    let path = rows[0]["images"]["backdrop"].as_str().unwrap().trim_start_matches("/api/v2/modules/wittydvd").to_owned();
+    let got = h.request(Some(&admin), axum::http::Request::get(&path).body(axum::body::Body::empty()).unwrap()).await.unwrap();
+    assert_eq!(got.status(), 200, "{path}");
+    assert_eq!(got.headers()["cache-control"], routes::SCENE_CACHE);
+    // Another view asks for nothing more.
+    let again = view(&h).await;
+    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+    assert_eq!(again, rows);
+    assert_eq!(host_calls(&h, "transcode"), (chapters, 0), "a second view started a job");
+    h.stop().await;
+
+    // A host that refuses stills: `transcode` made optional and not granted.
+    let (_dir, h) = made_up_host_with(child, move |mut o| {
+        for p in &mut o.manifest.permissions {
+            if p.capability == "transcode" {
+                p.optional = true;
+            }
+        }
+        o.refuse = vec!["transcode".into()];
+        o.item_files("dvd-9", "lib-1", "dvd-folder", "Film", files)
+    });
+    assert!(view(&h).await.iter().all(|r| r["images"].is_null()));
+    until("the refusal", || host_calls(&h, "transcode").1 > 0).await;
+    let rows = view(&h).await;
+    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+    assert_eq!(rows.len(), chapters);
+    assert!(rows.iter().all(|r| r["images"].is_null()), "{rows:?}");
+    assert_eq!(host_calls(&h, "transcode"), (1, 1), "the first refusal stops the job, and it isn't asked again");
+    assert!(index(&h).made.is_empty());
+    h.stop().await;
 }
