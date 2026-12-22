@@ -158,11 +158,11 @@ confirmed with the SDUI session (it passes `witty check --strict`).
 | DVD-064 data and removal | `data_goes_with_the_module_only_when_not_kept` |
 | DVD-065 commands | `commands` |
 | DVD-066 sections equal the file | `the_screens_match_the_manifest`; `witty check --strict` |
-| BIM-197 structure | the engine: `witty-dvd` tests (`docs/port-notes/disc.md`); the item's files as a disc: `an_items_files_are_a_disc`, `the_reader_reads_by_range` |
-| BIM-198, BIM-199 film, versions | `witty-dvd` `rank` tests (`rank.md`); `a_real_disc_is_a_page_a_ranking_and_a_guide`, `episodes_versions_and_decoys_of_real_discs`, `the_guide_and_a_chosen_title_open_the_disc` |
+| BIM-197 structure | the engine: `witty-dvd` tests; the item's files as a disc: `an_items_files_are_a_disc`, `the_reader_reads_by_range` |
+| BIM-198, BIM-199 film, versions | `witty-dvd` `rank` tests; `a_real_disc_is_a_page_a_ranking_and_a_guide`, `episodes_versions_and_decoys_of_real_discs`, `the_guide_and_a_chosen_title_open_the_disc` |
 | BIM-200 analysis remembered | `key_follows_the_disc`, `cache_is_bounded` |
 | BIM-201 older rule | dropped on purpose (no older module versions) |
-| BIM-202..207, 213, 215 play, menus, keys, tracks, subtitles, locks, chained film, karaoke | `witty-dvd` player tests (`player.md`) and `witty-disc-routes` tests |
+| BIM-202..207, 213, 215 play, menus, keys, tracks, subtitles, locks, chained film, karaoke | `witty-dvd` player tests and `witty-disc-routes` tests |
 | BIM-208, BIM-209 region, parental, languages | `settings_are_read_in_range` (settings to `Prefs`) |
 | BIM-210 picture quality and shape | the host's transcode; the request: `chapter_names_and_the_host_requests` |
 | BIM-211 limits | `witty-disc-routes`: `opening_a_disc_only_evicts_your_own_first`, `sweep_only_while_discs_are_open`, `the_fifth_disc_of_an_account_closes_its_oldest` |
