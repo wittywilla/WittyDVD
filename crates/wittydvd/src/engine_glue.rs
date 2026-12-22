@@ -144,6 +144,9 @@ pub fn analyze(o: &Opened) -> (DiscInfo, witty_dvd::player::Guide) {
         confidence: r.confidence,
         level: g.level.clone(),
         why: g.why.clone(),
+        reason: r.why.as_ref().map(|w| w.summary.clone()).unwrap_or_default(),
+        runner_up: r.why.as_ref().map_or(0, |w| w.runner_up),
+        margin: r.why.as_ref().map_or(0.0, |w| w.margin),
         versions: r
             .versions
             .iter()
