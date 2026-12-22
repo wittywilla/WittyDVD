@@ -1,0 +1,195 @@
+{
+  "$schema": "https://schemas.wittymediaserver.com/module/7/manifest.json",
+  "id": "wittydvd",
+  "name": "WittyDVD",
+  "version": "0.10.0",
+  "publisher": "wittywilla",
+  "license": "AGPL-3.0-or-later",
+  "repo": "wittywilla/WittyDVD",
+  "status": "beta",
+  "api": "7",
+  "server": ">=0.10.0-alpha <0.11.0",
+  "summary": "DVD images with their real menus, chapters, angles and subtitles.",
+  "description": "docs/description.md",
+  "categories": [
+    "discs"
+  ],
+  "permissions": [
+    {
+      "capability": "media.read",
+      "why": "Reads a disc's files, by range, to find its titles, menus and subtitles and to play it. Each person's access to the disc is checked on every read."
+    },
+    {
+      "capability": "transcode",
+      "why": "Hands the host the cells of the disc being watched and gets a playable stream back."
+    },
+    {
+      "capability": "store",
+      "why": "Keeps the names an administrator gave a disc's titles and chapters, and the film an administrator chose for a disc."
+    },
+    {
+      "capability": "library.read",
+      "why": "Finds a disc's item and what it is, as the person looking, so a disc a person may not see is not shown to them."
+    },
+    {
+      "capability": "data",
+      "why": "A folder of its own for what it works out about a disc (its titles and which one is the film), so a disc isn't read again until it changes."
+    },
+    {
+      "capability": "library.write",
+      "why": "Makes a DVD the host found play in WittyDVD's disc player, with its menus, from every card and page. It changes nothing else about the item."
+    },
+    {
+      "capability": "features.provide",
+      "why": "Lets TV channels and previews play a disc's titles."
+    }
+  ],
+  "processes": {
+    "main": {
+      "run": "on-demand",
+      "idleStop": "2m",
+      "limits": {
+        "memory": "48MB",
+        "cpu": 0.5
+      }
+    }
+  },
+  "build": {
+    "main": {
+      "kind": "rust",
+      "main": "wittydvd"
+    }
+  },
+  "routes": "api.json",
+  "settings": "settings.json",
+  "ui": {
+    "documents": [
+      "screens.json"
+    ]
+  },
+  "events": {
+    "subscribe": [
+      "library.item.removed",
+      "settings.changed",
+      "activity.changed"
+    ]
+  },
+  "declares": {
+    "logTopics": [
+      {
+        "id": "nav",
+        "label": "Navigation",
+        "description": "Every step the DVD navigator takes: program chains, cells and commands."
+      },
+      {
+        "id": "menus",
+        "label": "Menus and buttons",
+        "description": "Each menu read from the disc, and each button pressed."
+      }
+    ]
+  },
+  "data": {
+    "format": 1,
+    "backup": "library",
+    "uninstall": "ask"
+  },
+  "extends": {
+    "checks": [
+      {
+        "id": "disc",
+        "label": "DVD discs",
+        "process": "main"
+      }
+    ],
+    "actions": [
+      {
+        "id": "disc-settings",
+        "label": "Disc settings",
+        "icon": "settings",
+        "admin": false,
+        "on": "item",
+        "mediaKinds": [
+          "dvd-iso",
+          "dvd-folder"
+        ],
+        "run": {
+          "view": "disc-settings"
+        }
+      },
+      {
+        "id": "disc-names",
+        "label": "Name titles and scenes",
+        "icon": "edit",
+        "admin": true,
+        "on": "item",
+        "mediaKinds": [
+          "dvd-iso",
+          "dvd-folder"
+        ],
+        "run": {
+          "view": "disc-names"
+        }
+      }
+    ],
+    "scan": {
+      "libraryKinds": [
+        "movies",
+        "shows",
+        "anime",
+        "videos",
+        "discs"
+      ],
+      "process": "main",
+      "identify": true,
+      "extensions": [
+        ".iso",
+        ".img",
+        ".bin",
+        ".nrg",
+        ".chd",
+        ".cue",
+        ".ccd",
+        ".toc",
+        ".mds"
+      ],
+      "describe": true
+    },
+    "setup": [
+      {
+        "id": "discs",
+        "label": "DVDs",
+        "run": {
+          "view": "disc-setup"
+        },
+        "later": "In Settings, under WittyDVD."
+      }
+    ]
+  },
+  "views": {
+    "disc-settings": {
+      "root": "views/disc-settings",
+      "title": "Disc settings",
+      "display": "dialog",
+      "fallback": false
+    },
+    "disc-names": {
+      "root": "views/disc-names",
+      "title": "Name titles and scenes",
+      "display": "dialog",
+      "fallback": false
+    },
+    "disc-setup": {
+      "root": "views/disc-setup",
+      "title": "DVDs",
+      "display": "dialog",
+      "fallback": false
+    }
+  },
+  "provides": [
+    {
+      "name": "disc.playback",
+      "version": "1.2.0",
+      "contract": "disc.playback.json"
+    }
+  ]
+}
