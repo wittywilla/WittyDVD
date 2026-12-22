@@ -7,6 +7,8 @@ What changed in WittyDVD, newest first. What changed before it had a repository 
 
 ### What's new
 
+- **Choosing what is on a disc also sets the item's kind,** a film or a series.
+- **Raw and compressed disc images play,** the host reading their sectors from the module.
 - **Rust, on module API 7, for WittyMediaServer 0.10.** Every part is Rust now, with every feature it had: the
   engine (`witty-dvd`) and the module (`wittydvd`). The module owns what the server used to do for DVDs: the disc
   sessions (through WittyDisc's `witty-disc-routes`), the region, parental and language settings, and the analysis

@@ -176,6 +176,10 @@
         "videos",
         "discs"
       ],
+      "itemKinds": [
+        "movie",
+        "show"
+      ],
       "process": "main",
       "identify": true,
       "extensions": [
