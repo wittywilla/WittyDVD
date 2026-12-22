@@ -55,7 +55,7 @@ pub fn dvdcss_loaded() -> Option<String> {
             // SAFETY: only asks whether a module of that name is already in the process; nothing is run.
             .find(|n| {
                 #[allow(unused_unsafe)]
-                let loaded = unsafe { libloading::os::windows::Library::open_already_loaded(n) };
+                let loaded = unsafe { libloading::os::windows::Library::open_already_loaded(*n) };
                 loaded.is_ok()
             })
             .map(str::to_owned)
