@@ -11,6 +11,7 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicI64;
 
 use serde::{Deserialize, Serialize};
+use witty_disc_session::log::{NAV, note};
 
 use crate::ifo::*;
 use crate::vm::{
@@ -373,6 +374,22 @@ fn menu_uop(kind: &str) -> u32 {
     }
 }
 
+/// One transition, for the log: where the navigator is and what it does next.
+fn what_next(s: &NavState, a: &Action) -> String {
+    let at = format!("{} {} chain {} cell {}", s.domain, s.vts, s.pgcn, s.cell_n);
+    match a.t {
+        Act::Pgc => format!("{at}: enters {} {} chain {}", a.domain, a.vts, a.pgcn),
+        Act::Cell => format!("{at}: plays cell {}", a.n),
+        Act::Post => format!("{at}: runs the chain's post commands"),
+        Act::Vm => format!("{at}: its commands ended with {:?}", a.r.kind),
+        Act::Link => format!("{at}: links {:?}", a.link),
+        Act::Jump => format!("{at}: jumps {:?}", a.jump),
+        Act::Resume => format!("{at}: resumes"),
+        Act::Noop => format!("{at}: stays as it is"),
+        Act::Stop | Act::Done => format!("{at}: stops ({})", a.reason),
+    }
+}
+
 impl<'a> Ctx<'a> {
     fn titles(&self) -> &'a [TitleSearch] {
         self.disc.vmg.as_ref().map_or(&[], |v| &v.titles)
@@ -680,6 +697,9 @@ impl<'a> Ctx<'a> {
     }
 
     fn step(&self, s: &mut NavState, a: Action, sim: bool) -> Action {
+        if !sim && !self.lean {
+            note(NAV, || what_next(s, &a));
+        }
         match a.t {
             Act::Pgc => return self.enter_pgc(s, a),
             Act::Cell => return self.show_cell(s, &a, sim),

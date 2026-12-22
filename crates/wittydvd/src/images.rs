@@ -17,9 +17,9 @@ use std::{
     io,
     sync::{Arc, Mutex},
 };
-use witty_disc_fs::{DiscFs, Image, ImageFs, Kind, kind};
+use witty_disc_fs::{Image, ImageFs, Kind, kind};
 use witty_disc_image::{
-    Disc,
+    Disc, UserData,
     fs::{
         Fs, Src,
         range::{RANGE_BLOCK, RANGE_PART, RangeFs, RangePart, RangeSource, relative},
@@ -57,11 +57,20 @@ pub fn is_sheet(name: &str) -> bool {
 /// beside it through `src`. An image that holds no DVD, whatever else it holds, is a `NotFound` error, so nothing
 /// that isn't WittyDVD's is ever played or claimed as a DVD.
 pub fn open_dvd(src: Arc<dyn RangeSource>, path: &str) -> io::Result<ImageFs> {
-    open_listed(src, path, &str::to_owned)
+    Ok(open_listed(src, path, &str::to_owned, false)?.fs)
 }
 
-/// [`open_dvd`], where `listed` spells a path as the host lists it: that is what a stream's bytes are named by.
-fn open_listed(src: Arc<dyn RangeSource>, path: &str, listed: &dyn Fn(&str) -> String) -> io::Result<ImageFs> {
+/// A DVD found in an image.
+pub struct Found {
+    /// Its files.
+    pub fs: ImageFs,
+    /// Its sectors, when they lie in no file as one run of bytes: only this reads them.
+    pub data: Option<UserData>,
+}
+
+/// [`open_dvd`], where `listed` spells a path as the host lists it: that is what a stream's bytes are named by. With
+/// `by_route`, sectors that lie in no file are named as the module's own route has them (image_route.rs).
+fn open_listed(src: Arc<dyn RangeSource>, path: &str, listed: &dyn Fn(&str) -> String, by_route: bool) -> io::Result<Found> {
     let name = path.rsplit('/').next().unwrap_or(path);
     let fs = Arc::new(RangeFs::new(Arc::new(Blocks::new(src))));
     let rooted = RangeFs::path_of(path);
@@ -76,7 +85,7 @@ fn open_listed(src: Arc<dyn RangeSource>, path: &str, listed: &dyn Fn(&str) -> S
         let raw = ending(name) == "bin" && Bytes(file.clone()).read_at(&mut head, 0)? == head.len() && head == SYNC;
         if !raw {
             match ImageFs::from_image(name, Bytes(file), size) {
-                Ok(dvd) if kind(&dvd) == Some(Kind::Dvd) => return Ok(dvd.inside(&listed(path), Some(0))),
+                Ok(dvd) if kind(&dvd) == Some(Kind::Dvd) => return Ok(Found { fs: dvd.inside(&listed(path), Some(0)), data: None }),
                 // A file system read whole from 2048-byte sectors that holds no DVD: read as a CD-style image, its
                 // data track would be the same sectors, so it isn't read again.
                 Ok(_) => return Err(not_a_dvd("it holds another disc, or data")),
@@ -89,14 +98,15 @@ fn open_listed(src: Arc<dyn RangeSource>, path: &str, listed: &dyn Fn(&str) -> S
         let Some(data) = disc.user_data(t.number) else { continue };
         let len = data.len();
         let place = data.place();
-        if let Ok(dvd) = ImageFs::from_image(name, Bytes(Arc::new(data)), len)
+        if let Ok(dvd) = ImageFs::from_image(name, Bytes(Arc::new(data.clone())), len)
             && kind(&dvd) == Some(Kind::Dvd)
         {
             // Where its video lies in the item's own file, for the host to stream it.
             let place = place.and_then(|(file, at)| Some((relative(&file)?, i64::try_from(at).ok()?)));
             return Ok(match place {
-                Some((file, at)) => dvd.inside(&listed(&file), Some(at)),
-                None => dvd.inside(&listed(path), None),
+                Some((file, at)) => Found { fs: dvd.inside(&listed(&file), Some(at)), data: None },
+                None if by_route => Found { fs: dvd.inside(crate::image_route::SOURCE, Some(0)), data: Some(data) },
+                None => Found { fs: dvd.inside(&listed(path), None), data: Some(data) },
             });
         }
     }
@@ -242,9 +252,9 @@ impl RangeSource for Files {
     }
 }
 
-/// Opens an item's image as a DVD's files, boxed as the engine takes them: `main` is the image (or its sheet).
-pub fn open_item_dvd(files: Files, main: &str) -> io::Result<Box<dyn DiscFs>> {
+/// Opens an item's image as a DVD: `main` is the image (or its sheet).
+pub fn open_item_dvd(files: Files, main: &str, by_route: bool) -> io::Result<Found> {
     let names = files.clone();
     let listed = |p: &str| names.find(p).map_or_else(|| p.to_owned(), |(name, _)| name.clone());
-    Ok(Box::new(open_listed(Arc::new(files), main, &listed)?))
+    open_listed(Arc::new(files), main, &listed, by_route)
 }

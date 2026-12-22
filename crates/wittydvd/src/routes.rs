@@ -303,7 +303,11 @@ async fn post_play(cx: Cx, Path(id): Path<String>, body: Body) -> Result<Json<Va
 pub fn router() -> Router {
     // The disc sessions (open, presentation, action, close, menu pictures and sounds, subtitles) and their
     // limits are `witty-disc-routes`', mounted with WittyDVD's own opener and streamer (engine_glue.rs).
-    crate::engine_glue::disc_routes()
+    let routes = crate::engine_glue::disc_routes();
+    // Only once the host's `transcode` can read it (image_route.rs).
+    let routes =
+        if crate::image_route::BY_ROUTE { routes.route("/discs/{item}/image/{key}", get(crate::image_route::get_image)) } else { routes };
+    routes
         .route("/discs/{item}", get(get_page))
         .route("/discs/{item}/analysis", get(get_analysis).merge(post(post_analysis)))
         .route("/discs/{item}/choice", put(put_choice).merge(delete(delete_choice)))

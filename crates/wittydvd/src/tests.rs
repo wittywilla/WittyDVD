@@ -467,6 +467,10 @@ fn the_manifest_matches_the_program() {
         }
     }
     seen.sort();
+    // The image route is declared when it is switched on, and only then.
+    let image = "get /discs/{item}/image/{key}".to_string();
+    assert_eq!(seen.contains(&image), crate::image_route::BY_ROUTE);
+    seen.retain(|s| *s != image);
     assert_eq!(
         seen,
         [
@@ -637,12 +641,19 @@ async fn describing_a_dvd_sets_its_play_route() {
         BTreeMap::from([("7".to_owned(), "/play/disc/wittydvd/7".to_owned()), ("8".to_owned(), "/play/disc/wittydvd/8".to_owned())]),
         "only DVDs; item 9 belongs to another module, which is not an error"
     );
+    // DSC-024: what an administrator said is on the disc is told with it, and nothing for automatic.
+    for (content, want) in [("movie", Some("Movie")), ("tv", Some("TV series")), ("", None)] {
+        let own = witty_disc_routes::DiscSettings { content: content.into(), ..Default::default() };
+        s.store(&witty_disc_routes::settings_key("7"), json!(own)).await.unwrap();
+        let got = crate::scan::describe(&s, &d("7", "dvd-iso"), Defaults::default()).await.unwrap();
+        assert_eq!(got.fields.get("content").and_then(Value::as_str), want, "{content:?}");
+    }
     // The manifest asks for the scan hook and the capability it needs.
     let w = file("witty.json");
     assert_eq!(
         w["extends"]["scan"],
         json!({"libraryKinds": ["movies", "shows", "anime", "videos", "discs"], "process": "main", "identify": true,
-            "extensions": [".iso", ".img", ".bin", ".nrg", ".chd", ".cue", ".ccd", ".toc", ".mds"], "describe": true})
+            "extensions": [".iso", ".img", ".bin", ".nrg", ".chd", ".cue", ".ccd", ".toc", ".mds"], "describe": true, "facets": [witty_disc_routes::content_facet()]})
     );
     assert!(w["permissions"].as_array().unwrap().iter().any(|p| p["capability"] == "library.write"));
 }
@@ -2223,4 +2234,21 @@ async fn the_scenes_view_gets_its_pictures_from_the_module_on_the_host() {
     assert_eq!(host_calls(&h, "transcode"), (1, 1), "the first refusal stops the job, and it isn't asked again");
     assert!(index(&h).made.is_empty());
     h.stop().await;
+}
+
+// A disc read on from the host takes few requests, and holds half a megabyte at most.
+#[test]
+fn reading_on_asks_the_host_seldom() {
+    let data: Vec<u8> = (0..4_000_000u32).map(|i| (i % 249) as u8).collect();
+    let asked: Arc<std::sync::Mutex<Vec<(u64, usize)>>> = Arc::default();
+    let ahead = Arc::new(witty_disc_fs::ReadAhead::default());
+    let r = Reader::new(Mem(data.clone(), asked.clone()), data.len() as u64).ahead(&ahead);
+    let mut b = [0u8; 2048];
+    for i in 0..1900usize {
+        assert_eq!(r.read_at(&mut b, i as i64 * 2048).unwrap(), 2048);
+        assert_eq!(b, data[i * 2048..(i + 1) * 2048], "sector {i}");
+    }
+    let asked = asked.lock().unwrap();
+    assert!(asked.len() < 80, "{} requests", asked.len());
+    assert!(asked.iter().all(|&(_, l)| l <= 512 * 1024));
 }

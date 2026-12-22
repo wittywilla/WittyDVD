@@ -708,6 +708,39 @@ fn menu_folder() -> TempDir {
     t
 }
 
+/// The clip after a menu's intro is known early: the same stream the disc then plays. Asking changes nothing, a menu
+/// that waits for the viewer has none, and a scrambled one is never told.
+#[test]
+fn the_menu_after_an_intro_is_known_early() {
+    let mut d = crate::testkit::discs::guarded_feature();
+    d.menus[0].cells = vec![
+        FxCell { first: 0, last: 3, dur: 5.0, ..Default::default() },
+        FxCell { first: 4, last: 7, dur: 10.0, still: 0xff, ..Default::default() },
+    ];
+    let t = d.write_folder().unwrap();
+    let vob = t.path().join("VIDEO_TS/VIDEO_TS.VOB");
+    let mut dsi = vec![0u8; 0x3fa];
+    dsi[8..12].copy_from_slice(&3u32.to_be_bytes());
+    write_at(&vob, 0, &nav_sector(&button_pci(&[]), &dsi));
+    write_at(&vob, 4 * 2048, &nav_sector(&button_pci(&[jump_tt(2)]), &dsi));
+
+    let mut s = open_folder(t.path(), Prefs::default());
+    let p = s.start(&Start::Disc);
+    assert_eq!(p.kind, "menu", "{p:?}");
+    let next = s.upcoming().expect("the menu's own cell");
+    assert_eq!(s.upcoming(), Some(next.clone()));
+    assert_eq!(s.current().serial, p.serial, "asking changes nothing");
+    let q = s.do_action(act("ended"));
+    assert_eq!((q.kind.as_str(), q.media.as_ref()), ("menu", Some(&next)));
+    assert_eq!(s.upcoming(), None, "it waits for the viewer");
+
+    // The next cell's packs are scrambled: it isn't told, so no stream of it is asked for.
+    let mut s = open_folder(t.path(), Prefs::default());
+    s.start(&Start::Disc);
+    write_at(&vob, 5 * 2048, &scrambled_pack());
+    assert_eq!(s.upcoming(), None);
+}
+
 fn decode_png(b: &[u8]) -> (u32, u32, usize) {
     let mut r = png::Decoder::new(std::io::Cursor::new(b)).read_info().unwrap();
     let mut buf = vec![0u8; r.output_buffer_size().unwrap()];

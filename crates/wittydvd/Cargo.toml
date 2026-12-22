@@ -10,12 +10,15 @@ publish.workspace = true
 
 [dependencies]
 axum = { version = "0.8", default-features = false }
+# The image route: a body read piece by piece, and the secret in its address.
+futures-util = { version = "0.3", default-features = false }
+getrandom = "0.4"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 png.workspace = true
 tokio = { version = "1", features = ["fs", "macros", "rt", "sync"] }
 # The same revision witty-disc-routes is built on, so the routes and `Cx` are one type.
-witty = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "1a48f7a96185fcec5dd194e1b4852981763abf12" }
+witty = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "34772969b8f5627f186ce9a20e5abcaf39593c90" }
 # The engine.
 witty-dvd = { path = "../witty-dvd" }
 witty-disc-check = { workspace = true, features = ["module"] }
@@ -34,8 +37,8 @@ tempfile = "3"
 # The made-up host runs the module in a test of its own, as the SDK's tests do.
 tokio = { version = "1", features = ["rt-multi-thread", "time"] }
 # The SDK's made-up host, for the play route's rules (setPlayRoute).
-witty-host = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "1a48f7a96185fcec5dd194e1b4852981763abf12" }
-witty-manifest = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "1a48f7a96185fcec5dd194e1b4852981763abf12" }
+witty-host = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "34772969b8f5627f186ce9a20e5abcaf39593c90" }
+witty-manifest = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "34772969b8f5627f186ce9a20e5abcaf39593c90" }
 witty-dvd = { path = "../witty-dvd", features = ["testkit"] }
 
 [lints]
