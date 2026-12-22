@@ -42,6 +42,10 @@
     {
       "capability": "features.provide",
       "why": "Lets TV channels and previews play a disc's titles."
+    },
+    {
+      "capability": "diagnose",
+      "why": "Looks at a DVD folder or image an administrator picks, only for that task, and says what is on it, what is damaged and whether it is copy-protected."
     }
   ],
   "processes": {
@@ -71,7 +75,8 @@
     "subscribe": [
       "library.item.removed",
       "settings.changed",
-      "activity.changed"
+      "activity.changed",
+      "task.cancelled"
     ]
   },
   "declares": {
@@ -101,6 +106,32 @@
         "process": "main"
       }
     ],
+    "diagnose": {
+      "process": "main",
+      "kinds": [
+        {
+          "name": "dvd",
+          "title": "DVD",
+          "markers": [
+            "VIDEO_TS"
+          ],
+          "extensions": [
+            ".iso",
+            ".img",
+            ".udf",
+            ".bin",
+            ".mdf",
+            ".nrg",
+            ".chd",
+            ".ccd",
+            ".cue",
+            ".toc",
+            ".mds"
+          ]
+        }
+      ],
+      "options": "diagnose-options.json"
+    },
     "actions": [
       {
         "id": "disc-settings",

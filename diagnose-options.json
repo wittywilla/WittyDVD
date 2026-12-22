@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "damage": {
+      "type": "boolean",
+      "title": "Look for damage",
+      "description": "Reads everything on the disc to find what can't be read and what looks broken. It can take as long as copying the disc.",
+      "default": true
+    },
+    "crawl": {
+      "type": "boolean",
+      "title": "Press every menu button",
+      "description": "Follows every button of every menu to find the ones that lead nowhere. It can take a few minutes.",
+      "default": false
+    }
+  }
+}

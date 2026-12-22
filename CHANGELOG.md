@@ -20,6 +20,8 @@ What changed in WittyDVD, newest first. What changed before it had a repository 
   player (`/play/disc/wittydvd/{item}`) in every app.
 - **Small and idle.** About 2 MB when idle, no CPU, and stopped when nobody needs it. The worst test disc is opened
   and ranked within a counted memory budget.
+- **Diagnose a DVD that isn't in a library.** An administrator picks a folder or a disc image, and WittyDVD says what is
+  on it, what is damaged, and whether it is copy-protected.
 - Scrambled discs are still refused, and nothing is ever decrypted: the server checks every pack a stream reads.
 
 ## wittydvdplayer 0.5.0
