@@ -189,9 +189,30 @@ impl Checks for Real<'_> {
             all.extend(page.items.into_iter().filter(crate::routes::is_dvd));
             match page.next {
                 Some(next) => cursor = Some(next),
-                None => return Ok(all),
+                None => break,
             }
         }
+        // Discs the module's own scan claimed are a film or a show to the host, with the module's word beside.
+        let mut seen: std::collections::HashSet<String> = all.iter().map(|i| i.id.clone()).collect();
+        for word in crate::engine_glue::KINDS {
+            let mut cursor = None;
+            loop {
+                let p = witty::host::ListItemsParams {
+                    module: Some("wittydvd".into()),
+                    module_kind: Some(word.to_string()),
+                    limit: Some(PAGE),
+                    cursor,
+                    ..Default::default()
+                };
+                let page = self.0.host().list_items(&p).await?;
+                all.extend(page.items.into_iter().filter(|i| crate::routes::is_dvd(i) && seen.insert(i.id.clone())));
+                match page.next {
+                    Some(next) => cursor = Some(next),
+                    None => break,
+                }
+            }
+        }
+        Ok(all)
     }
 }
 

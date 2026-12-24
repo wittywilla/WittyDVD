@@ -7,6 +7,7 @@ What changed in WittyDVD, newest first. What changed before it had a repository 
 
 ### What's new
 
+- **Fixed:** the library check also looks at DVDs the module's own scan found.
 - **DVD and Blu-ray players can be on together.** The shared feature other modules use is now `disc.playback.dvd`.
 - **Fixed:** a DVD the server named as a film or a show now plays in this player, and the sections on its page load again.
 - **Choosing what is on a disc also sets the item's kind,** a film or a series.
