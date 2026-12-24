@@ -332,7 +332,8 @@ impl PageKit {
         if main != self.engine_main && !self.listed.contains(&self.engine_main) {
             extras.extend(find(self.engine_main));
         }
-        extras.sort_by(|a, b| b.duration_sec.total_cmp(&a.duration_sec));
+        // Longest first, as `witty_disc_session::number_titles` counts them.
+        extras.sort_by(|a, b| b.duration_sec.total_cmp(&a.duration_sec).then(a.ttn.cmp(&b.ttn)));
         let mut menus = vec![];
         if let Some(v) = self.vts.get(&main) {
             menus.extend(self.menus.get(v).cloned().unwrap_or_default());

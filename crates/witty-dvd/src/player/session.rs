@@ -12,7 +12,7 @@ use witty_disc_fs::DiscFs;
 use witty_disc_session::log::{MENUS, NAV, note, quietly, word};
 use witty_disc_session::{
     Action, BoxError, ButtonView, CODE_MISSING, CODE_PROTECTED, CODE_UNREADABLE, Info, Location, MSG_DRIVE_UNREADABLE, MSG_DVD_PROTECTED,
-    Media, Menu, Prefs, Presentation, RefusalError, Session, Start, SubEvent, TitleInfo, TitleView, Track, is_protected, plain_reason,
+    Media, Menu, Prefs, Presentation, RefusalError, Session, Start, SubEvent, TitleView, Track, is_protected, plain_reason,
     stop_presentation,
 };
 
@@ -1432,18 +1432,7 @@ fn run_at(runs: &[SectorRange], mut index: i64) -> Option<(SectorRange, i64)> {
 impl Session for DvdSession {
     fn info(&self) -> Info {
         let r = self.opened.analyze();
-        let mut titles = Vec::new();
-        for t in self.opened.disc.titles() {
-            let mut ti = TitleInfo { n: t.number, duration: t.duration, chapters: t.chapters.len() as i64, main: t.number == r.main };
-            // A title its commands put together is as long as the ranking read it.
-            if let Some(c) = r.candidate(t.number)
-                && c.path == "commands"
-            {
-                ti.duration = c.duration;
-                ti.chapters = c.chapters;
-            }
-            titles.push(ti);
-        }
+        let titles = crate::titles::titles(&self.opened.disc.titles(), &r);
         let d = &self.opened.disc;
         let has_menus =
             d.vmg.as_ref().is_some_and(|v| v.first_play.is_some() || !v.menus.is_empty()) || d.vts.values().any(|v| !v.menus.is_empty());
