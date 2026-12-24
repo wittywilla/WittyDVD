@@ -192,20 +192,26 @@ impl Checks for Real<'_> {
                 None => break,
             }
         }
-        // Discs the module's own scan claimed are a film or a show to the host, with the module's word beside.
+        // A disc the server named, or one the module's own scan claimed, is a film or a show to the host: it is
+        // found by how it is kept, or by the module's word beside it.
         let mut seen: std::collections::HashSet<String> = all.iter().map(|i| i.id.clone()).collect();
-        for word in crate::engine_glue::KINDS {
+        let kept = witty::host::ListItemsParams {
+            r#where: Some(serde_json::json!({ "disc": crate::engine_glue::KINDS }).to_string()),
+            ..Default::default()
+        };
+        let claimed = crate::engine_glue::KINDS.iter().map(|word| witty::host::ListItemsParams {
+            module: Some("wittydvd".into()),
+            module_kind: Some(word.to_string()),
+            ..Default::default()
+        });
+        for ask in std::iter::once(kept).chain(claimed) {
             let mut cursor = None;
             loop {
-                let p = witty::host::ListItemsParams {
-                    module: Some("wittydvd".into()),
-                    module_kind: Some(word.to_string()),
-                    limit: Some(PAGE),
-                    cursor,
-                    ..Default::default()
-                };
+                let p = witty::host::ListItemsParams { limit: Some(PAGE), cursor, ..ask.clone() };
                 let page = self.0.host().list_items(&p).await?;
-                all.extend(page.items.into_iter().filter(|i| crate::routes::is_dvd(i) && seen.insert(i.id.clone())));
+                // What the facet gives is a disc of ours by how it is kept, whatever its kind.
+                let ours = |i: &Item| p.r#where.is_some() || crate::routes::is_dvd(i);
+                all.extend(page.items.into_iter().filter(|i| ours(i) && seen.insert(i.id.clone())));
                 match page.next {
                     Some(next) => cursor = Some(next),
                     None => break,
