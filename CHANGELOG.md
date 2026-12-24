@@ -7,6 +7,8 @@ What changed in WittyDVD, newest first. What changed before it had a repository 
 
 ### What's new
 
+- **DVD and Blu-ray players can be on together.** The shared feature other modules use is now `disc.playback.dvd`.
+- **Fixed:** a DVD the server named as a film or a show now plays in this player, and the sections on its page load again.
 - **Choosing what is on a disc also sets the item's kind,** a film or a series.
 - **Raw and compressed disc images play,** the host reading their sectors from the module.
 - **Rust, on module API 7, for WittyMediaServer 0.10.** Every part is Rust now, with every feature it had: the

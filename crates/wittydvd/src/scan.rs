@@ -61,10 +61,17 @@ pub async fn set_route_with<S: Server>(s: &S, item: &str, own: &DiscSettings, d:
     }
 }
 
+/// Whether a described item is a DVD: by its kind or this module's word for it, or, for a disc the server
+/// named itself, the disc's format as its kind.
+pub fn ours(d: &Describe) -> bool {
+    let known = |k: &str| k == "dvd" || KINDS.contains(&k);
+    known(&d.kind) || d.module_kind.as_deref().is_some_and(known)
+}
+
 /// Describes an item: for a DVD, sets its play route, and says what is on it when an administrator said so
 /// (DSC-024). It adds nothing else to the description.
 pub async fn describe<S: Server>(s: &S, d: &Describe, defaults: Defaults) -> Result<Described, Problem> {
-    if KINDS.contains(&d.kind.as_str()) && crate::store::valid_id(&d.item) {
+    if ours(d) && crate::store::valid_id(&d.item) {
         let own = own(s, &d.item).await?;
         set_route_with(s, &d.item, &own, defaults).await?;
         if let Some(content) = own.content_words() {

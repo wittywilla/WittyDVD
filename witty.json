@@ -234,9 +234,9 @@
   },
   "provides": [
     {
-      "name": "disc.playback",
+      "name": "disc.playback.dvd",
       "version": "1.2.0",
-      "contract": "disc.playback.json"
+      "contract": "disc.playback.dvd.json"
     }
   ]
 }

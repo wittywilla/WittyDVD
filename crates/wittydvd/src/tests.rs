@@ -664,18 +664,18 @@ async fn describing_a_dvd_sets_its_play_route() {
     assert!(w["permissions"].as_array().unwrap().iter().any(|p| p["capability"] == "library.write"));
 }
 
-// disc.playback: witty.json offers it as WittyDisc says, and the build wrote its contract.
+// disc.playback.dvd: witty.json offers it as WittyDisc says, and the build wrote its contract.
 #[test]
 fn disc_playback_is_offered_with_its_contract() {
     let w = file("witty.json");
-    let f = witty_disc_routes::playback::manifest_fragment();
+    let f = witty_disc_routes::playback::manifest_fragment(witty_disc_routes::playback::DVD);
     assert_eq!(w["provides"], f["provides"]);
     for p in f["permissions"].as_array().unwrap() {
         assert!(w["permissions"].as_array().unwrap().iter().any(|q| q["capability"] == p["capability"]), "{p}");
     }
-    let contract = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").join(witty_disc_routes::playback::CONTRACT_FILE);
+    let contract = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").join(witty_disc_routes::playback::contract_file(witty_disc_routes::playback::DVD));
     let c: Value = serde_json::from_str(&std::fs::read_to_string(&contract).expect("the build wrote the contract")).unwrap();
-    assert_eq!(c["name"], "disc.playback");
+    assert_eq!(c["name"], "disc.playback.dvd");
 }
 
 /// The module as the SDK's made-up host sees it, for setPlayRoute: only the play route is asked for.
@@ -727,7 +727,7 @@ fn made_up_host_with(
 ) -> (tempfile::TempDir, witty_host::WittyHost) {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let dir = tempfile::tempdir().unwrap();
-    for f in ["witty.json", "api.json", "settings.json", "screens.json", "icon.svg", witty_disc_routes::playback::CONTRACT_FILE] {
+    for f in ["witty.json", "api.json", "settings.json", "screens.json", "icon.svg", &witty_disc_routes::playback::contract_file(witty_disc_routes::playback::DVD)] {
         std::fs::copy(root.join(f), dir.path().join(f)).unwrap();
     }
     std::fs::create_dir_all(dir.path().join("docs")).unwrap();
@@ -2195,7 +2195,7 @@ async fn the_scenes_view_gets_its_pictures_from_the_module_on_the_host() {
     let disc = files.clone();
     let (_dir, h) = made_up_host_with(child.clone(), move |o| o.item_files("dvd-9", "lib-1", "dvd-folder", "Film", disc));
     let view = async |h: &witty_host::WittyHost| -> Vec<Value> {
-        h.source(Some(&admin), "wittydvd.scenes", &req).await.unwrap().items.into_iter().map(|m| json!(m)).collect()
+        h.source(Some(&admin), "scenes", &req).await.unwrap().items.into_iter().map(|m| json!(m)).collect()
     };
     // Two people open the page at once: the cards go out plain, and one job makes the pictures.
     let (a, b) = tokio::join!(view(&h), view(&h));

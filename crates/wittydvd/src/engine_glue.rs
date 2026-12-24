@@ -259,7 +259,7 @@ pub const KINDS: [&str; 2] = ["dvd-iso", "dvd-folder"];
 
 /// What the module tells `witty-disc-routes`: its discs, its engine's opener, how its settings become a
 /// session's preferences, how a title's bytes become a stream, and the limits (16 open, 4 per account, a disc
-/// left alone for 30 minutes is closed). The routes and the `disc.playback` feature share it.
+/// left alone for 30 minutes is closed). The routes and the `disc.playback.dvd` feature share it.
 pub fn disc_config() -> witty_disc_routes::Config {
     witty_disc_routes::Config {
         module: "wittydvd",

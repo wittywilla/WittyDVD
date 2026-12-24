@@ -266,7 +266,7 @@ pub async fn get_image(cx: Cx, Path((id, key)): Path<(String, String)>, headers:
         return Err(none());
     }
     let item = CxServer(&cx).item(&id).await.map_err(|e| if matches!(e.status, 403 | 404) { none() } else { e })?;
-    if !engine_glue::KINDS.contains(&item.kind.as_str()) || !item.files.iter().any(|f| images::is_image(&f.name)) {
+    if !crate::routes::is_dvd(&item) || !item.files.iter().any(|f| images::is_image(&f.name)) {
         return Err(none());
     }
     answer(opened(&cx, item).await?, &headers).await
