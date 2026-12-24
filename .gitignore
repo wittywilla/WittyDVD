@@ -20,4 +20,4 @@ views/disc-names/
 views/disc-setup/style.css
 views/disc-setup/dialog.js
 views/disc-setup/witty.js
-disc.playback.json
+disc.playback.dvd.json

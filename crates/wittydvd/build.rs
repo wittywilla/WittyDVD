@@ -4,8 +4,8 @@
 //! Writes WittyDisc's per-disc dialogs ("Disc settings", "Name titles and scenes") into `views/` at the top of
 //! the repository, where `witty.json`'s views point, so `witty check` and `witty pack` find them. Files whose
 //! contents are already right are left alone. The setup step's view (`views/disc-setup`, kept in git) gets the
-//! dialogs' shared files (`style.css`, `dialog.js`, `witty.js`) beside its own. It also writes the `disc.playback` contract
-//! (`disc.playback.json`). Neither is kept in git: both come from the WittyDisc pin.
+//! dialogs' shared files (`style.css`, `dialog.js`, `witty.js`) beside its own. It also writes the `disc.playback.dvd` contract
+//! (`disc.playback.dvd.json`). Neither is kept in git: both come from the WittyDisc pin.
 
 /// The dialogs' files the setup step shares.
 const SHARED: [&str; 3] = ["style.css", "dialog.js", "witty.js"];
@@ -27,10 +27,10 @@ fn main() {
             panic!("can't write {}: {e}", to.display());
         }
     }
-    // The `disc.playback` contract, where witty.json's `provides` says it is.
+    // The `disc.playback.dvd` contract, where witty.json's `provides` says it is.
     let package = std::path::Path::new(&dir).join("../..");
-    if let Err(e) = witty_disc_routes::playback::write_contract(&package) {
-        panic!("can't write the disc.playback contract into {}: {e}", package.display());
+    if let Err(e) = witty_disc_routes::playback::write_contract(&package, witty_disc_routes::playback::DVD) {
+        panic!("can't write the disc.playback.dvd contract into {}: {e}", package.display());
     }
     println!("cargo:rerun-if-changed=build.rs");
     // Written files are watched too: a fresh checkout that keeps an old target folder (`git clean`, a CI
@@ -41,5 +41,5 @@ fn main() {
     for name in SHARED {
         println!("cargo:rerun-if-changed={}", root.join("disc-setup").join(name).display());
     }
-    println!("cargo:rerun-if-changed={}", package.join(witty_disc_routes::playback::CONTRACT_FILE).display());
+    println!("cargo:rerun-if-changed={}", package.join(witty_disc_routes::playback::contract_file(witty_disc_routes::playback::DVD)).display());
 }

@@ -44,7 +44,7 @@ fn admin<S: Server>(s: &S) -> Result<Who, Problem> {
 
 /// A DVD item's kinds, as the host names them.
 pub fn is_dvd(item: &Item) -> bool {
-    item.kind.starts_with("dvd")
+    item.kind.starts_with("dvd") || witty_disc_routes::is_ours(item, "wittydvd", &crate::engine_glue::KINDS)
 }
 
 /// The item of a route's id, as the person asking: one that isn't theirs to see, or isn't a DVD (a disc of

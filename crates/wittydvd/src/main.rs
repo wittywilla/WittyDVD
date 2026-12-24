@@ -106,14 +106,16 @@ fn module() -> witty::Module {
         .describe(|cx, d| async move {
             // Only a DVD's route needs the setting; other items cost no call.
             let s = CxServer(&cx);
-            let defaults = if engine_glue::KINDS.contains(&d.kind.as_str()) { prefs::defaults(&s).await? } else { Default::default() };
+            let defaults = if scan::ours(&d) { prefs::defaults(&s).await? } else { Default::default() };
             scan::describe(&s, &d, defaults).await
         });
-    // `disc.playback`: other modules (TV channels, clip previews) play a disc's titles without its menus.
-    module = witty_disc_routes::playback::playback(module, &engine_glue::disc_config());
+    // `disc.playback.dvd`: other modules (TV channels, clip previews) play a disc's titles without its menus.
+    module = witty_disc_routes::playback::playback(module, &engine_glue::disc_config(), witty_disc_routes::playback::DVD);
     for name in sources::NAMES {
+        // The server strips the module's own name before it calls a source.
+        let short = name.strip_prefix("wittydvd.").unwrap_or(name);
         module =
-            module.source(name, move |cx, req| async move { sources::answer(&CxServer(&cx), &engine_glue::Real(&cx), name, &req).await });
+            module.source(short, move |cx, req| async move { sources::answer(&CxServer(&cx), &engine_glue::Real(&cx), name, &req).await });
     }
     for name in commands::NAMES {
         module =
