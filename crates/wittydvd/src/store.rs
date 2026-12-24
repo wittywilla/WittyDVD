@@ -4,7 +4,8 @@
 //! What the module keeps, in the host's store (capability `store`), as the module itself: the film an
 //! administrator chose (`choice/<item>`). An administrator's names for a disc's titles and chapters, and the
 //! disc's own settings, are WittyDisc's per-disc dialogs' (`disc.<item>.names`, `disc.<item>.settings`): the
-//! same store, read here and written by those dialogs, the same for every disc module.
+//! same store, read here and written by those dialogs, the same for every disc module. Each person's sound,
+//! subtitles and angle (`disc.<item>.memory.<person>`) are WittyDisc's too.
 
 use crate::{
     host::Server,
@@ -49,6 +50,10 @@ pub async fn clear_choice<S: Server>(s: &S, item: &str) -> Result<(), Problem> {
 pub async fn forget_item<S: Server>(s: &S, item: &str) -> Result<(), Problem> {
     s.forget(&witty_disc_routes::names_key(item)).await?;
     s.forget(&witty_disc_routes::settings_key(item)).await?;
+    // Each person's sound, subtitles and angle for it.
+    for key in s.keys(&witty_disc_routes::memory_prefix(item)).await? {
+        s.forget(&key).await?;
+    }
     s.forget(&format!("{CHOICE}{item}")).await
 }
 
