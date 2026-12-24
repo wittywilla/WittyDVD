@@ -26,7 +26,7 @@
     },
     {
       "capability": "store",
-      "why": "Keeps the names an administrator gave a disc's titles and chapters, and the film an administrator chose for a disc."
+      "why": "Keeps the names an administrator gave a disc's titles and chapters, the film an administrator chose for a disc, and the sound, subtitles and angle each person last had on it."
     },
     {
       "capability": "library.read",
