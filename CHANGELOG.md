@@ -3,6 +3,10 @@
 What changed in WittyDVD, newest first. What changed before it had a repository of its own is in the
 [WittyMediaServer changelog](https://github.com/wittywilla/WittyMediaServer/blob/master/CHANGELOG.md).
 
+## Unreleased
+
+- **Bonus material is only bonus material.** The page leaves out decoys, copies, other cuts and a few seconds of video. Other modules get each title's name, class, bonus mark, picture, sound and subtitles through `disc.playback.dvd` 1.3.0.
+
 ## 0.10.0
 
 ### What's new

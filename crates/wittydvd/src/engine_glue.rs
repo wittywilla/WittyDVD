@@ -12,7 +12,7 @@ use crate::{
     reader,
 };
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::BTreeMap,
     future::Future,
     pin::Pin,
     sync::{Arc, LazyLock},
@@ -211,25 +211,16 @@ pub fn analyze(o: &Opened) -> (DiscInfo, witty_dvd::player::Guide) {
     }
     // The page: every title, which of them are worth watching besides the film, and the menus.
     let all = o.disc.titles();
-    let mut listed: BTreeSet<i64> =
-        r.candidates.iter().filter(|c| !matches!(c.class.as_str(), "duplicate" | "stub" | "part")).map(|c| c.title_num).collect();
-    for v in r.versions.iter().filter(|v| v.kind != "angle") {
-        listed.remove(&v.title);
-    }
-    if let Some(p) = &r.feature {
-        for t in &p.titles {
-            listed.remove(t);
-        }
-    }
-    let mut seen = BTreeSet::new();
+    // The bonus features are the ones `disc.playback` calls bonus.
+    let facts = witty_dvd::titles::titles(&all, &r);
     let mut kit = PageKit { engine_main: main, hidden: g.hidden + g.decoys, ..Default::default() };
-    if let Some(t) = all.iter().find(|t| t.number == main) {
-        seen.insert((t.vts, t.vts_title));
-    }
-    for t in &all {
+    for (t, f) in all.iter().zip(&facts) {
         kit.vts.insert(t.number, t.vts);
-        kit.titles.push(title_of(t));
-        if t.number != main && listed.contains(&t.number) && t.duration >= 10.0 && seen.insert((t.vts, t.vts_title)) {
+        let mut title = title_of(t);
+        // The length everyone is told, so the page and `titles` count the extras in one order.
+        title.duration_sec = f.duration;
+        kit.titles.push(title);
+        if f.bonus {
             kit.listed.push(t.number);
         }
     }
