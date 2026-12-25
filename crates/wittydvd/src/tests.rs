@@ -1284,7 +1284,7 @@ fn sources() {
     let info = Fixed::info(Want { page: true });
     let none = Labels::default();
     let f = rows_of(&info, &none, None, VIEWER, "wittydvd.feature");
-    assert!(f.len() == 2 && f[0]["title"] == "Play the film" && f[0]["route"] == "/play/disc/wittydvd/7?mode=title", "feature: {f:?}");
+    assert!(f.len() == 2 && f[0]["title"] == "Play the movie" && f[0]["route"] == "/play/disc/wittydvd/7?mode=title", "feature: {f:?}");
     assert_eq!(f[0]["subtitle"], "1 hr 30 min");
     assert_eq!(f[1]["subtitle"], "2 chapters");
     let s = rows_of(&info, &none, None, VIEWER, "wittydvd.scenes");

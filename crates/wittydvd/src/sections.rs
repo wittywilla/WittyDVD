@@ -188,7 +188,7 @@ impl Rows<'_> {
         let Some(m) = self.info.page.as_ref().and_then(|p| p.main.as_ref()) else { return vec![] };
         let mut out = vec![set(
             set(
-                set(row("play", "Play the film"), "subtitle", json!(length_words(self.feature_sec(m.ttn, m.duration_sec)))),
+                set(row("play", "Play the movie"), "subtitle", json!(length_words(self.feature_sec(m.ttn, m.duration_sec)))),
                 "icon",
                 json!("play"),
             ),

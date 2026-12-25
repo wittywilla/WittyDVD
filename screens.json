@@ -169,7 +169,7 @@
     {
       "type": "wittydvd.feature",
       "label": "Feature Presentation",
-      "description": "Play the film, the whole of it however the disc cuts it into titles, and how many scenes it has.",
+      "description": "Play the movie, the whole of it however the disc cuts it into titles, and how many scenes it has.",
       "icon": "play",
       "params": [
         {
