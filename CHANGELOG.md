@@ -5,6 +5,7 @@ What changed in WittyDVD, newest first. What changed before it had a repository 
 
 ## Unreleased
 
+- **A scene picture made again shows at once**, instead of the old one the browser kept.
 - **Bonus material is only bonus material.** The page leaves out decoys, copies, other cuts and a few seconds of video. Other modules get each title's name, class, bonus mark, picture, sound and subtitles through `disc.playback.dvd` 1.3.0.
 
 ## 0.10.0
