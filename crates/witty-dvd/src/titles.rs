@@ -19,13 +19,7 @@ pub fn titles(all: &[TitleSummary], r: &Ranking) -> Vec<TitleInfo> {
     let mut out = Vec::with_capacity(all.len());
     for t in all {
         let main = t.number == r.main;
-        let mut ti = TitleInfo {
-            n: t.number,
-            duration: t.duration,
-            chapters: t.chapters.len() as i64,
-            main,
-            ..TitleInfo::default()
-        };
+        let mut ti = TitleInfo { n: t.number, duration: t.duration, chapters: t.chapters.len() as i64, main, ..TitleInfo::default() };
         let candidate = r.candidate(t.number);
         // A title its commands put together is as long as the ranking read it.
         if let Some(c) = candidate

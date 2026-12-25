@@ -41,5 +41,8 @@ fn main() {
     for name in SHARED {
         println!("cargo:rerun-if-changed={}", root.join("disc-setup").join(name).display());
     }
-    println!("cargo:rerun-if-changed={}", package.join(witty_disc_routes::playback::contract_file(witty_disc_routes::playback::DVD)).display());
+    println!(
+        "cargo:rerun-if-changed={}",
+        package.join(witty_disc_routes::playback::contract_file(witty_disc_routes::playback::DVD)).display()
+    );
 }
