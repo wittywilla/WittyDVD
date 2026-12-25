@@ -462,8 +462,9 @@ fn the_manifest_matches_the_program() {
                 seen.push(format!("{method} {path}"));
                 continue;
             }
-            // The setup step is an administrator's, reading too.
-            let want = if (method == "get" && !path.ends_with("/disc-setup")) || path.ends_with("/play") { "user" } else { "admin" };
+            // The setup step and a disc's settings are an administrator's, reading too.
+            let admins = path.ends_with("/disc-setup") || path.starts_with("/dialogs/disc-settings/");
+            let want = if (method == "get" && !admins) || path.ends_with("/play") { "user" } else { "admin" };
             if path.contains("/sessions") {
                 continue;
             }
@@ -673,7 +674,9 @@ fn disc_playback_is_offered_with_its_contract() {
     for p in f["permissions"].as_array().unwrap() {
         assert!(w["permissions"].as_array().unwrap().iter().any(|q| q["capability"] == p["capability"]), "{p}");
     }
-    let contract = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").join(witty_disc_routes::playback::contract_file(witty_disc_routes::playback::DVD));
+    let contract = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .join(witty_disc_routes::playback::contract_file(witty_disc_routes::playback::DVD));
     let c: Value = serde_json::from_str(&std::fs::read_to_string(&contract).expect("the build wrote the contract")).unwrap();
     assert_eq!(c["name"], "disc.playback.dvd");
 }
@@ -727,7 +730,14 @@ fn made_up_host_with(
 ) -> (tempfile::TempDir, witty_host::WittyHost) {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let dir = tempfile::tempdir().unwrap();
-    for f in ["witty.json", "api.json", "settings.json", "screens.json", "icon.svg", &witty_disc_routes::playback::contract_file(witty_disc_routes::playback::DVD)] {
+    for f in [
+        "witty.json",
+        "api.json",
+        "settings.json",
+        "screens.json",
+        "icon.svg",
+        &witty_disc_routes::playback::contract_file(witty_disc_routes::playback::DVD),
+    ] {
         std::fs::copy(root.join(f), dir.path().join(f)).unwrap();
     }
     std::fs::create_dir_all(dir.path().join("docs")).unwrap();
@@ -774,7 +784,8 @@ fn dvd_start_goes_into_the_play_route() {
     assert!(!p(json!({})));
     let s = file("settings.json");
     assert_eq!(s["properties"]["dvdStart"]["default"], "menu");
-    assert_eq!(s["properties"]["dvdStart"]["enum"], json!(["menu", "title"]));
+    let choices: Vec<&Value> = s["properties"]["dvdStart"]["oneOf"].as_array().unwrap().iter().map(|c| &c["const"]).collect();
+    assert_eq!(choices, [&json!("menu"), &json!("title")]);
 }
 
 // SET-105: describing reads the disc's own settings, and a new `dvdStart` sets every DVD's route again; other

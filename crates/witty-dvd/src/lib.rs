@@ -31,9 +31,9 @@ mod speed_tests;
 pub mod spu;
 pub mod subtitles;
 pub mod tables;
-pub mod titles;
 #[cfg(any(test, feature = "testkit"))]
 pub mod testkit;
+pub mod titles;
 pub mod vm;
 
 #[cfg(test)]

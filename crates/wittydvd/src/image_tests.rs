@@ -165,7 +165,8 @@ fn every_kind_of_image_plays_or_says_why_not() {
     let iso = iso(false);
     for kind in 0.. {
         let Some((what, files, streams)) = made(kind, iso.clone()) else { break };
-        let fs = match open_session("Film", listed(&files)) {
+        // By what the host alone can stream: without the image route.
+        let fs = match session_files("Film", listed(&files), false) {
             Ok(fs) => fs,
             Err(e) => {
                 assert!(!streams, "{what}: {e}");
@@ -192,7 +193,7 @@ fn a_protected_disc_is_refused_in_every_kind_of_image() {
     for kind in 0.. {
         let Some((what, files, streams)) = made(kind, iso.clone()) else { break };
         // As a session opens it: refused as protected, or before that because the host can't stream such an image.
-        match open_session("Film", listed(&files)) {
+        match session_files("Film", listed(&files), false) {
             Ok(fs) => {
                 assert!(streams, "{what}");
                 let e = opener()(fs, false, Prefs::default()).err().unwrap_or_else(|| panic!("{what}: a protected disc was opened"));
