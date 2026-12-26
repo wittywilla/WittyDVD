@@ -54,7 +54,8 @@ pub async fn disc<S: Server>(s: &S, id: &str) -> Result<Item, Problem> {
         return Err(Problem::mismatch("the disc's id isn't one"));
     }
     let item = s.item(id).await?;
-    if !is_dvd(&item) {
+    // A disc the scan just listed has no player yet: it opens all the same.
+    if !is_dvd(&item) && !witty_disc_routes::not_yet_taken(&item, &crate::engine_glue::KINDS) {
         return Err(Problem::new(404, "WM4001", "Not a DVD", "no such disc"));
     }
     Ok(item)
