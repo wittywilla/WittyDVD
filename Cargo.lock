@@ -1965,7 +1965,7 @@ dependencies = [
 [[package]]
 name = "witty-disc-check"
 version = "0.5.0"
-source = "git+https://github.com/wittywilla/WittyDisc?rev=67cd9ae4712a2e15171258f0589feb1fc1d103f4#67cd9ae4712a2e15171258f0589feb1fc1d103f4"
+source = "git+https://github.com/wittywilla/WittyDisc?rev=e390d195baabb8dea47438b6ccc711daa541a222#e390d195baabb8dea47438b6ccc711daa541a222"
 dependencies = [
  "serde",
  "thiserror 2.0.21",
@@ -1979,7 +1979,7 @@ dependencies = [
 [[package]]
 name = "witty-disc-fs"
 version = "0.5.0"
-source = "git+https://github.com/wittywilla/WittyDisc?rev=67cd9ae4712a2e15171258f0589feb1fc1d103f4#67cd9ae4712a2e15171258f0589feb1fc1d103f4"
+source = "git+https://github.com/wittywilla/WittyDisc?rev=e390d195baabb8dea47438b6ccc711daa541a222#e390d195baabb8dea47438b6ccc711daa541a222"
 dependencies = [
  "witty-isofs",
 ]
@@ -1987,17 +1987,16 @@ dependencies = [
 [[package]]
 name = "witty-disc-image"
 version = "0.5.0"
-source = "git+https://github.com/wittywilla/WittyDisc?rev=67cd9ae4712a2e15171258f0589feb1fc1d103f4#67cd9ae4712a2e15171258f0589feb1fc1d103f4"
+source = "git+https://github.com/wittywilla/WittyDisc?rev=e390d195baabb8dea47438b6ccc711daa541a222#e390d195baabb8dea47438b6ccc711daa541a222"
 dependencies = [
  "miniz_oxide 0.9.1",
  "serde",
- "witty-isofs",
 ]
 
 [[package]]
 name = "witty-disc-routes"
 version = "0.5.0"
-source = "git+https://github.com/wittywilla/WittyDisc?rev=67cd9ae4712a2e15171258f0589feb1fc1d103f4#67cd9ae4712a2e15171258f0589feb1fc1d103f4"
+source = "git+https://github.com/wittywilla/WittyDisc?rev=e390d195baabb8dea47438b6ccc711daa541a222#e390d195baabb8dea47438b6ccc711daa541a222"
 dependencies = [
  "getrandom 0.4.4",
  "http-body-util",
@@ -2012,7 +2011,7 @@ dependencies = [
 [[package]]
 name = "witty-disc-session"
 version = "0.5.0"
-source = "git+https://github.com/wittywilla/WittyDisc?rev=67cd9ae4712a2e15171258f0589feb1fc1d103f4#67cd9ae4712a2e15171258f0589feb1fc1d103f4"
+source = "git+https://github.com/wittywilla/WittyDisc?rev=e390d195baabb8dea47438b6ccc711daa541a222#e390d195baabb8dea47438b6ccc711daa541a222"
 dependencies = [
  "serde",
  "thiserror 2.0.21",
@@ -2117,10 +2116,11 @@ dependencies = [
 [[package]]
 name = "witty-isofs"
 version = "0.5.0"
-source = "git+https://github.com/wittywilla/WittyDisc?rev=67cd9ae4712a2e15171258f0589feb1fc1d103f4#67cd9ae4712a2e15171258f0589feb1fc1d103f4"
+source = "git+https://github.com/wittywilla/WittyDisc?rev=e390d195baabb8dea47438b6ccc711daa541a222#e390d195baabb8dea47438b6ccc711daa541a222"
 dependencies = [
  "serde",
  "thiserror 2.0.21",
+ "witty-disc-image",
 ]
 
 [[package]]

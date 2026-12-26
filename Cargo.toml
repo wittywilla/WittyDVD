@@ -18,13 +18,13 @@ png = "0.18"
 # Sub-pictures drawn at the size they are seen (crates/witty-dvd/src/scale.rs).
 fast_image_resize = "6.2"
 xbr = "0.3"
-witty-isofs = { git = "https://github.com/wittywilla/WittyDisc", rev = "67cd9ae4712a2e15171258f0589feb1fc1d103f4" }
-witty-disc-session = { git = "https://github.com/wittywilla/WittyDisc", rev = "67cd9ae4712a2e15171258f0589feb1fc1d103f4" }
-witty-disc-fs = { git = "https://github.com/wittywilla/WittyDisc", rev = "67cd9ae4712a2e15171258f0589feb1fc1d103f4" }
-witty-disc-check = { git = "https://github.com/wittywilla/WittyDisc", rev = "67cd9ae4712a2e15171258f0589feb1fc1d103f4" }
-witty-disc-routes = { git = "https://github.com/wittywilla/WittyDisc", rev = "67cd9ae4712a2e15171258f0589feb1fc1d103f4" }
+witty-isofs = { git = "https://github.com/wittywilla/WittyDisc", rev = "e390d195baabb8dea47438b6ccc711daa541a222" }
+witty-disc-session = { git = "https://github.com/wittywilla/WittyDisc", rev = "e390d195baabb8dea47438b6ccc711daa541a222" }
+witty-disc-fs = { git = "https://github.com/wittywilla/WittyDisc", rev = "e390d195baabb8dea47438b6ccc711daa541a222" }
+witty-disc-check = { git = "https://github.com/wittywilla/WittyDisc", rev = "e390d195baabb8dea47438b6ccc711daa541a222" }
+witty-disc-routes = { git = "https://github.com/wittywilla/WittyDisc", rev = "e390d195baabb8dea47438b6ccc711daa541a222" }
 # Disc images (BIN, NRG, CHD and the rest) read as discs, without its CD-audio side.
-witty-disc-image = { git = "https://github.com/wittywilla/WittyDisc", rev = "67cd9ae4712a2e15171258f0589feb1fc1d103f4", default-features = false }
+witty-disc-image = { git = "https://github.com/wittywilla/WittyDisc", rev = "e390d195baabb8dea47438b6ccc711daa541a222", default-features = false }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
