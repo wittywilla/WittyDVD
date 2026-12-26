@@ -36,9 +36,9 @@ test is a binary of its own (`[[test]] memory_budget`), so no other test's alloc
 ## Windows handoff
 
 Nothing here is Windows-specific: no `unsafe`, no platform APIs, files read through `witty-disc-fs`. What to check on
-the Windows PC (`ssh windows-pc`, repositories in `D:\WittyDev\Github`):
+a Windows PC:
 
-1. Clone `wittywilla/WittyDVD`, branch `testing`, into `D:\WittyDev\Github\WittyDVD`; Rust 1.100.1 (MSVC); the `witty` tool:
+1. Clone `wittywilla/WittyDVD`, branch `testing`; Rust 1.100.1 (MSVC); the `witty` tool:
    `cargo install --locked --git https://github.com/wittywilla/WittyMediaSDK --branch testing witty-cli`.
 2. Set `CARGO_TARGET_DIR` to a folder on D:, and `TMP` to a folder on an NTFS volume: the synthetic discs are
    sparse files, and NTFS only keeps them small when the file is marked sparse, so a test run may write a few GB.
